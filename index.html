@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3apes.club</title>
+<meta name="description" content="Our badminton club's apps: split shuttle costs and order tiffin together.">
+<meta name="theme-color" content="#1F4D3A">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--green2:#24573F;--ivory:#F7F4EC;--gold:#E3B04B;--brown:#7A5A1E;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3;--card:#fff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(32px + env(safe-area-inset-bottom))}
+.serif{font-family:Fraunces,Georgia,serif}
+header{display:flex;align-items:center;gap:10px;padding:18px 4px}
+.logo{font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;letter-spacing:-.2px}
+.logo span{color:#B0802A}
+.hero{border-radius:24px;overflow:hidden;background:var(--green);color:var(--ivory)}
+.hero svg{display:block;width:100%;height:auto}
+.hero .txt{padding:22px 22px 26px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:#E3C27E}
+h1{margin:8px 0 10px;font:500 clamp(32px,9vw,40px)/1.1 Fraunces,Georgia,serif;letter-spacing:-.5px}
+.hero p{margin:0;color:#D9E4DC}
+h2{margin:0;font:500 24px/1.25 Fraunces,Georgia,serif}
+.lead{margin:6px 0 0;color:var(--muted);font-size:15px}
+section{margin-top:32px}
+.apps{display:grid;gap:16px;margin-top:14px}
+@media (min-width:520px){.apps{grid-template-columns:1fr 1fr}}
+.app{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .15s}
+.app:active{transform:scale(.99)}
+.app .art{height:150px;display:flex;align-items:center;justify-content:center;gap:18px}
+.app .body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px}
+.app h3{margin:0;font:600 22px Fraunces,Georgia,serif}
+.app p{margin:0;color:var(--muted);font-size:15px}
+.go{margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px}
+.steps{display:grid;gap:16px;margin-top:16px}
+.step{display:flex;gap:14px;align-items:flex-start}
+.num{flex:none;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--ivory);font-weight:600;display:flex;align-items:center;justify-content:center}
+.step p{margin:4px 0 0;font-size:15px}
+footer{padding:40px 0 8px;text-align:center;display:grid;gap:6px;justify-items:center}
+footer small{color:#5E6B63;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#1F4D3A"/><path d="M22 14h20l-5 24H27z" fill="none" stroke="#F7F4EC" stroke-width="3" stroke-linejoin="round"/><path d="M28 14l2 24M36 14l-2 24" stroke="#F7F4EC" stroke-width="2"/><path d="M26 40h12a6 6 0 0 1-12 0z" fill="#E3B04B"/></svg>
+    <span class="logo">3apes<span>.club</span></span>
+  </header>
+
+  <div class="hero">
+    <svg viewBox="0 0 358 230" aria-hidden="true">
+      <rect width="358" height="230" fill="#24573F"/>
+      <g stroke="#F7F4EC" stroke-opacity=".55" stroke-width="2" fill="none"><rect x="34" y="26" width="290" height="178"/><path d="M34 48h290M34 182h290M179 26v178M120 26v178M238 26v178"/></g>
+      <path d="M179 20v190" stroke="#F7F4EC" stroke-width="4" stroke-dasharray="2 5"/>
+      <path d="M70 170C130 30 230 30 290 92" fill="none" stroke="#E3B04B" stroke-width="2" stroke-dasharray="5 6"/>
+      <g transform="translate(278 78) rotate(35)"><path d="M-10-26h20l-4 20h-12z" fill="#F7F4EC"/><path d="M-4-26l1 20M4-26l-1 20" stroke="#24573F" stroke-width="1.2"/><path d="M-7-6h14a7 7 0 0 1-14 0z" fill="#E3B04B"/></g>
+      <circle cx="70" cy="170" r="5" fill="#E3B04B"/>
+    </svg>
+    <div class="txt">
+      <div class="eyebrow">Our little club, sorted</div>
+      <h1>Play more.<br>Count less.</h1>
+      <p>Split shuttle costs after every game and order lunch together, all from one place.</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>Two apps, one club</h2>
+    <p class="lead">Tap one to open it. Add it to your home screen and it works like an app.</p>
+    <div class="apps">
+      <a class="app" href="https://shuttle.3apes.club">
+        <div class="art" style="background:#E9F0EA">
+          <svg width="64" height="96" viewBox="0 0 64 96" aria-hidden="true"><path d="M8 6h48L44 62H20z" fill="#fff" stroke="#1F4D3A" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 6l5 56M32 6v56M44 6l-5 56M12 26h40M15 44h34" stroke="#1F4D3A" stroke-width="1.5"/><path d="M18 64h28a14 14 0 0 1-28 0z" fill="#E3B04B" stroke="#1F4D3A" stroke-width="2.5"/></svg>
+          <svg width="96" height="60" viewBox="0 0 96 60" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#1F4D3A"/><circle cx="36" cy="12" r="9" fill="#1F4D3A"/><circle cx="60" cy="12" r="9" fill="#1F4D3A"/><circle cx="84" cy="12" r="9" fill="#1F4D3A"/><text x="48" y="52" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-size="22" fill="#1F4D3A">÷ 4</text></svg>
+        </div>
+        <div class="body">
+          <div class="row"><h3>Shuttle Split</h3><span class="chip" style="color:#1F4D3A;background:#E9F0EA">Live</span></div>
+          <p>Log each shuttle with the four who played. Everyone pays a quarter, and the buyer of the box gets paid back.</p>
+          <span class="go" style="color:#1F4D3A">Open Shuttle Split <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </a>
+      <a class="app" href="https://tiffin.3apes.club">
+        <div class="art" style="background:#F6ECD8">
+          <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><path d="M42 22c0-10 36-10 36 0" fill="none" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><rect x="48" y="20" width="24" height="96" rx="4" fill="none" stroke="#7A5A1E" stroke-width="3"/><rect x="26" y="28" width="68" height="26" rx="10" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/><rect x="26" y="56" width="68" height="26" rx="10" fill="#F7F4EC" stroke="#7A5A1E" stroke-width="3"/><rect x="26" y="84" width="68" height="26" rx="10" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3"/><path d="M40 67h40" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 4"/></svg>
+        </div>
+        <div class="body">
+          <div class="row"><h3>Tiffin</h3><span class="chip" style="color:#7A5A1E;background:#F6ECD8">New</span></div>
+          <p>See the day's menu, pick your lunch before the cut-off, and the organiser gets one tidy order.</p>
+          <span class="go" style="color:#7A5A1E">Order tiffin <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><span class="num">1</span><p>Open an app on your phone. On iPhone tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p></div>
+      <div class="step"><span class="num">2</span><p>Pick your name once. The app remembers you on that phone.</p></div>
+      <div class="step"><span class="num">3</span><p>Log games, place orders and settle up. Everyone sees the same numbers.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <svg width="120" height="10" viewBox="0 0 120 10" aria-hidden="true"><path d="M0 5h120" stroke="#1F4D3A" stroke-width="2" stroke-dasharray="2 5"/></svg>
+    <span class="serif" style="font-size:16px">3apes.club</span>
+    <small>Made for our doubles group</small>
+  </footer>
+</div>
+</body>
+</html>
