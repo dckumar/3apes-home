@@ -1,7 +1,7 @@
 {
   "name": "3apes.club",
   "short_name": "3apes",
-  "description": "Our badminton club's apps: split shuttle costs and order canteen lunch together.",
+  "description": "Our badminton club's apps: split shuttle costs and order canteen breakfast together.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
