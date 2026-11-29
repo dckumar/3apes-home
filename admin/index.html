@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin · 3apes.club</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1F4D3A">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--green:#1F4D3A;--ivory:#F7F4EC;--gold:#E3B04B;--brown:#7A5A1E;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3;--card:#fff;--red:#9B2C1F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px calc(48px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+header a{color:var(--brown);text-decoration:none;font-weight:600;font-size:15px}
+h1{margin:8px 0 4px;font:500 30px/1.15 Fraunces,Georgia,serif}
+h2{margin:0;font:500 22px/1.2 Fraunces,Georgia,serif}
+.note{margin:0;color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-top:18px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #F0ECE1}
+.row:first-of-type{border-top:0}
+input,select{font:inherit;color:inherit;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font-size:16px;min-width:0}
+.grow{flex:1 1 140px}
+button{font:600 15px Inter,system-ui,sans-serif;min-height:46px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;color:var(--ink);cursor:pointer}
+button.go{background:var(--green);border-color:var(--green);color:var(--ivory)}
+button.x{color:var(--red)}
+button.sm{min-height:40px;min-width:40px;padding:0 10px}
+button:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin-top:14px;padding-bottom:4px}
+.tabs button{flex:none;border-radius:999px}
+.tabs button[aria-pressed="true"]{background:var(--green);color:var(--ivory);border-color:var(--green)}
+.pic{width:56px;height:56px;border-radius:12px;object-fit:cover;background:#F6ECD8;display:block}
+label.snap{position:relative;cursor:pointer;flex:none}
+label.snap span{position:absolute;right:-4px;bottom:-4px;background:var(--green);color:var(--ivory);border-radius:10px;font-size:11px;padding:1px 6px}
+.login{max-width:420px}
+.err{color:var(--red);font-size:14px;margin:0;min-height:20px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50}
+.toast[hidden]{display:none}
+.split{display:flex;gap:10px;flex-wrap:wrap}
+.split label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;flex:1 1 160px}
+.removed{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><a href="https://3apes.club">← 3apes.club</a><button type="button" id="out" hidden>Sign out</button></header>
+  <h1>Admin</h1>
+  <p class="note" id="sub">Setup for every 3apes.club app. Only the admin can change these.</p>
+
+  <section class="card login" id="login" hidden>
+    <h2>Sign in</h2>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:10px">
+      <input id="user" type="text" autocomplete="username" autocapitalize="off" placeholder="Username" aria-label="Username" value="admin">
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+      <button class="go" type="submit" id="loginBtn">Sign in</button>
+      <p class="err" id="loginErr" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="panel" hidden>
+    <nav class="tabs" aria-label="Admin sections">
+      <button type="button" data-tab="players" aria-pressed="true">Players</button>
+      <button type="button" data-tab="waiters" aria-pressed="false">Waiters</button>
+      <button type="button" data-tab="menu" aria-pressed="false">Canteen menu</button>
+      <button type="button" data-tab="shuttle" aria-pressed="false">Shuttle</button>
+    </nav>
+    <div id="view"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9) + Math.random().toString(36).slice(2, 7);
+const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" });
+const PHOTOS = { "idli (2)": "idli", "idli": "idli", "vada (1)": "vada", "vada": "vada", "medu vada": "vada", "idli vada": "idli-vada", "masala dosa": "masala-dosa", "plain dosa": "plain-dosa", "set dosa": "set-dosa", "upma": "upma", "kesari bath": "kesari-bath", "bisi bele bath": "bisi-bele-bath", "filter coffee": "filter-coffee", "black coffee": "black-coffee" };
+const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d; };
+let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600); };
+const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
+
+const S = { tab: "players", roster: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: "Admin", byId: "admin",
+  device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
+
+// ---------- sign in ----------
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = $("#user").value.trim(), p = $("#pass").value;
+  if (!u || !p) { $("#loginErr").textContent = "Type the username and password."; return; }
+  const email = u.includes("@") ? u : u.toLowerCase() + "@3apes.club";
+  $("#loginBtn").disabled = true; $("#loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, email, p); $("#pass").value = ""; }
+  catch (err) { $("#loginErr").textContent = /invalid|wrong|not-found|credential/.test(err.code || "") ? "Wrong username or password." : err.code === "auth/too-many-requests" ? "Too many tries. Wait a minute and try again." : "Couldn't sign in. Check your connection."; }
+  $("#loginBtn").disabled = false;
+});
+$("#out").addEventListener("click", () => signOut(auth));
+onAuthStateChanged(auth, user => {
+  S.unsubs.forEach(f => f()); S.unsubs = [];
+  const ok = !!user;
+  $("#login").hidden = ok; $("#panel").hidden = !ok; $("#out").hidden = !ok;
+  if (!ok) return;
+  const watch = (path, key) => S.unsubs.push(onSnapshot(doc(db, path), s => { S[key] = s.exists() ? s.data() : {}; render(); }, failed));
+  watch("club/roster", "roster"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
+  // dish photos: one doc per dish id, read as they're needed
+});
+
+// ---------- views ----------
+const players = () => Object.entries(S.roster.players || {}).filter(([, p]) => p && p.name && !p.removed).map(([id, p]) => ({ id, ...p })).sort(byName);
+const waiters = () => Object.entries(S.tiffin.waiters || {}).filter(([, w]) => w && w.name && !w.removed).map(([id, w]) => ({ id, ...w })).sort(byName);
+const menuNow = () => Object.entries(S.tiffin.usual || {}).map(([id, m]) => ({ id, name: m.name, order: m.order || 0 })).sort((a, b) => a.order - b.order);
+
+function render() {
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
+  const v = $("#view"), a = document.activeElement;
+  if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
+  if (S.tab === "players") v.innerHTML = `<section class="card"><h2>Club players</h2><p class="note">One list for Shuttle Split and Canteen. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
+    <div>${players().map(p => `<div class="row" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}"><button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button><button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("") || `<p class="note">No players yet.</p>`}</div>
+    <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
+  if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab.</p>
+    <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
+    <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
+  if (S.tab === "menu") {
+    if (!S.menu) S.menu = menuNow();
+    v.innerHTML = `<section class="card"><h2>Canteen menu</h2><p class="note">The same menu every day. Tap a photo to take or choose a new one; it saves straight away.</p>
+      <div>${S.menu.map((m, i) => { const own = S.pics[m.id], f = PHOTOS[String(m.name || "").trim().toLowerCase()], saved = !!(S.tiffin.usual || {})[m.id];
+        const src = own || (f ? `https://canteen.3apes.club/img/dishes/${f}.jpg` : "");
+        return `<div class="row">${saved ? `<label class="snap" aria-label="New photo for ${esc(m.name)}">${src ? `<img class="pic" src="${esc(src)}" alt="">` : `<span class="pic"></span>`}<span>Photo</span><input type="file" accept="image/*" capture="environment" data-photo="${esc(m.id)}" hidden></label>` : `<span class="pic" title="Save the menu first to add a photo"></span>`}
+          <input class="grow" data-mi="${i}" value="${esc(m.name)}" maxlength="40" aria-label="Dish name"><button type="button" class="sm" data-up="${i}" aria-label="Move up" ${i ? "" : "disabled"}>↑</button><button type="button" class="sm" data-down="${i}" aria-label="Move down" ${i < S.menu.length - 1 ? "" : "disabled"}>↓</button><button type="button" class="sm x" data-rm-dish="${i}" aria-label="Remove ${esc(m.name)}">Remove</button></div>`; }).join("")}</div>
+      <div class="split"><button type="button" id="addDish">+ Add a dish</button><button type="button" class="go" id="saveMenu">Save menu</button></div></section>`;
+    S.menu.forEach(m => loadPic(m.id));
+  }
+  if (S.tab === "shuttle") { const sh = S.shuttle, b = Number(sh.box) || 1, cost = (sh.boxes && sh.boxes[b] && sh.boxes[b].cost) || sh.boxCost || "";
+    v.innerHTML = `<section class="card"><h2>Shuttle Split</h2><p class="note">Box ${b} is open now. A new price applies to this box and every box started after it. Players can still start a new box and pick who bought it.</p>
+      <div class="split"><label>Price of a box of 10<input id="boxCost" type="number" inputmode="decimal" min="0" step="1" value="${esc(cost)}"></label><label>Currency symbol<input id="cur" maxlength="4" value="${esc(sh.cur || "₹")}"></label></div>
+      <button type="button" class="go" id="saveShuttle">Save</button><p class="note">The buyer's UPI ID is set on each player, under Players.</p></section>`; }
+}
+const picWatch = {};
+function loadPic(id) { if (picWatch[id]) return; picWatch[id] = onSnapshot(doc(db, "dishpics", id), s => { const img = s.exists() && s.data().img; if (img && S.pics[id] !== img) { S.pics[id] = img; render(); } }, () => {}); S.unsubs.push(picWatch[id]); }
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
+  try {
+    if (d.tab) { S.tab = d.tab; S.menu = null; document.activeElement.blur(); render(); return; }
+    if (d.savePlayer) { const r = t.closest("[data-pid]"), name = r.querySelector('[data-f="name"]').value.trim(), upi = r.querySelector('[data-f="upi"]').value.trim(), was = S.roster.players[d.savePlayer];
+      if (!name) { toast("Type a name."); return; }
+      await setDoc(doc(db, "club/roster"), { players: { [d.savePlayer]: { name, upi } } }, { merge: true });
+      audit("player.edit", `Admin changed player ${was.name}${was.name !== name ? ` → ${name}` : ""}${(was.upi || "") !== upi ? ` (UPI ${upi || "removed"})` : ""}`, { player: d.savePlayer }); t.blur(); toast("Saved"); render(); return; }
+    if (d.rmPlayer) { const p = S.roster.players[d.rmPlayer]; if (!confirm(`Remove ${p.name}? Their past games and orders stay.`)) return;
+      await setDoc(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true }); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
+    if (t.id === "addPlayer") { const n = $("#newPlayer").value.trim(); if (!n) return;
+      if (players().some(p => p.name.toLowerCase() === n.toLowerCase())) { toast(`${n} is already on the list.`); return; }
+      const id = uid(); await setDoc(doc(db, "club/roster"), { players: { [id]: { name: n, order: Date.now() } } }, { merge: true });
+      audit("player.add", `Admin added player ${n}`, { player: id }); $("#newPlayer").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
+    if (d.saveWaiter) { const r = t.closest("[data-wid]"), name = r.querySelector('[data-f="name"]').value.trim(), ph = waPhone(r.querySelector('[data-f="phone"]').value);
+      if (!name || ph.length < 11) { toast("Type a name and a WhatsApp number."); return; }
+      await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.saveWaiter]: { name, phone: ph, removed: false } } }, { merge: true });
+      audit("waiter.edit", `Admin changed waiter ${name} (+${ph})`, { waiter: d.saveWaiter }); t.blur(); toast("Saved"); render(); return; }
+    if (d.rmWaiter) { const w = S.tiffin.waiters[d.rmWaiter]; if (!confirm(`Remove waiter ${w.name}?`)) return;
+      await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.rmWaiter]: { removed: true } } }, { merge: true }); audit("waiter.remove", `Admin removed waiter ${w.name}`, { waiter: d.rmWaiter }); toast(`Removed ${w.name}`); return; }
+    if (t.id === "addWaiter") { const n = $("#newWaiter").value.trim(), ph = waPhone($("#newWaiterPhone").value);
+      if (!n) { toast("Type the waiter's name."); return; } if (ph.length < 11) { toast("Type their WhatsApp number, like 98450 12345."); return; }
+      const id = uid(); await setDoc(doc(db, "tiffin/settings"), { waiters: { [id]: { name: n, phone: ph, removed: false } } }, { merge: true });
+      audit("waiter.add", `Admin added waiter ${n} (+${ph})`, { waiter: id }); $("#newWaiter").value = ""; $("#newWaiterPhone").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
+    if (d.up || d.down) { const i = Number(d.up || d.down), j = d.up ? i - 1 : i + 1; [S.menu[i], S.menu[j]] = [S.menu[j], S.menu[i]]; t.blur(); render(); return; }
+    if (d.rmDish) { S.menu.splice(Number(d.rmDish), 1); t.blur(); render(); return; }
+    if (t.id === "addDish") { S.menu.push({ id: uid(), name: "" }); render(); const ins = document.querySelectorAll("[data-mi]"); ins[ins.length - 1].focus(); return; }
+    if (t.id === "saveMenu") { const list = S.menu.filter(m => String(m.name).trim()); if (!list.length) { toast("Add at least one dish."); return; }
+      const usual = Object.fromEntries(list.map((m, n) => [m.id, { name: String(m.name).trim(), order: n + 1 }]));
+      await updateDoc(doc(db, "tiffin/settings"), { usual }); // replaces the whole menu, so removed dishes go
+      audit("menu.edit", `Admin changed the menu: ${list.map(m => m.name.trim()).join(", ")}`, { after: usual }); S.menu = null; t.blur(); toast("Menu saved"); render(); return; }
+    if (t.id === "saveShuttle") { const sh = S.shuttle, b = Number(sh.box) || 1, cost = Math.max(0, Number($("#boxCost").value) || 0), cur = $("#cur").value.trim().slice(0, 4) || "₹";
+      await setDoc(doc(db, "splitter/current"), { boxCost: cost, cur, boxes: { [b]: { cost } } }, { merge: true });
+      audit("settings.box", `Admin set the box price to ${cur}${cost} (box ${b})`, { box: b, cost, cur }); t.blur(); toast("Saved"); render(); return; }
+  } catch (err) { failed(err); }
+});
+document.addEventListener("input", e => { const i = e.target.dataset && e.target.dataset.mi; if (i !== undefined && S.menu) S.menu[Number(i)].name = e.target.value; });
+document.addEventListener("change", async e => {
+  const id = e.target.dataset && e.target.dataset.photo; if (!id) return;
+  const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
+  toast("Saving photo…");
+  try {
+    let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (x) { bmp = await createImageBitmap(file); }
+    const side = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 320;
+    c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 320, 320);
+    const img = c.toDataURL("image/jpeg", 0.72), name = ((S.tiffin.usual || {})[id] || {}).name || "";
+    await setDoc(doc(db, "dishpics", id), { img, name, at: Date.now(), by: "Admin" });
+    audit("photo.change", `Admin set a new photo for ${name}`, { dish: id }); toast("Photo updated");
+  } catch (err) { failed(err); }
+});
+</script>
+</body>
+</html>
