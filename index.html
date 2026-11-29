@@ -29,6 +29,9 @@ header{display:flex;align-items:center;gap:10px;padding:18px 4px}
 .brandhead .logo{font-size:15px;color:var(--muted);letter-spacing:.3px}
 .logo{font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;letter-spacing:-.2px}
 .logo span{color:#B0802A}
+.hiwho{margin:4px 0 0;font-size:15px;color:var(--muted)}
+.hiwho b{color:var(--ink,#1C2420);font-weight:600}
+.hiwho button{border:0;background:none;color:#7A5A1E;font:600 15px Inter,system-ui,sans-serif;text-decoration:underline;min-height:40px;padding:0 4px;cursor:pointer}
 .hero{border-radius:24px;overflow:hidden;background:var(--green);color:var(--ivory)}
 .hero svg{display:block;width:100%;height:auto}
 .hero .txt{padding:22px 22px 26px}
@@ -60,6 +63,56 @@ section{margin-top:32px}
 footer{padding:40px 0 8px;text-align:center;display:grid;gap:6px;justify-items:center}
 footer small{color:#5E6B63;font-size:13px}
 </style>
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
@@ -84,6 +137,7 @@ footer small{color:#5E6B63;font-size:13px}
   <header class="brandhead">
     <img src="icons/logo.png" alt="3 Apes" width="360" height="181" class="brandlogo">
     <span class="logo">3apes<span>.club</span></span>
+    <p class="hiwho" id="hiWho" hidden></p>
   </header>
 
   <div class="hero">
@@ -149,6 +203,31 @@ footer small{color:#5E6B63;font-size:13px}
     <small>Made for our doubles group</small>
   </footer>
 </div>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+<script>
+// Ask "Who are you?" once per phone (shared with Shuttle Split and Canteen), using the club roster.
+(function () {
+  var URL_ROSTER = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster";
+  var people = [], hi = document.getElementById("hiWho");
+  var show = function () {
+    var me = APES_ME.get(), p = people.filter(function (x) { return x.id === me; })[0];
+    if (!p) { hi.hidden = true; return; }
+    hi.innerHTML = "";
+    hi.append("Hi, "); var b = document.createElement("b"); b.textContent = p.name; hi.append(b, " ");
+    var c = document.createElement("button"); c.type = "button"; c.textContent = "Not you?";
+    c.onclick = function () { APES_ME.ask(people, show, { current: me, canClose: true, note: "Not listed? Add your name in Shuttle Split or Canteen." }); };
+    hi.append(c); hi.hidden = false;
+  };
+  fetch(URL_ROSTER).then(function (r) { return r.json(); }).then(function (d) {
+    var f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+    people = Object.keys(f).map(function (id) { var v = (f[id].mapValue || {}).fields || {}; return { id: id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
+      .filter(function (p) { return p.name && !p.removed; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+    if (!people.length) return;
+    if (APES_ME.get()) show();
+    else APES_ME.ask(people, show, { note: "Not listed? Add your name in Shuttle Split or Canteen." });
+  }).catch(function () {});
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && people.length) show(); });
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
 </body>
 </html>
