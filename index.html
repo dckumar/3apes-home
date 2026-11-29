@@ -43,6 +43,9 @@ section{margin-top:32px}
 .app .body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px}
 .app h3{margin:0;font:600 22px Fraunces,Georgia,serif}
 .app p{margin:0;color:var(--muted);font-size:15px}
+.howto{margin:4px 0 0;padding:12px 14px 12px 32px;background:#F3F6F1;border-radius:12px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--ink)}
+.howto li::marker{color:#B0802A;font-family:Fraunces,Georgia,serif;font-weight:600}
+.howto b{color:var(--green)}
 .go{margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .row{display:flex;justify-content:space-between;align-items:center}
 .chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px}
@@ -89,6 +92,13 @@ footer small{color:#5E6B63;font-size:13px}
         <div class="body">
           <div class="row"><h3>Shuttle Split</h3><span class="chip" style="color:#1F4D3A;background:#E9F0EA">Live</span></div>
           <p>Log each shuttle with the four who played. Everyone pays a quarter, and the buyer of the box gets paid back.</p>
+          <ol class="howto" aria-label="How to use Shuttle Split">
+            <li><b>Setup:</b> add players, the box price, who bought it and their UPI ID.</li>
+            <li><b>After each game:</b> Log, tap the 4 who played, Log shuttle. Each owes ¼.</li>
+            <li><b>Dashboard:</b> shows who owes the buyer and how many shuttles are left.</li>
+            <li><b>Pay</b> opens Google Pay with the amount filled in. Tap <b>Paid</b> once it's sent.</li>
+            <li><b>10th shuttle:</b> everyone settles up and a new box starts. Add its buyer.</li>
+          </ol>
           <span class="go" style="color:#1F4D3A">Open Shuttle Split <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
