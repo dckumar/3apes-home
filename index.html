@@ -61,6 +61,24 @@ footer small{color:#5E6B63;font-size:13px}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
+<style>#splash{position:fixed;inset:0;z-index:9999;background:#1F4D3A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;transition:opacity .35s ease}#splash img{width:min(72vw,340px);height:auto;animation:splashFade 3s linear forwards}#splash span{font:600 104px/1 Fraunces,Georgia,serif;color:#F7F4EC;font-variant-numeric:tabular-nums;animation:splashTick 1s ease-out}#splash.gone{opacity:0;pointer-events:none}@keyframes splashFade{from{opacity:1}to{opacity:0}}@keyframes splashTick{0%{opacity:0;transform:scale(1.3)}30%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}</style>
+<script>
+// Opening splash: 3, 2, 1 while the logo fades, once per launch. Skipped when coming from another 3apes.club page.
+(function () {
+  var s = document.getElementById("splash"), seen = null, from = "";
+  try { seen = sessionStorage.getItem("3apes.splash"); sessionStorage.setItem("3apes.splash", "1"); } catch (e) {}
+  try { from = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+  if (seen || /(^|\.)3apes\.club$/.test(from)) { s.remove(); return; }
+  var n = 3, el = document.getElementById("splashN");
+  var t = setInterval(function () {
+    n--;
+    if (n > 0) { el.textContent = n; el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; return; }
+    clearInterval(t); s.classList.add("gone"); setTimeout(function () { s.remove(); }, 400);
+  }, 1000);
+})();
+</script>
+
 <div class="wrap">
   <header class="brandhead">
     <img src="icons/logo.png" alt="3 Apes" width="360" height="181" class="brandlogo">
