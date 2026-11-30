@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Who's playing · 3apes.club</title>
+<meta name="description" content="Tap your name when you get to the court, so everyone can see who's playing today.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3apes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--ivory:#F7F4EC;--gold:#E3B04B;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 16px calc(96px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;padding:14px 2px 12px}
+.home{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;min-height:44px}
+.home img{width:34px;height:34px;border-radius:9px}
+.home b{font:600 19px Fraunces,Georgia,serif;letter-spacing:-.2px}.home b span{color:#B0802A}
+.back{margin-left:auto;color:var(--muted);text-decoration:none;font-size:15px;min-height:44px;display:flex;align-items:center}
+h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;letter-spacing:-.3px}
+.sub{margin:0 0 14px;color:var(--muted);font-size:15px}
+.count{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;font-size:14px;color:var(--muted)}
+.count b{color:var(--green)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (min-width:480px){.grid{grid-template-columns:1fr 1fr 1fr}}
+.p{display:flex;align-items:center;gap:8px;width:100%;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:9px 10px;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);min-height:52px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s,border-color .15s}
+.p .av{flex:none;width:28px;height:28px;border-radius:14px;background:#F0ECE2;color:#8C958F;font:600 11px Inter,sans-serif;display:flex;align-items:center;justify-content:center}
+.p .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p.on{background:var(--green);border-color:var(--green);color:var(--ivory)}
+.p.on .av{background:var(--gold);color:#2A1E05}
+.p .t{margin-left:auto;font:500 12px Inter,sans-serif;color:#CFE0D4;font-variant-numeric:tabular-nums}
+.p:disabled{opacity:.6}
+.me{box-shadow:0 0 0 3px rgba(227,176,75,.55)}
+.state{padding:40px 10px;text-align:center;color:var(--muted)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
+#toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
+</style>
+<script>
+// Same one-name-per-phone cookie as the other 3apes.club pages (only read here, for the audit log).
+window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; } };
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="home" href="../"><img src="../icons/icon-192.png" alt=""><b>3apes<span>.club</span></b></a>
+    <a class="back" href="../">‹ Home</a>
+  </header>
+  <h1>Who's at the court?</h1>
+  <p class="sub">Tap your name when you arrive. Tap again to undo.</p>
+  <div class="count"><span id="day"></span><span id="cnt"></span></div>
+  <div class="grid" id="grid"><div class="state" style="grid-column:1/-1">Loading players…</div></div>
+</div>
+<div id="toast" hidden><span id="toastT"></span><button type="button" id="undo" hidden>Undo</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+}));
+
+// One doc per day (India time): here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }.
+// A new day starts a new doc, so the list clears itself at midnight.
+const $ = s => document.querySelector(s);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+const timeOf = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).replace(/\s?[ap]m/i, "");
+const timeLong = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase();
+const initials = n => { const w = n.replace(/^Dr\.?\s*/i, "").trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase() || "?"; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const deviceId = (() => { try { let d = localStorage.getItem("deviceId"); if (!d) { d = rid(); localStorage.setItem("deviceId", d); } return d; } catch (e) { return rid(); } })();
+const device = (() => { const u = navigator.userAgent;
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/iPhone|iPod/.test(u)) return "iPhone"; if (/Android/.test(u)) return "Android";
+  if (/Mac/.test(u)) return "Mac"; if (/Win/.test(u)) return "Windows"; return "Browser"; })();
+
+let people = [], here = {}, day = today(), unsub = null, loaded = false;
+const me = APES_ME.get();
+const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
+const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "here", at: Date.now(), text, action, by: nameOf(me), byId: me || "", device, deviceId, data: data || {} }).catch(() => {});
+
+let toastT;
+const toast = (t, undo) => {
+  $("#toastT").textContent = t; $("#toast").hidden = false;
+  const u = $("#undo"); u.hidden = !undo; u.onclick = () => { $("#toast").hidden = true; undo(); };
+  clearTimeout(toastT); toastT = setTimeout(() => $("#toast").hidden = true, 5000);
+};
+const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused this. The Firestore rules need the here block." : "Can't reach the database. Check your connection."); };
+
+const render = () => {
+  const d = new Date(Date.now() + 5.5 * 3600e3);
+  $("#day").textContent = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const n = Object.keys(here).filter(id => nameOf(id) || here[id].name).length;
+  $("#cnt").innerHTML = "<b>" + n + " playing</b> · " + people.length + " players";
+  if (!people.length || !loaded) return;
+  $("#grid").innerHTML = people.map(p => {
+    const h = here[p.id];
+    return '<button type="button" class="p' + (h ? " on" : "") + (p.id === me ? " me" : "") + '" data-id="' + esc(p.id) + '" aria-pressed="' + !!h + '">' +
+      '<span class="av">' + esc(initials(p.name)) + '</span><span class="nm">' + esc(p.name) + "</span>" + (h ? '<span class="t">' + timeOf(h.at) + "</span>" : "") + "</button>";
+  }).join("");
+};
+
+const mark = async (id, on) => {
+  const name = nameOf(id), ref = doc(db, "here", day);
+  try {
+    if (on) {
+      const at = Date.now();
+      here[id] = { at, name }; render();
+      await setDoc(ref, { p: { [id]: { at, name } } }, { merge: true });
+      audit("here.in", name + " is at the court", { id, day });
+      toast(name + " is in · " + timeLong(at), () => mark(id, false));
+    } else {
+      const was = here[id]; delete here[id]; render();
+      await updateDoc(ref, { ["p." + id]: deleteField() });
+      audit("here.out", name + " unmarked", { id, day });
+      toast(name + " removed", was ? () => mark(id, true) : null);
+    }
+  } catch (e) { dbErr(e); }
+};
+
+$("#grid").addEventListener("click", e => {
+  const b = e.target.closest(".p"); if (!b) return;
+  mark(b.dataset.id, !here[b.dataset.id]);
+});
+
+const listen = () => {
+  if (unsub) unsub();
+  day = today(); here = {};
+  unsub = onSnapshot(doc(db, "here", day), s => { here = (s.exists() && s.data().p) || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+};
+listen();
+// Roll over to the new day if the page is left open past midnight.
+setInterval(() => { if (today() !== day) listen(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && today() !== day) listen(); });
+
+fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
+  const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+  const num = v => +((v || {}).integerValue || (v || {}).doubleValue || 0);
+  people = Object.keys(f).map(id => { const v = (f[id].mapValue || {}).fields || {}; return { id, name: (v.name || {}).stringValue || "", order: num(v.order), removed: !!(v.removed || {}).booleanValue }; })
+    .filter(p => p.name && !p.removed).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  if (!people.length) $("#grid").innerHTML = '<div class="state" style="grid-column:1/-1">No players yet. Add them in Shuttle Split.</div>';
+  render();
+}).catch(() => { $("#grid").innerHTML = '<div class="state" style="grid-column:1/-1">Can\'t load the players. Check your connection.</div>'; });
+</script>
+</body>
+</html>
