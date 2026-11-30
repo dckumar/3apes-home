@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gallery · 3apes.club</title>
+<meta name="description" content="Photos and short videos from the courts, kept by the club.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3apes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
+<style>
+:root{--green:#1F4D3A;--ivory:#F7F4EC;--gold:#E3B04B;--brown:#7A5A1E;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(110px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;padding:16px 0 6px;min-height:56px}
+.back{color:var(--green);text-decoration:none;font-weight:600;font-size:15px;padding:8px 0}
+.admin{font-size:12px;font-weight:600;color:#7A5A1E;background:#F6ECD8;border-radius:999px;padding:4px 10px}
+h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
+.sub{margin:0;color:var(--muted);font-size:15px}
+.tabs{display:flex;gap:8px;margin:16px 0 4px;overflow-x:auto}
+.tabs button{flex:none;font:600 14px Inter,system-ui,sans-serif;padding:8px 14px;min-height:40px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);cursor:pointer}
+.tabs button.on{background:var(--green);border-color:var(--green);color:var(--ivory)}
+.day{margin:20px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.day h2{margin:0;font:500 19px Fraunces,Georgia,serif}
+.day small{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:14px;overflow:hidden}
+.grid button{aspect-ratio:1;position:relative;border:0;padding:0;background:#DCE5DE;cursor:pointer;display:block;width:100%}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.vid{position:absolute;left:6px;bottom:6px;font:600 11px Inter,system-ui,sans-serif;color:#fff;background:#0009;border-radius:6px;padding:2px 6px;pointer-events:none}
+.empty{margin-top:28px;background:#fff;border:1px dashed #D9D2C1;border-radius:18px;padding:28px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;font:500 20px Fraunces,Georgia,serif;color:var(--ink);margin-bottom:4px}
+.fab{white-space:nowrap;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:var(--gold);color:var(--ink);font:600 16px Inter,system-ui,sans-serif;border-radius:999px;padding:14px 24px;box-shadow:0 6px 20px #7A5A1E44;border:0;cursor:pointer;z-index:5}
+.store{margin-top:22px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--muted)}
+.store b{color:var(--ink)}
+.bar{height:8px;border-radius:4px;background:#EEF2EC;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
+.more{display:block;margin:16px auto 0;border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui,sans-serif;color:var(--green);cursor:pointer}
+/* viewer */
+.viewer{position:fixed;inset:0;background:#0E1A15;color:#fff;display:flex;flex-direction:column;z-index:20}
+.viewer[hidden]{display:none}
+.vt{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 8px 6px 16px}
+.vt span{font-size:14px;color:#C9D6CC}
+.vt button{background:none;border:0;color:#fff;font-size:30px;line-height:1;width:48px;height:48px;cursor:pointer}
+.pic{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;touch-action:pan-y}
+.pic img,.pic video{max-width:100%;max-height:100%;display:block}
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;background:#0006;color:#fff;font-size:26px;cursor:pointer;border-radius:10px}
+.nav.l{left:6px}.nav.r{right:6px}
+@media (hover:none){.nav{display:none}}
+.meta{padding:12px 18px 4px}
+.meta b{font:600 18px Fraunces,Georgia,serif}
+.meta p{margin:2px 0 0;color:#C9D6CC;font-size:14px}
+.acts{display:flex;gap:10px;padding:10px 16px calc(18px + env(safe-area-inset-bottom))}
+.acts a,.acts button{flex:1;text-align:center;font:600 15px Inter,system-ui,sans-serif;padding:13px 0;border-radius:14px;background:#1F3A2E;color:#fff;border:0;text-decoration:none;cursor:pointer}
+.acts .del{background:#3A1B1D;color:#FF9A9E}
+/* upload sheet */
+.dim{position:fixed;inset:0;background:#0006;z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.dim[hidden]{display:none}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.grab{width:40px;height:5px;border-radius:3px;background:#E5E0D3;margin:0 auto 12px}
+.sheet h3{margin:0 0 4px;font:600 22px Fraunces,Georgia,serif}
+.sheet p{margin:0;color:var(--muted);font-size:14px}
+.picked{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}
+.picked div{aspect-ratio:1;border-radius:10px;overflow:hidden;position:relative;background:#EEF2EC}
+.picked img{width:100%;height:100%;object-fit:cover;display:block}
+.prog{position:absolute;left:0;right:0;bottom:0;height:5px;background:#0005}.prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+.ok,.bad{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:10px;color:#fff;font:700 12px/20px Inter,system-ui,sans-serif;text-align:center}
+.ok{background:var(--green)}.bad{background:#C0392B}
+.why{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:10.5px;line-height:1.25;padding:3px 4px}
+.rule{background:#F3F6F1;border-radius:12px;padding:10px 12px;font-size:13.5px;color:var(--ink);display:grid;gap:4px}
+.rule b{color:var(--green)}
+.btn{margin-top:14px;width:100%;border:0;border-radius:14px;background:var(--green);color:var(--ivory);font:600 16px Inter,system-ui,sans-serif;padding:15px;min-height:52px;cursor:pointer}
+.btn:disabled{opacity:.5}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;max-width:90vw}
+.toast[hidden]{display:none}
+.hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="back" href="../">← 3apes.club</a><span class="admin" id="adm" hidden>Admin</span></div>
+  <h1>Gallery</h1>
+  <p class="sub" id="sub">Photos and videos from the courts. Saved by the club, so nothing gets lost.</p>
+  <div class="tabs" id="tabs" role="tablist">
+    <button class="on" data-f="all">All</button><button data-f="photo">Photos</button><button data-f="video">Videos</button><button data-f="mine">Mine</button>
+  </div>
+  <div id="days"><p class="sub" style="margin-top:24px">Loading…</p></div>
+  <div class="store" id="store" hidden></div>
+</div>
+<input type="file" id="file" class="hidden-input" accept="image/*,video/*" multiple aria-label="Pick photos or videos">
+<button class="fab" id="add"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add photos or videos</button>
+
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
+  <div class="vt"><span id="vPos"></span><button id="vX" aria-label="Close">×</button></div>
+  <div class="pic" id="vPic"></div>
+  <div class="meta"><b id="vBy"></b><p id="vWhen"></p></div>
+  <div class="acts"><a id="vSave" href="#">Save</a><button id="vShare">Share</button><button class="del" id="vDel" hidden>Delete</button></div>
+</div>
+
+<div class="dim" id="dim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="upT">
+    <div class="grab"></div>
+    <h3 id="upT">Adding to the gallery</h3>
+    <p id="upWho"></p>
+    <div class="picked" id="picked"></div>
+    <div class="rule">
+      <span><b>Photos</b> are resized to save space. They still look sharp on any phone.</span>
+      <span><b>Videos</b> up to 60 seconds. Trim longer clips first.</span>
+      <span>Only the admin can delete. Ask Chethan if something should come down.</span>
+    </div>
+    <button class="btn" id="upDone" disabled>Uploading…</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// The gallery service (Cloudflare Worker + R2). Change here if the Worker moves.
+var API = window.GALLERY_API || "https://apes-gallery.3apes.workers.dev";
+var ROSTER = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster";
+var AUDIT = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/audit";
+var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+var S = { loaded: false, items: [], bytes: 0, filter: "all", shown: [], idx: -1, people: [], admin: null, limit: 90 };
+var LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
+
+function toast(t) { var el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 3500); }
+function ist(ms) { return new Date(ms + 330 * 60000); }
+function dayKey(ms) { return ist(ms).toISOString().slice(0, 10); }
+function dayLabel(key) {
+  var today = dayKey(Date.now()), y = dayKey(Date.now() - 864e5), d = new Date(key + "T00:00:00Z");
+  var nice = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  if (key === today) return ["Today", nice];
+  if (key === y) return ["Yesterday", nice];
+  if (Date.now() - d.getTime() < 6 * 864e5) return [d.toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }), d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })];
+  return [d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }), d.toLocaleDateString("en-GB", { weekday: "short", year: "numeric", timeZone: "UTC" })];
+}
+function timeLabel(ms) { return new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase(); }
+function dur(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function gb(b) { return b >= 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB"; }
+function thumb(it) { return API + "/f/thumbs/" + it.id + ".jpg"; }
+function full(it) { return API + "/f/media/" + it.file; }
+function nameOf(id) { var p = S.people.filter(function (x) { return x.id === id; })[0]; return p ? p.name : ""; }
+function device() { var u = navigator.userAgent; return /iPad/.test(u) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; }
+function audit(action, text, data) {
+  var me = APES_ME.get(), v = function (x) { return typeof x === "number" ? { integerValue: String(x) } : { stringValue: String(x) }; };
+  var f = { app: v("gallery"), action: v(action), text: v(text), at: v(Date.now()), by: v(S.admin ? "Admin" : nameOf(me)), byId: v(S.admin ? "admin" : me), device: v(device()) };
+  if (data) { var m = {}; Object.keys(data).forEach(function (k) { m[k] = v(data[k]); }); f.data = { mapValue: { fields: m } }; }
+  fetch(AUDIT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: f }) }).catch(function () {});
+}
+
+// ---------- list ----------
+function load() {
+  return fetch(API + "/list", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+    S.loaded = true; S.items = d.items || []; S.bytes = d.bytes || 0; render();
+  }).catch(function () { $("#days").innerHTML = '<div class="empty"><b>Couldn\'t load the gallery</b>Check your connection and pull down to try again.</div>'; });
+}
+function render() {
+  if (!S.loaded) { $("#store").hidden = true; return; }
+  var me = APES_ME.get(), f = S.filter;
+  S.shown = S.items.filter(function (it) { return f === "all" || (f === "mine" ? it.byId === me : it.kind === f); });
+  var n = S.items.length, p = S.items.filter(function (i) { return i.kind === "photo"; }).length;
+  $("#sub").textContent = n ? (p + (p === 1 ? " photo" : " photos") + " and " + (n - p) + ((n - p) === 1 ? " video" : " videos") + " from the courts. Saved by the club, so nothing gets lost.") : "Photos and videos from the courts. Saved by the club, so nothing gets lost.";
+  if (!S.shown.length) {
+    $("#days").innerHTML = '<div class="empty"><b>' + (n ? "Nothing here yet" : "No photos yet") + "</b>" + (f === "mine" ? "Photos and videos you add show up here." : "Tap <b>Add photos or videos</b> to put the first ones in.") + "</div>";
+  } else {
+    var h = "", last = "", count = {};
+    var list = S.shown.slice(0, S.limit);
+    S.shown.forEach(function (it) { var k = dayKey(it.at); count[k] = (count[k] || 0) + 1; });
+    list.forEach(function (it, i) {
+      var k = dayKey(it.at);
+      if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + esc(L[1]) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
+      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + "</button>";
+    });
+    h += "</div>";
+    if (S.shown.length > S.limit) h += '<button class="more" id="more">Show more (' + (S.shown.length - S.limit) + ")</button>";
+    $("#days").innerHTML = h;
+    var mo = $("#more"); if (mo) mo.onclick = function () { S.limit += 90; render(); };
+  }
+  if (S.admin) {
+    var pct = Math.min(100, S.bytes / LIMIT_BYTES * 100);
+    $("#store").innerHTML = "Club storage: <b>" + gb(S.bytes) + "</b> of 10 GB free space used" + '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
+  }
+  $("#store").hidden = !S.admin;
+}
+$("#days").addEventListener("click", function (e) { var b = e.target.closest("button[data-i]"); if (b) openViewer(+b.dataset.i); });
+$("#tabs").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.f === "mine" && !APES_ME.get()) { askName(function () { $("#tabs").querySelector('[data-f="mine"]').click(); }); return; }
+  [].forEach.call($("#tabs").children, function (x) { x.classList.toggle("on", x === b); });
+  S.filter = b.dataset.f; S.limit = 90; render();
+});
+
+// ---------- viewer ----------
+function openViewer(i) {
+  S.idx = i; var it = S.shown[i]; if (!it) return;
+  var pic = $("#vPic");
+  pic.innerHTML = it.kind === "video"
+    ? '<video src="' + full(it) + '" poster="' + thumb(it) + '" controls playsinline preload="metadata"></video>'
+    : '<img alt="" src="' + full(it) + '">';
+  if (matchMedia("(hover:hover)").matches) pic.insertAdjacentHTML("beforeend", (i > 0 ? '<button class="nav l" data-d="-1" aria-label="Previous">‹</button>' : "") + (i < S.shown.length - 1 ? '<button class="nav r" data-d="1" aria-label="Next">›</button>' : ""));
+  var L = dayLabel(dayKey(it.at));
+  $("#vPos").textContent = (i + 1) + " of " + S.shown.length + " · " + L[1];
+  $("#vBy").textContent = "Added by " + (nameOf(it.byId) || it.by || "a player");
+  $("#vWhen").textContent = L[0] + ", " + timeLabel(it.at) + (it.kind === "video" ? " · " + dur(it.dur) : "");
+  $("#vSave").href = full(it) + "?dl=1";
+  $("#vDel").hidden = !S.admin;
+  $("#viewer").hidden = false; document.body.style.overflow = "hidden";
+  if (location.hash !== "#" + it.id) history.replaceState(null, "", "#" + it.id);
+}
+function closeViewer() {
+  var v = $("#vPic video"); if (v) v.pause();
+  $("#vPic").innerHTML = ""; $("#viewer").hidden = true; document.body.style.overflow = ""; S.idx = -1;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+$("#vX").onclick = closeViewer;
+$("#vPic").addEventListener("click", function (e) { var b = e.target.closest(".nav"); if (b) openViewer(S.idx + +b.dataset.d); });
+document.addEventListener("keydown", function (e) {
+  if ($("#viewer").hidden) return;
+  if (e.key === "Escape") closeViewer();
+  if (e.key === "ArrowLeft" && S.idx > 0) openViewer(S.idx - 1);
+  if (e.key === "ArrowRight" && S.idx < S.shown.length - 1) openViewer(S.idx + 1);
+});
+(function () { // swipe left/right between photos
+  var x0 = null, y0 = 0, el = $("#vPic");
+  el.addEventListener("touchstart", function (e) { if (e.target.tagName === "VIDEO") { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener("touchend", function (e) {
+    if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { var n = S.idx + (dx < 0 ? 1 : -1); if (n >= 0 && n < S.shown.length) openViewer(n); }
+    else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) closeViewer();
+  }, { passive: true });
+})();
+$("#vShare").onclick = function () {
+  var it = S.shown[S.idx]; if (!it) return;
+  var link = location.origin + location.pathname + "#" + it.id;
+  var plain = function () { if (navigator.share) navigator.share({ title: "3apes.club gallery", url: link }).catch(function () {}); else navigator.clipboard.writeText(link).then(function () { toast("Link copied"); }); };
+  if (it.kind === "photo" && navigator.canShare) {
+    fetch(full(it)).then(function (r) { return r.blob(); }).then(function (b) {
+      var file = new File([b], "3apes-" + it.file, { type: b.type || "image/jpeg" });
+      if (navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }); plain();
+    }).catch(function (e) { if (!e || e.name !== "AbortError") plain(); });
+  } else plain();
+};
+$("#vDel").onclick = function () {
+  var it = S.shown[S.idx]; if (!it || !S.admin) return;
+  if (!confirm("Delete this " + it.kind + " for everyone? This can't be undone.")) return;
+  S.admin.getIdToken().then(function (tok) {
+    return fetch(API + "/item/" + it.id, { method: "DELETE", headers: { Authorization: "Bearer " + tok } });
+  }).then(function (r) { if (!r.ok) throw 0;
+    audit("gallery.delete", "Deleted a " + it.kind + " added by " + (it.by || "a player"), { id: it.id, file: it.file, by: it.by || "" });
+    S.items = S.items.filter(function (x) { return x.id !== it.id; }); S.bytes -= it.size; closeViewer(); render(); toast("Deleted");
+  }).catch(function () { toast("Couldn't delete. Are you signed in as admin?"); });
+};
+
+// ---------- upload ----------
+function askName(then) {
+  APES_ME.ask(S.people, function () { then && then(); }, { canClose: true, note: "Not listed? Add your name in Shuttle Split or Canteen." });
+}
+$("#add").onclick = function () {
+  if (!APES_ME.get() || !nameOf(APES_ME.get())) { if (!S.people.length) { toast("Still loading the player list. Try again in a moment."); return; } askName(function () { $("#file").click(); }); return; }
+  $("#file").click();
+};
+$("#file").addEventListener("change", function () { var fs = [].slice.call(this.files || []); this.value = ""; if (fs.length) upload(fs); });
+
+function canvasOf(src, w, h, max) {
+  var k = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c;
+}
+function jpeg(c, q) { return new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error("encode")); }, "image/jpeg", q); }); }
+function loadImage(file) {
+  return new Promise(function (ok, no) { var u = URL.createObjectURL(file), im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error("This photo type can't be read here")); }; im.src = u; });
+}
+function prepPhoto(file) {
+  return loadImage(file).then(function (im) {
+    var w = im.naturalWidth, h = im.naturalHeight;
+    return Promise.all([jpeg(canvasOf(im, w, h, 2048), .85), jpeg(canvasOf(im, w, h, 480), .78)]).then(function (b) {
+      URL.revokeObjectURL(im.src); var big = b[0];
+      // Keep a small original JPEG as is if resizing would not save anything.
+      if (file.type === "image/jpeg" && file.size <= big.size && Math.max(w, h) <= 2048) big = file;
+      return { media: big, thumb: b[1], type: "image/jpeg", w: Math.min(w, Math.round(w * Math.min(1, 2048 / Math.max(w, h)))), h: Math.round(h * Math.min(1, 2048 / Math.max(w, h))), dur: 0 };
+    });
+  });
+}
+function prepVideo(file) {
+  return new Promise(function (ok, no) {
+    if (file.size > 95 * 1048576) return no(new Error("Too big. Keep videos under a minute."));
+    var type = (file.type || "").toLowerCase() || (/\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4");
+    if (!/^video\/(mp4|quicktime|webm)$/.test(type)) return no(new Error("This video type isn't supported"));
+    var u = URL.createObjectURL(file), v = document.createElement("video"), done = false;
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", "");
+    var fin = function (err, val) { if (done) return; done = true; URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); err ? no(err) : ok(val); };
+    v.onerror = function () { fin(new Error("This video can't be read here")); };
+    v.onloadedmetadata = function () {
+      if (v.duration > 61) return fin(new Error("Longer than 60 seconds. Trim it first."));
+      v.currentTime = Math.min(1, v.duration / 2);
+    };
+    v.onseeked = function () {
+      var w = v.videoWidth || 640, h = v.videoHeight || 360;
+      jpeg(canvasOf(v, w, h, 480), .78).then(function (t) { fin(null, { media: file, thumb: t, type: type, w: w, h: h, dur: v.duration }); }, fin);
+    };
+    setTimeout(function () { fin(new Error("Couldn't read this video")); }, 20000);
+    v.src = u;
+  });
+}
+function put(url, body, headers, onProg) {
+  return new Promise(function (ok, no) {
+    var x = new XMLHttpRequest(); x.open("PUT", url);
+    Object.keys(headers).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
+    if (onProg) x.upload.onprogress = function (e) { if (e.lengthComputable) onProg(e.loaded / e.total); };
+    x.onload = function () { if (x.status >= 200 && x.status < 300) ok(); else { var m = "Upload failed"; try { m = JSON.parse(x.responseText).error || m; } catch (e) {} no(new Error(m)); } };
+    x.onerror = function () { no(new Error("No connection")); };
+    x.send(body);
+  });
+}
+function newId() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8).padEnd(6, "0"); }
+function upload(files) {
+  var me = APES_ME.get(), name = nameOf(me);
+  $("#upT").textContent = "Adding " + files.length + " to the gallery";
+  $("#upWho").innerHTML = "Posting as <b style=\"color:#1C2420\">" + esc(name) + "</b>";
+  $("#picked").innerHTML = files.map(function (f, i) { return '<div id="pk' + i + '"><span class="prog"><i></i></span></div>'; }).join("");
+  $("#upDone").disabled = true; $("#upDone").textContent = "Uploading…"; $("#dim").hidden = false;
+  var good = 0, photos = 0, videos = 0, i = 0;
+  var next = function () {
+    if (i >= files.length) {
+      $("#upDone").disabled = false; $("#upDone").textContent = "Done";
+      $("#upT").textContent = good === files.length ? (good === 1 ? "Added to the gallery" : "All " + good + " added") : good + " of " + files.length + " added";
+      if (good) { audit("gallery.add", name + " added " + [photos && photos + (photos === 1 ? " photo" : " photos"), videos && videos + (videos === 1 ? " video" : " videos")].filter(Boolean).join(" and "), { photos: photos, videos: videos }); load(); }
+      return;
+    }
+    var f = files[i], box = $("#pk" + i), bar = box.querySelector(".prog i"), isVid = /^video\//.test(f.type) || /\.(mov|mp4|webm)$/i.test(f.name);
+    var id = newId(), n = i; i++;
+    (isVid ? prepVideo(f) : prepPhoto(f)).then(function (p) {
+      box.insertAdjacentHTML("afterbegin", '<img alt="" src="' + URL.createObjectURL(p.thumb) + '">' + (isVid ? '<span class="vid">▶ ' + dur(p.dur) + "</span>" : ""));
+      var h = { "X-By-Id": me };
+      return put(API + "/up/" + id + "/thumb", p.thumb, Object.assign({ "Content-Type": "image/jpeg" }, h)).then(function () {
+        return put(API + "/up/" + id + "/media", p.media, Object.assign({ "Content-Type": p.type, "X-By": encodeURIComponent(name), "X-Dur": String(p.dur.toFixed(1)), "X-W": String(p.w), "X-H": String(p.h), "X-Taken": String(f.lastModified || 0) }, h), function (fr) { bar.style.width = (fr * 100).toFixed(0) + "%"; });
+      }).then(function () { bar.parentNode.remove(); box.insertAdjacentHTML("beforeend", '<span class="ok">✓</span>'); good++; isVid ? videos++ : photos++; });
+    }).catch(function (e) {
+      var pr = box.querySelector(".prog"); if (pr) pr.remove();
+      box.insertAdjacentHTML("beforeend", '<span class="bad">!</span><span class="why">' + esc(e && e.message || "Failed") + "</span>");
+    }).then(next);
+  };
+  next();
+}
+$("#upDone").onclick = function () { $("#dim").hidden = true; };
+
+// ---------- start ----------
+fetch(ROSTER).then(function (r) { return r.json(); }).then(function (d) {
+  var f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+  S.people = Object.keys(f).map(function (id) { var v = (f[id].mapValue || {}).fields || {}; return { id: id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
+    .filter(function (p) { return p.name && !p.removed; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+  if (S.items.length) render();
+}).catch(function () {});
+load().then(function () { var id = location.hash.slice(1); if (id) { var i = S.shown.findIndex(function (x) { return x.id === id; }); if (i >= 0) openViewer(i); } });
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && $("#viewer").hidden && $("#dim").hidden) load(); });
+</script>
+<script type="module">
+// Admin: if this phone is signed in at 3apes.club/admin, show Delete and the storage meter.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const app = initializeApp({ apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876" });
+onAuthStateChanged(getAuth(app), user => {
+  S.admin = user || null;
+  document.getElementById("adm").hidden = !user;
+  render();
+  if (S.idx >= 0) document.getElementById("vDel").hidden = !user;
+});
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js");</script>
+</body>
+</html>

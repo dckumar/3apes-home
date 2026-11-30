@@ -76,6 +76,7 @@ section{margin-top:32px}
 .chip.on i{width:7px;height:7px;border-radius:50%;background:#2E9E5B}
 footer{padding:40px 0 8px;text-align:center;display:grid;gap:6px;justify-items:center}
 footer small{color:#5E6B63;font-size:13px}
+.gal .strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:2px}.gal .strip[hidden]{display:none}.gal .strip span{aspect-ratio:1;border-radius:10px;position:relative;display:block;overflow:hidden;background:#EEF2EC}.gal .strip img{width:100%;height:100%;object-fit:cover;display:block}.gal .strip b{position:absolute;right:4px;bottom:4px;font:600 10px Inter,system-ui,sans-serif;color:#fff;background:#0008;border-radius:6px;padding:1px 4px}.gal .strip .more{background:#F3EEE2;color:#7A5A1E;font:600 14px Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
 </style>
 <style>
 #apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
@@ -217,6 +218,17 @@ window.APES_ME = {
           <span class="go" style="color:#1F4D3A">Watch the courts <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
+      <a class="app gal" href="gallery/">
+        <div class="art" style="background:#EFE9DC">
+          <svg width="190" height="110" viewBox="0 0 190 110" aria-hidden="true"><g transform="rotate(-7 50 60)"><rect x="8" y="16" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="14" y="22" width="66" height="58" rx="3" fill="#24573F"/><path d="M14 66l18-16 14 12 10-8 24 20H14z" fill="#1F4D3A"/><circle cx="64" cy="36" r="6" fill="#E3B04B"/></g><g transform="rotate(6 140 56)"><rect x="100" y="12" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="106" y="18" width="66" height="58" rx="3" fill="#7A5A1E"/><path d="M131 36v22l18-11z" fill="#F7F4EC"/></g><rect x="56" y="26" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="62" y="32" width="66" height="58" rx="3" fill="#2F6B4F"/><g stroke="#F7F4EC" stroke-opacity=".6" stroke-width="1.2" fill="none"><rect x="70" y="40" width="50" height="42"/><path d="M95 40v42"/></g><g transform="translate(108 52) rotate(30)"><path d="M-5-12h10l-2 9h-6z" fill="#F7F4EC"/><path d="M-4-3h8a4 4 0 0 1-8 0z" fill="#E3B04B"/></g></svg>
+        </div>
+        <div class="body">
+          <div class="row"><h3>Gallery</h3><span class="chip" id="galChip" style="color:#7A5A1E;background:#F6ECD8">New</span></div>
+          <p>Photos and short videos from the courts, kept by the club. Add yours, and everyone can see and save them.</p>
+          <div class="strip" id="galStrip" hidden></div>
+          <span class="go" style="color:#7A5A1E">Open the gallery <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </a>
       <a class="app" href="https://canteen.3apes.club">
         <div class="art" style="background:#F6ECD8">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><path d="M20 88h80" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M28 84a32 32 0 0 1 64 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="48" r="5" fill="#F7F4EC" stroke="#7A5A1E" stroke-width="3"/><path d="M44 70a16 16 0 0 1 10-12" fill="none" stroke="#F7F4EC" stroke-width="3" stroke-linecap="round"/><path d="M14 100h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg>
@@ -268,6 +280,20 @@ window.APES_ME = {
     else APES_ME.ask(people, show, { note: "Not listed? Add your name in Shuttle Split or Canteen." });
   }).catch(function () {});
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && people.length) show(); });
+})();
+// Gallery card: newest thumbnails and how many were added this week.
+(function () {
+  var API = "https://apes-gallery.3apes.workers.dev";
+  fetch(API + "/list", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+    var items = d.items || [], chip = document.getElementById("galChip"), strip = document.getElementById("galStrip");
+    if (!items.length) return;
+    var week = items.filter(function (i) { return Date.now() - i.at < 7 * 864e5; }).length;
+    chip.textContent = week ? week + " new this week" : items.length + (items.length === 1 ? " item" : " items");
+    var show = items.slice(0, items.length > 5 ? 4 : 5);
+    strip.innerHTML = show.map(function (i) { return '<span><img loading="lazy" alt="" src="' + API + "/f/thumbs/" + i.id + '.jpg">' + (i.kind === "video" ? "<b>" + Math.floor(i.dur / 60) + ":" + String(Math.round(i.dur % 60)).padStart(2, "0") + "</b>" : "") + "</span>"; }).join("") +
+      (items.length > 5 ? '<span class="more">+' + (items.length - 4) + "</span>" : "");
+    strip.hidden = false;
+  }).catch(function () {});
 })();
 // "Now live" when a phone is streaming a court (it checks in every 10 s).
 (function () {

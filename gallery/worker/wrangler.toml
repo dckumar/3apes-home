@@ -1,0 +1,7 @@
+name = "apes-gallery"
+main = "gallery-worker.js"
+compatibility_date = "2025-07-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "apes-gallery"
