@@ -60,6 +60,14 @@ section{margin-top:32px}
 .step{display:flex;gap:14px;align-items:flex-start}
 .num{flex:none;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--ivory);font-weight:600;display:flex;align-items:center;justify-content:center}
 .step p{margin:4px 0 0;font-size:15px}
+.onair{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:14px 16px;border-radius:18px;background:#16271F;color:#F7F4EC;text-decoration:none;border:1px solid #E5484D}
+.onair b{font:600 17px Fraunces,Georgia,serif}
+.onair small{display:block;color:#B9C8BF;font-size:13px}
+.onair .go2{margin-left:auto;font-weight:600;color:#E3B04B;white-space:nowrap}
+.blink{width:12px;height:12px;border-radius:50%;background:#E5484D;flex:none;box-shadow:0 0 0 0 #E5484D88;animation:blink 1.2s infinite}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 #E5484D88}50%{opacity:.3;box-shadow:0 0 0 6px #E5484D00}}
+.chip.live{color:#fff!important;background:#E5484D!important;display:inline-flex;align-items:center;gap:6px}
+.chip.live i{width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
 footer{padding:40px 0 8px;text-align:center;display:grid;gap:6px;justify-items:center}
 footer small{color:#5E6B63;font-size:13px}
 </style>
@@ -140,6 +148,8 @@ window.APES_ME = {
     <p class="hiwho" id="hiWho" hidden></p>
   </header>
 
+  <a class="onair" id="onAir" href="live/" hidden><span class="blink"></span><span><b>Now live</b><small id="onAirTxt"></small></span><span class="go2">Watch →</span></a>
+
   <div class="hero">
     <svg viewBox="0 0 358 230" aria-hidden="true">
       <rect width="358" height="230" fill="#24573F"/>
@@ -180,7 +190,7 @@ window.APES_ME = {
           <svg width="150" height="100" viewBox="0 0 150 100" aria-hidden="true"><rect x="3" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="79" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="3" y="53" width="144" height="44" rx="5" fill="#0E1A15" stroke="#E3B04B" stroke-width="2"/><g stroke="#F7F4EC" stroke-opacity=".5" stroke-width="1.2" fill="none"><rect x="13" y="12" width="48" height="28"/><path d="M37 12v28"/><rect x="89" y="12" width="48" height="28"/><path d="M113 12v28"/><rect x="25" y="61" width="100" height="30"/><path d="M75 61v30"/></g><circle cx="12" cy="61" r="3.5" fill="#E5484D"/><circle cx="104" cy="72" r="4" fill="#E3B04B"/></svg>
         </div>
         <div class="body">
-          <div class="row"><h3>Live courts</h3><span class="chip" style="color:#B4232A;background:#FBE4E4">● Live</span></div>
+          <div class="row"><h3>Live courts</h3><span class="chip" id="liveChip" style="color:#4C5A52;background:#EEF2EC">Off air</span></div>
           <p>Watch every court at once, like a CCTV screen. Double-tap one to watch it full screen.</p>
           <ol class="howto" aria-label="How to stream a court">
             <li><b>Stream:</b> prop a phone up facing a court, open Live courts, tap <b>Stream a court</b> and pick the court.</li>
@@ -241,6 +251,27 @@ window.APES_ME = {
     else APES_ME.ask(people, show, { note: "Not listed? Add your name in Shuttle Split or Canteen." });
   }).catch(function () {});
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && people.length) show(); });
+})();
+// "Now live" when a phone is streaming a court (it checks in every 10 s).
+(function () {
+  var URL_LIVE = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/live";
+  var box = document.getElementById("onAir"), txt = document.getElementById("onAirTxt"), chip = document.getElementById("liveChip");
+  var check = function () {
+    if (document.visibilityState !== "visible") return;
+    fetch(URL_LIVE, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      var now = Date.now(), on = (d.documents || []).map(function (doc) {
+        var f = doc.fields || {}, beat = +((f.beat || {}).integerValue || (f.beat || {}).doubleValue || 0), seen = Date.parse(doc.updateTime) || 0;
+        // server time of the last check-in, so a wrong phone clock can't hide or fake it
+        return { court: doc.name.split("/").pop(), by: (f.by || {}).stringValue || "", fresh: (f.sid || {}).stringValue && now - Math.max(seen, 0) < 60000 && beat };
+      }).filter(function (c) { return c.fresh; }).sort(function (a, b) { return a.court < b.court ? -1 : 1; });
+      box.hidden = !on.length;
+      chip.className = on.length ? "chip live" : "chip";
+      chip.innerHTML = on.length ? "<i></i>Now live" : "Off air";
+      if (on.length) txt.textContent = on.map(function (c) { return "Court " + c.court.slice(1) + (c.by ? " by " + c.by : ""); }).join(" · ");
+    }).catch(function () {});
+  };
+  check(); setInterval(check, 15000);
+  document.addEventListener("visibilitychange", check);
 })();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
