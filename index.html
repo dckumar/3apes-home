@@ -305,9 +305,10 @@ window.APES_ME = {
       .then(function (r) { return r.status === 404 ? {} : r.json(); }).then(function (d) {
         if (d.error) return;
         var f = (((d.fields || {}).p || {}).mapValue || {}).fields || {};
+        var win = function (ms) { var d = new Date(ms + 5.5 * 3600e3); return d.toISOString().slice(0, 10) + (d.getUTCHours() * 60 + d.getUTCMinutes() < 570 ? "am" : "pm"); }, w = win(Date.now());
         var on = Object.keys(f).map(function (id) { var v = (f[id].mapValue || {}).fields || {};
           return { name: (v.name || {}).stringValue || "", at: +((v.at || {}).integerValue || (v.at || {}).doubleValue || 0) }; })
-          .filter(function (x) { return x.name; }).sort(function (a, b) { return a.at - b.at; });
+          .filter(function (x) { return x.name && win(x.at) === w; }).sort(function (a, b) { return a.at - b.at; });
         if (!on.length) {
           chip.className = "chip"; chip.style.color = "#4C5A52"; chip.style.background = "#EEF2EC"; chip.textContent = "Nobody yet";
           txt.textContent = "Nobody has marked in today. First one at the court? Tap your name."; box.hidden = true; return;

@@ -57,7 +57,7 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
     <a class="back" href="../">‹ Home</a>
   </header>
   <h1>Who's at the court?</h1>
-  <p class="sub">Tap your name when you arrive. Tap again to undo.</p>
+  <p class="sub">Tap your name when you arrive. Tap again to undo. The list clears at 9:30 AM.</p>
   <div class="count"><span id="day"></span><span id="cnt"></span></div>
   <div class="grid" id="grid"><div class="state" style="grid-column:1/-1">Loading players…</div></div>
 </div>
@@ -77,6 +77,10 @@ const db = getFirestore(initializeApp({
 const $ = s => document.querySelector(s);
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+// The morning session ends at 9:30 AM India time: marks made before then are hidden after it.
+const RESET = 9 * 60 + 30;
+const win = ms => { const d = new Date(ms + 5.5 * 3600e3); return d.toISOString().slice(0, 10) + (d.getUTCHours() * 60 + d.getUTCMinutes() < RESET ? "am" : "pm"); };
+const current = p => { const w = win(Date.now()), o = {}; for (const id in p || {}) if (p[id] && win(p[id].at || 0) === w) o[id] = p[id]; return o; };
 const timeOf = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).replace(/\s?[ap]m/i, "");
 const timeLong = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase();
 const initials = n => { const w = n.replace(/^Dr\.?\s*/i, "").trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase() || "?"; };
@@ -87,7 +91,7 @@ const device = (() => { const u = navigator.userAgent;
   if (/iPhone|iPod/.test(u)) return "iPhone"; if (/Android/.test(u)) return "Android";
   if (/Mac/.test(u)) return "Mac"; if (/Win/.test(u)) return "Windows"; return "Browser"; })();
 
-let people = [], here = {}, day = today(), unsub = null, loaded = false;
+let people = [], here = {}, raw = {}, day = today(), unsub = null, loaded = false, lastWin = win(Date.now());
 const me = APES_ME.get();
 const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
 const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "here", at: Date.now(), text, action, by: nameOf(me), byId: me || "", device, deviceId, data: data || {} }).catch(() => {});
@@ -139,11 +143,11 @@ $("#grid").addEventListener("click", e => {
 const listen = () => {
   if (unsub) unsub();
   day = today(); here = {};
-  unsub = onSnapshot(doc(db, "here", day), s => { here = (s.exists() && s.data().p) || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+  unsub = onSnapshot(doc(db, "here", day), s => { raw = (s.exists() && s.data().p) || {}; here = current(raw); loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
 };
 listen();
 // Roll over to the new day if the page is left open past midnight.
-setInterval(() => { if (today() !== day) listen(); }, 60000);
+setInterval(() => { if (today() !== day) listen(); else if (win(Date.now()) !== lastWin) { here = current(raw); render(); } lastWin = win(Date.now()); }, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && today() !== day) listen(); });
 
 fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
