@@ -59,6 +59,16 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .tile.big{position:fixed;inset:0;z-index:50;border-radius:0}
 .tile.big .top{padding-top:calc(10px + env(safe-area-inset-top))}
 .tile.big .ctl{bottom:calc(12px + env(safe-area-inset-bottom))}
+/* who is watching */
+.eye{pointer-events:auto;border:0;background:#000a;color:#fff;border-radius:999px;min-height:32px;padding:0 10px;font:600 13px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;gap:5px;text-shadow:none;cursor:pointer}
+.tile .clock{margin-left:0}
+.tile .top .sp{flex:1}
+.wl{position:absolute;z-index:5;right:12px;top:52px;min-width:160px;max-width:calc(100% - 24px);max-height:60%;overflow:auto;background:rgba(14,26,21,.94);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:15px;color:var(--ivory);box-shadow:0 6px 20px #0008}
+.wl b{display:block;font:600 13px Inter,system-ui,sans-serif;letter-spacing:.4px;color:var(--gold);text-transform:uppercase;margin-bottom:6px}
+.wl ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.wl .none{color:var(--soft)}
+.tile.big .wl{top:calc(52px + env(safe-area-inset-top))}
+#cam .wl{top:calc(60px + env(safe-area-inset-top));left:14px;right:auto}
 .hint{flex:none;text-align:center;color:var(--soft);font-size:13px;padding:0 16px 8px}
 /* empty state */
 #empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
@@ -194,10 +204,11 @@ window.APES_ME = {
   <video id="camV" autoplay playsinline muted></video>
   <div class="bar t">
     <span class="pill live"><span class="dot"></span><span id="camCourt">LIVE</span></span>
-    <span class="pill" id="camWatch">0 watching</span>
+    <button class="pill eye" type="button" id="camWatch" aria-expanded="false">0 watching</button>
     <span class="sp"></span>
     <span class="pill" id="camTime">0:00</span>
   </div>
+  <div class="wl" id="camWho" hidden></div>
   <div id="camNote" hidden></div>
   <div class="bar b">
     <button class="btn glass" id="camFlip" type="button">Flip camera</button>
@@ -245,7 +256,7 @@ fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
   people = Object.keys(f).map(id => { const v = (f[id].mapValue || {}).fields || {}; return { id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
     .filter(p => p.name && !p.removed).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  if (people.length && !APES_ME.get()) APES_ME.ask(people, () => {}, { note: "Not listed? Add your name in Shuttle Split or Canteen." });
+  if (people.length && !APES_ME.get()) APES_ME.ask(people, () => whoChanged(), { note: "Not listed? Add your name in Shuttle Split or Canteen." });
 }).catch(() => {});
 
 const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "live", at: Date.now(), text, action, by: myName(), byId: APES_ME.get() || "", device, deviceId, data: data || {} }).catch(() => {});
@@ -281,6 +292,25 @@ onSnapshot(collection(db, "live"), s => {
   render(); renderCourtBtns();
 }, dbErr);
 
+// ---- who is watching (names from each viewer's "Who are you?") ----
+const fillWho = (box, names) => {
+  names = names || [];
+  box.innerHTML = "<b>Watching now</b>";
+  if (!names.length) { const p = document.createElement("div"); p.className = "none"; p.textContent = "Nobody yet"; box.appendChild(p); return; }
+  const counts = {}; names.forEach(n => counts[n] = (counts[n] || 0) + 1);
+  const ul = document.createElement("ul");
+  Object.keys(counts).sort((a, b) => a.localeCompare(b)).forEach(n => { const li = document.createElement("li"); li.textContent = n + (counts[n] > 1 ? " ×" + counts[n] : ""); ul.appendChild(li); });
+  box.appendChild(ul);
+};
+const toggleWho = (box, names) => { const open = box.hidden; document.querySelectorAll(".wl").forEach(b => b.hidden = true); if (open) { fillWho(box, names); box.hidden = false; } };
+document.addEventListener("click", e => { if (!e.target.closest(".eye,.wl")) document.querySelectorAll(".wl").forEach(b => b.hidden = true); });
+
+// A name picked after a tile connected: tell those court phones who is watching.
+function whoChanged() {
+  const who = myName(); if (!who) return;
+  for (const t of tiles.values()) if (t.pid) updateDoc(doc(db, "live", t.court, "peers", t.pid), { who }).catch(() => {});
+}
+
 // ================= WATCH =================
 const tiles = new Map();             // court -> tile
 const grid = $("#grid");
@@ -294,6 +324,9 @@ function render() {
     const d = courts[c];
     t.el.querySelector(".court").textContent = label(c);
     t.el.querySelector(".by").textContent = d.by ? "Streamed by " + d.by : "Streaming from a " + (d.device || "phone");
+    const w = Array.isArray(d.watchers) ? d.watchers : null, eye = t.el.querySelector(".eye"), wl = t.el.querySelector(".wl");
+    eye.hidden = !w; if (w) eye.textContent = "👁 " + w.length;
+    if (!wl.hidden) fillWho(wl, w);
     if (t.sid !== d.sid) connect(t);            // new phone (or restarted) on that court
     if (t.el.parentNode !== grid || grid.children[on.indexOf(c)] !== t.el) grid.insertBefore(t.el, grid.children[on.indexOf(c)] || null);
   });
@@ -308,7 +341,8 @@ function makeTile(c) {
   const el = document.createElement("div");
   el.className = "tile"; el.dataset.court = c;
   el.innerHTML = '<video autoplay playsinline muted></video>' +
-    '<div class="ov top"><span class="dot"></span><span class="court"></span><span class="clock"></span></div>' +
+    '<div class="ov top"><span class="dot"></span><span class="court"></span><span class="sp"></span><button type="button" class="eye" hidden></button><span class="clock"></span></div>' +
+    '<div class="wl" hidden></div>' +
     '<div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>' +
     '<div class="ov bot"><span class="by"></span></div>' +
     '<div class="ctl"><button type="button" class="snd">Sound off</button><button type="button" class="cls" aria-label="Back to all courts">✕</button></div>';
@@ -316,13 +350,14 @@ function makeTile(c) {
   // Double-tap (or double-click) toggles full screen.
   let last = 0, lx = 0, ly = 0;
   el.addEventListener("pointerup", e => {
-    if (e.target.closest(".ctl")) return;
+    if (e.target.closest(".ctl,.eye,.wl")) return;
     const now = Date.now();
     if (now - last < 350 && Math.abs(e.clientX - lx) < 40 && Math.abs(e.clientY - ly) < 40) { last = 0; big(t, !el.classList.contains("big")); }
     else { last = now; lx = e.clientX; ly = e.clientY; }
   });
   el.addEventListener("dblclick", e => e.preventDefault());
   el.querySelector(".cls").addEventListener("click", () => big(t, false));
+  el.querySelector(".eye").addEventListener("click", e => { e.stopPropagation(); toggleWho(el.querySelector(".wl"), (courts[c] || {}).watchers); });
   el.querySelector(".snd").addEventListener("click", () => { t.video.muted = !t.video.muted; t.video.play().catch(() => {}); el.querySelector(".snd").textContent = t.video.muted ? "Sound off" : "Sound on"; });
   return t;
 }
@@ -441,14 +476,14 @@ async function startStream(court) {
   catch (e) { toast(e && e.name === "NotAllowedError" ? "Camera blocked. Allow camera access for 3apes.club in your browser settings, then try again." : "Couldn't open the camera.", 7000); return; }
   $("#sheet").hidden = true;
   const sid = rid();
-  S = { court, sid, stream, facing: "environment", pcs: new Map(), started: Date.now(), unsubC: null, unsubP: null, beatT: null, tickT: null };
+  S = { court, sid, stream, watchers: [], facing: "environment", pcs: new Map(), started: Date.now(), unsubC: null, unsubP: null, beatT: null, tickT: null };
   const own = tiles.get(court); if (own) dropTile(own);
   $("#camV").srcObject = stream; $("#camCourt").textContent = "LIVE · " + label(court); $("#camTime").textContent = "0:00";
   $("#cam").hidden = false; camNote("");
   updateMic(); watching();
   holdWake(true);
   const ref = doc(db, "live", court);
-  const info = () => ({ sid, beat: Date.now(), started: S ? S.started : Date.now(), by: myName(), byId: APES_ME.get() || "", device, deviceId });
+  const info = () => ({ sid, beat: Date.now(), started: S ? S.started : Date.now(), by: myName(), byId: APES_ME.get() || "", device, deviceId, watchers: S ? S.watchers : [] });
   // clear handshakes left over from earlier streams on this court
   getDocs(collection(db, "live", court, "peers")).then(s => s.docs.forEach(d => deleteDoc(d.ref).catch(() => {}))).catch(() => {});
   courts[court] = info();
@@ -469,6 +504,8 @@ async function startStream(court) {
     s.docChanges().forEach(ch => {
       const id = ch.doc.id, v = ch.doc.data();
       if (ch.type === "removed") { closePeer(id); return; }
+      const known = S.pcs.get(id);
+      if (known) { if (v.who && v.who !== known.who) { known.who = v.who; watching(); } return; }
       if (v.sid !== sid || !v.offer || v.answer || S.pcs.has(id)) return;
       answer(id, v);
     });
@@ -505,7 +542,15 @@ function closePeer(id, del) {
 function watching() {
   if (!S) return;
   const n = [...S.pcs.values()].filter(p => p.pc.connectionState === "connected").length;
-  $("#camWatch").textContent = n + " watching";
+  const names = [...S.pcs.values()].filter(p => p.pc.connectionState === "connected").map(p => p.who || "Someone").sort();
+  $("#camWatch").textContent = "👁 " + n + " watching";
+  if (!$("#camWho").hidden) fillWho($("#camWho"), names);
+  // share the list so viewers can see who else is watching
+  if (names.join("|") !== S.watchers.join("|")) {
+    S.watchers = names;
+    const c = courts[S.court];
+    if (S.confirmed && c && c.sid === S.sid) setDoc(doc(db, "live", S.court), { watchers: names }, { merge: true }).catch(() => {});
+  }
 }
 function camNote(t) { $("#camNote").textContent = t; $("#camNote").hidden = !t; $("#cam").classList.toggle("dim", !!t); }
 
@@ -543,6 +588,7 @@ function updateMic() {
 }
 $("#camMic").addEventListener("click", () => { const a = S && S.stream.getAudioTracks()[0]; if (a) { a.enabled = !a.enabled; updateMic(); } });
 $("#camStop").addEventListener("click", () => stopStream(false));
+$("#camWatch").addEventListener("click", e => { e.stopPropagation(); if (S) toggleWho($("#camWho"), S.watchers); });
 
 async function stopStream(quiet) {
   if (!S) return;
@@ -551,7 +597,7 @@ async function stopStream(quiet) {
   if (s.unsubC) s.unsubC(); if (s.unsubP) s.unsubP();
   for (const [id, p] of s.pcs) { p.pc.close(); deleteDoc(doc(db, "live", s.court, "peers", id)).catch(() => {}); }
   s.stream.getTracks().forEach(t => t.stop());
-  $("#cam").hidden = true; $("#camV").srcObject = null;
+  $("#cam").hidden = true; $("#camV").srcObject = null; $("#camWho").hidden = true;
   const cur = courts[s.court];
   if (!cur || cur.sid === s.sid) { delete courts[s.court]; deleteDoc(doc(db, "live", s.court)).catch(() => {}); }
   if (!quiet) { audit("live.stop", "Stopped streaming " + label(s.court) + " after " + Math.max(1, Math.round((Date.now() - s.started) / 60000)) + " min", { court: s.court }); toast("Stopped streaming " + label(s.court) + "."); }
