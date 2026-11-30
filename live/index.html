@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live courts · 3apes.club</title>
+<meta name="description" content="Watch the 3apes.club courts live, streamed from members' phones.">
+<meta name="theme-color" content="#0E1A15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3apes Live">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--green2:#24573F;--ivory:#F7F4EC;--gold:#E3B04B;--ink:#1C2420;--night:#0E1A15;--night2:#16271F;--line:#2C4236;--red:#E5484D;--soft:#B9C8BF}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--night);color:var(--ivory);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
+.home{display:flex;align-items:center;gap:8px;color:var(--ivory);text-decoration:none;min-height:44px}
+.home img{width:34px;height:34px;border-radius:9px}
+.home b{font:600 19px Fraunces,Georgia,serif;letter-spacing:-.2px}
+.home b span{color:var(--gold)}
+.sp{flex:1}
+.btn{min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--night2);padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.glass{background:#000a;border-color:#fff4;color:#fff}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.35}}
+/* CCTV grid */
+#grid{flex:1;min-height:0;display:grid;gap:6px;padding:0 6px 6px}
+#grid.n2{grid-template-rows:1fr 1fr}
+#grid.n3,#grid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+@media (orientation:landscape){#grid.n2{grid-template-rows:1fr;grid-template-columns:1fr 1fr}}
+.tile{position:relative;min-height:0;background:#000;border-radius:12px;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:zoom-in}
+.tile.big{cursor:zoom-out}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
+.tile .ov{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 12px;font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.4px;text-shadow:0 1px 2px #000;pointer-events:none}
+.tile .top{top:0;background:linear-gradient(#000a,#0000)}
+.tile .bot{bottom:0;background:linear-gradient(#0000,#000a);font-weight:500;color:var(--soft)}
+.tile .court{font:600 15px Fraunces,Georgia,serif;letter-spacing:.2px}
+.tile .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--soft);font-family:ui-monospace,Menlo,monospace}
+.tile .state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--soft);font-size:15px;text-align:center;padding:20px;pointer-events:none}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #ffffff30;border-top-color:var(--gold);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tile .ctl{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+.tile .ctl button{min-width:48px;min-height:48px;border-radius:24px;border:0;background:#000a;color:#fff;display:flex;align-items:center;justify-content:center;padding:0 14px;font-weight:600;gap:6px}
+.tile:not(.big) .ctl{display:none}
+.tile.big{position:fixed;inset:0;z-index:50;border-radius:0}
+.tile.big .top{padding-top:calc(10px + env(safe-area-inset-top))}
+.tile.big .ctl{bottom:calc(12px + env(safe-area-inset-bottom))}
+.hint{flex:none;text-align:center;color:var(--soft);font-size:13px;padding:0 16px 8px}
+/* empty state */
+#empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
+#empty h1{margin:0;font:500 28px/1.2 Fraunces,Georgia,serif}
+#empty p{margin:0;color:var(--soft);max-width:340px}
+/* stream sheet */
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet .pn{width:100%;max-width:560px;background:var(--ivory);color:var(--ink);border-radius:22px 22px 0 0;padding:24px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;max-height:92dvh;overflow:auto}
+.sheet h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif}
+.sheet p{margin:0;color:#4C5A52;font-size:15px}
+.courts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cbtn{min-height:84px;border-radius:16px;border:1px solid #D9D2C1;background:#fff;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px}
+.cbtn b{font:600 20px Fraunces,Georgia,serif}
+.cbtn small{font-size:13px;color:#4C5A52}
+.cbtn.on{border-color:var(--red)}
+.cbtn.on small{color:#B4232A;font-weight:600}
+.cbtn.warn{background:#FCEFD9;border-color:var(--gold)}
+.tips{margin:0;padding:12px 14px 12px 32px;background:#EEF2EC;border-radius:12px;display:grid;gap:4px;font-size:14px;color:var(--ink)}
+.tips li::marker{color:#B0802A;font-weight:600}
+.sheet .x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font-weight:600;color:var(--ink)}
+/* streaming screen */
+#cam{position:fixed;inset:0;z-index:70;background:#000}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cam .bar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:12px 14px;flex-wrap:wrap}
+#cam .bar.t{top:0;padding-top:calc(12px + env(safe-area-inset-top));background:linear-gradient(#000b,#0000)}
+#cam .bar.b{bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);justify-content:center}
+.pill{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border-radius:999px;background:#000a;font-weight:600;font-size:14px}
+.pill.live{background:var(--red);color:#fff}
+.pill.live .dot{background:#fff}
+#camNote{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);text-align:center;font-weight:600;text-shadow:0 1px 3px #000}
+#cam.dim video{opacity:.35}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;background:var(--ivory);color:var(--ink);padding:12px 16px;border-radius:14px;font-size:15px;width:max-content;max-width:calc(100% - 32px);box-shadow:0 6px 24px #0008}
+</style>
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
+</head>
+<body>
+<div id="splash" aria-hidden="true"><img src="../icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
+<style>#splash{position:fixed;inset:0;z-index:9999;background:#1F4D3A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;transition:opacity .35s ease}#splash img{width:min(72vw,340px);height:auto;animation:splashFade 3s linear forwards}#splash span{font:600 104px/1 Fraunces,Georgia,serif;color:#F7F4EC;font-variant-numeric:tabular-nums;animation:splashTick 1s ease-out}#splash.gone{opacity:0;pointer-events:none}@keyframes splashFade{from{opacity:1}to{opacity:0}}@keyframes splashTick{0%{opacity:0;transform:scale(1.3)}30%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}</style>
+<script>
+// Opening splash: 3, 2, 1 while the logo fades, once per launch. Skipped when coming from another 3apes.club page.
+(function () {
+  var s = document.getElementById("splash"), seen = null, from = "";
+  try { seen = sessionStorage.getItem("3apes.splash"); sessionStorage.setItem("3apes.splash", "1"); } catch (e) {}
+  try { from = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+  if (seen || /(^|\.)3apes\.club$/.test(from)) { s.remove(); return; }
+  var n = 3, el = document.getElementById("splashN");
+  var t = setInterval(function () {
+    n--;
+    if (n > 0) { el.textContent = n; el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; return; }
+    clearInterval(t); s.classList.add("gone"); setTimeout(function () { s.remove(); }, 400);
+  }, 1000);
+})();
+</script>
+<div class="app">
+  <header>
+    <a class="home" href="../"><img src="../icons/icon-192.png" alt=""><b>3apes<span>.club</span></b></a>
+    <span class="sp"></span>
+    <button class="btn gold" id="goStream" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Stream a court</button>
+  </header>
+  <div id="empty">
+    <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect x="4" y="4" width="112" height="72" rx="6" fill="none" stroke="#2C4236" stroke-width="3"/><path d="M4 40h112M60 4v72M32 4v72M88 4v72" stroke="#2C4236" stroke-width="2"/><circle cx="60" cy="40" r="7" fill="#E3B04B"/></svg>
+    <h1>No courts are live</h1>
+    <p>Prop a phone up facing a court, open this page on it and tap <b>Stream a court</b>. It shows up here for everyone.</p>
+  </div>
+  <div id="grid" hidden></div>
+  <div class="hint" id="hint" hidden>Double-tap a court to watch it full screen.</div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="pn" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <h2 id="shT">Stream this court</h2>
+    <p>Which court is this phone pointing at?</p>
+    <div class="courts" id="courtBtns"></div>
+    <ol class="tips">
+      <li>Stand the phone sideways behind the baseline so the whole court fits.</li>
+      <li>Plug it in if you can. Streaming uses battery and data.</li>
+      <li>Keep this page open. Locking the phone stops the stream.</li>
+    </ol>
+    <button class="x" type="button" id="shX">Cancel</button>
+  </div>
+</div>
+
+<div id="cam" hidden>
+  <video id="camV" autoplay playsinline muted></video>
+  <div class="bar t">
+    <span class="pill live"><span class="dot"></span><span id="camCourt">LIVE</span></span>
+    <span class="pill" id="camWatch">0 watching</span>
+    <span class="sp"></span>
+    <span class="pill" id="camTime">0:00</span>
+  </div>
+  <div id="camNote" hidden></div>
+  <div class="bar b">
+    <button class="btn glass" id="camFlip" type="button">Flip camera</button>
+    <button class="btn glass" id="camMic" type="button">Mic on</button>
+    <button class="btn red" id="camStop" type="button">Stop streaming</button>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+}));
+
+// Phones talk to each other directly (WebRTC). Firestore only carries the short handshake.
+// Free public STUN servers find each phone's public address. A TURN relay can be added here
+// if phones on some mobile networks can't reach each other.
+const ICE = { iceServers: [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: "stun:stun.cloudflare.com:3478" },
+] };
+const COURTS = ["c1", "c2"];               // the club rarely uses more than 2 courts
+const BEAT = 10000, STALE = 35000;           // streaming phone checks in every 10 s; 35 s of silence = offline
+const $ = s => document.querySelector(s);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const label = c => "Court " + c.slice(1);
+const deviceId = (() => { try { let d = localStorage.getItem("deviceId"); if (!d) { d = rid(); localStorage.setItem("deviceId", d); } return d; } catch (e) { return rid(); } })();
+const device = (() => { const u = navigator.userAgent;
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/iPhone|iPod/.test(u)) return "iPhone"; if (/Android/.test(u)) return "Android";
+  if (/Mac/.test(u)) return "Mac"; if (/Win/.test(u)) return "Windows"; return "Browser"; })();
+
+let toastT;
+const toast = (t, ms = 4000) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms); };
+const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused this. The Firestore rules need the live block." : "Can't reach the database. Check your connection."); };
+
+// ---- who is this (shared "Who are you?" name from the club roster) ----
+let people = [];
+const myName = () => { const p = people.find(x => x.id === APES_ME.get()); return p ? p.name : ""; };
+fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
+  const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+  people = Object.keys(f).map(id => { const v = (f[id].mapValue || {}).fields || {}; return { id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
+    .filter(p => p.name && !p.removed).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  if (people.length && !APES_ME.get()) APES_ME.ask(people, () => {}, { note: "Not listed? Add your name in Shuttle Split or Canteen." });
+}).catch(() => {});
+
+const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "live", at: Date.now(), text, action, by: myName(), byId: APES_ME.get() || "", device, deviceId, data: data || {} }).catch(() => {});
+
+// Wait for the phone to find its network addresses, so one message carries everything.
+const gathered = (pc, ms = 2500) => new Promise(res => {
+  if (pc.iceGatheringState === "complete") return res();
+  const t = setTimeout(res, ms);
+  pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+});
+
+// Keep the screen on while streaming or watching.
+let wake = null, wantWake = false;
+const holdWake = async on => {
+  wantWake = on;
+  if (!on) { if (wake) { wake.release().catch(() => {}); wake = null; } return; }
+  if (wake || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  try { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); } catch (e) {}
+};
+
+// ---- live courts from Firestore ----
+let courts = {};                     // id -> {sid, beat, by, ...}
+const seen = {};                     // id -> when this phone last saw that court check in (own clock, so phone clocks needn't agree)
+const isLive = c => { const d = courts[c]; return !!(d && d.sid && Date.now() - (seen[c] || 0) < STALE && Date.now() - (d.beat || 0) < 5 * 60000); };
+let S = null;                        // the stream this phone is sending
+let armed = "";                      // court tapped once to confirm a take-over
+window.__live = { get tiles() { return tiles; }, get S() { return S; }, get courts() { return courts; } };   // for testing
+onSnapshot(collection(db, "live"), s => {
+  const old = courts; courts = {};
+  s.docs.forEach(d => { const v = d.data(); courts[d.id] = v; const now = Date.now();
+    if (!old[d.id]) seen[d.id] = now - Math.min(Math.max(now - (v.beat || 0), 0), STALE);   // first look: trust its age
+    else if (old[d.id].beat !== v.beat || old[d.id].sid !== v.sid) seen[d.id] = now; });
+  render(); renderCourtBtns();
+}, dbErr);
+
+// ================= WATCH =================
+const tiles = new Map();             // court -> tile
+const grid = $("#grid");
+
+function render() {
+  const on = COURTS.filter(c => isLive(c) && !(S && S.court === c));   // don't watch your own phone
+  for (const [c, t] of tiles) if (!on.includes(c)) dropTile(t);
+  on.forEach(c => {
+    let t = tiles.get(c);
+    if (!t) { t = makeTile(c); tiles.set(c, t); }
+    const d = courts[c];
+    t.el.querySelector(".court").textContent = label(c);
+    t.el.querySelector(".by").textContent = d.by ? "Streamed by " + d.by : "Streaming from a " + (d.device || "phone");
+    if (t.sid !== d.sid) connect(t);            // new phone (or restarted) on that court
+    if (t.el.parentNode !== grid || grid.children[on.indexOf(c)] !== t.el) grid.insertBefore(t.el, grid.children[on.indexOf(c)] || null);
+  });
+  const n = on.length;
+  grid.className = "n" + Math.min(n, 4);
+  grid.hidden = !n; $("#empty").hidden = !!n; $("#hint").hidden = !n;
+  holdWake(!!n || !!S);
+}
+setInterval(render, 5000);
+
+function makeTile(c) {
+  const el = document.createElement("div");
+  el.className = "tile"; el.dataset.court = c;
+  el.innerHTML = '<video autoplay playsinline muted></video>' +
+    '<div class="ov top"><span class="dot"></span><span class="court"></span><span class="clock"></span></div>' +
+    '<div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>' +
+    '<div class="ov bot"><span class="by"></span></div>' +
+    '<div class="ctl"><button type="button" class="snd">Sound off</button><button type="button" class="cls" aria-label="Back to all courts">✕</button></div>';
+  const t = { court: c, el, video: el.querySelector("video"), pc: null, pid: null, sid: null, unsub: null, retryT: null, answerT: null };
+  // Double-tap (or double-click) toggles full screen.
+  let last = 0, lx = 0, ly = 0;
+  el.addEventListener("pointerup", e => {
+    if (e.target.closest(".ctl")) return;
+    const now = Date.now();
+    if (now - last < 350 && Math.abs(e.clientX - lx) < 40 && Math.abs(e.clientY - ly) < 40) { last = 0; big(t, !el.classList.contains("big")); }
+    else { last = now; lx = e.clientX; ly = e.clientY; }
+  });
+  el.addEventListener("dblclick", e => e.preventDefault());
+  el.querySelector(".cls").addEventListener("click", () => big(t, false));
+  el.querySelector(".snd").addEventListener("click", () => { t.video.muted = !t.video.muted; t.video.play().catch(() => {}); el.querySelector(".snd").textContent = t.video.muted ? "Sound off" : "Sound on"; });
+  return t;
+}
+
+let bigT = null;
+const unbig = t => { t.el.classList.remove("big"); t.video.muted = true; t.el.querySelector(".snd").textContent = "Sound off"; if (bigT === t) bigT = null; };
+function big(t, on) {
+  if (on) {
+    if (bigT && bigT !== t) unbig(bigT);
+    t.el.classList.add("big"); bigT = t;
+    if (!history.state || !history.state.big) history.pushState({ big: t.court }, "");
+  } else {
+    unbig(t);
+    if (history.state && history.state.big) history.back();
+  }
+}
+addEventListener("popstate", () => { if (bigT) unbig(bigT); });   // phone's Back button leaves full screen
+addEventListener("keydown", e => { if (e.key === "Escape" && bigT) big(bigT, false); });
+
+const setState = (t, msg) => { const s = t.el.querySelector(".state"); s.hidden = !msg; if (msg) s.querySelector(".msg").textContent = msg; };
+
+function closePc(t) {
+  clearTimeout(t.answerT); clearTimeout(t.retryT); t.retryT = null;
+  if (t.unsub) { t.unsub(); t.unsub = null; }
+  if (t.pc) { t.pc.close(); t.pc = null; }
+  if (t.pid) { deleteDoc(doc(db, "live", t.court, "peers", t.pid)).catch(() => {}); t.pid = null; }
+}
+function dropTile(t) {
+  if (bigT === t) big(t, false);
+  closePc(t); t.el.remove(); tiles.delete(t.court);
+}
+function retry(t, ms, msg) {
+  if (t.retryT) return;
+  if (msg) setState(t, msg);
+  t.retryT = setTimeout(() => { t.retryT = null; if (tiles.get(t.court) === t && isLive(t.court)) connect(t); }, ms);
+}
+
+async function connect(t) {
+  closePc(t);
+  const d = courts[t.court]; if (!d) return;
+  t.sid = d.sid;
+  setState(t, "Connecting…");
+  const pid = deviceId.slice(0, 6) + "-" + rid();
+  const pc = new RTCPeerConnection(ICE);
+  t.pc = pc; t.pid = pid;
+  pc.addTransceiver("video", { direction: "recvonly" });
+  pc.addTransceiver("audio", { direction: "recvonly" });
+  pc.ontrack = () => {
+    t.video.srcObject = new MediaStream(pc.getReceivers().map(r => r.track).filter(Boolean));
+    t.video.play().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    if (t.pc !== pc) return;
+    const s = pc.connectionState;
+    if (s === "connected") { clearTimeout(t.retryT); t.retryT = null; setState(t, ""); }
+    else if (s === "disconnected") retry(t, 6000, "Reconnecting…");
+    else if (s === "failed") retry(t, 1500, "Reconnecting…");
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    if (t.pc !== pc) return;
+    const ref = doc(db, "live", t.court, "peers", pid);
+    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: myName() || device });
+    if (t.pc !== pc) return;
+    t.unsub = onSnapshot(ref, s => {
+      if (t.pc !== pc) return;
+      if (!s.exists()) { if (pc.connectionState !== "connected") retry(t, 2000, "Reconnecting…"); return; }
+      const v = s.data();
+      if (v.answer && pc.signalingState === "have-local-offer") pc.setRemoteDescription({ type: "answer", sdp: v.answer }).catch(() => retry(t, 2000));
+    }, () => retry(t, 4000, "Reconnecting…"));
+    // No answer, or answered but never connected: try again.
+    t.answerT = setTimeout(() => { if (t.pc === pc && pc.connectionState !== "connected") retry(t, 0, pc.signalingState === "have-local-offer" ? "Waiting for the court phone…" : "Can't reach the court phone. Retrying…"); }, 20000);
+  } catch (e) { console.error(e); retry(t, 4000, "Reconnecting…"); }
+}
+
+setInterval(() => { const n = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); document.querySelectorAll(".tile .clock").forEach(c => c.textContent = n); }, 1000);
+
+// ================= STREAM =================
+
+// Buttons are made once and updated in place, so a tap never lands on a button that was just replaced.
+const courtBtns = COURTS.map(c => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "cbtn";
+  b.innerHTML = "<b></b><small></small>"; b.querySelector("b").textContent = label(c);
+  b.addEventListener("click", () => {
+    const d = courts[c];   // a court this same phone was streaming (say before a reload) needs no confirm
+    if (isLive(c) && !(S && S.court === c) && d.deviceId !== deviceId && armed !== c) { armed = c; renderCourtBtns(); return; }
+    armed = ""; startStream(c);
+  });
+  $("#courtBtns").appendChild(b);
+  return b;
+});
+function renderCourtBtns() {
+  COURTS.forEach((c, i) => {
+    const b = courtBtns[i], d = courts[c], on = isLive(c) && !(S && S.court === c);
+    b.classList.toggle("on", on); b.classList.toggle("warn", armed === c);
+    b.querySelector("small").textContent = armed === c ? "Tap again to take over" : on ? "Live" + (d.by ? " · " + d.by : "") : S && S.court === c ? "This phone" : "Free";
+  });
+}
+$("#goStream").addEventListener("click", () => { armed = ""; renderCourtBtns(); $("#sheet").hidden = false; });
+$("#shX").addEventListener("click", () => { $("#sheet").hidden = true; });
+
+const camConstraints = facing => ({ facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } });
+async function getCam(facing) {
+  try { return await navigator.mediaDevices.getUserMedia({ video: camConstraints(facing), audio: { echoCancellation: false, noiseSuppression: true } }); }
+  catch (e) { if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e; }
+  return navigator.mediaDevices.getUserMedia({ video: camConstraints(facing), audio: false });   // no mic: video only
+}
+
+async function startStream(court) {
+  if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startStream(court), { canClose: true, note: "Your name shows on the court's screen." }); return; }
+  if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("This browser can't stream. Try Chrome on Android or Safari on iPhone."); return; }
+  if (S) await stopStream(true);
+  let stream;
+  try { stream = await getCam("environment"); }
+  catch (e) { toast(e && e.name === "NotAllowedError" ? "Camera blocked. Allow camera access for 3apes.club in your browser settings, then try again." : "Couldn't open the camera.", 7000); return; }
+  $("#sheet").hidden = true;
+  const sid = rid();
+  S = { court, sid, stream, facing: "environment", pcs: new Map(), started: Date.now(), unsubC: null, unsubP: null, beatT: null, tickT: null };
+  const own = tiles.get(court); if (own) dropTile(own);
+  $("#camV").srcObject = stream; $("#camCourt").textContent = "LIVE · " + label(court); $("#camTime").textContent = "0:00";
+  $("#cam").hidden = false; camNote("");
+  updateMic(); watching();
+  holdWake(true);
+  const ref = doc(db, "live", court);
+  const info = () => ({ sid, beat: Date.now(), started: S ? S.started : Date.now(), by: myName(), byId: APES_ME.get() || "", device, deviceId });
+  // clear handshakes left over from earlier streams on this court
+  getDocs(collection(db, "live", court, "peers")).then(s => s.docs.forEach(d => deleteDoc(d.ref).catch(() => {}))).catch(() => {});
+  courts[court] = info();
+  setDoc(ref, courts[court]).catch(dbErr);
+  audit("live.start", "Started streaming " + label(court), { court });
+  S.beatT = setInterval(() => { if (S && S.sid === sid && (!S.confirmed || !courts[court] || courts[court].sid === sid)) setDoc(ref, info()).catch(() => {}); }, BEAT);
+  S.tickT = setInterval(() => { if (!S) return; const s = Math.floor((Date.now() - S.started) / 1000); $("#camTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); checkTracks(); }, 1000);
+  // someone else took this court over
+  S.unsubC = onSnapshot(ref, s => {
+    if (!S || S.sid !== sid) return;
+    const v = s.data();
+    if (v && v.sid === sid) S.confirmed = true;      // ignore the old doc until our own write shows up
+    else if (S.confirmed && v && v.sid && v.sid !== sid) { const who = v.by || "Another phone"; stopStream(true); toast(who + " took over " + label(court) + ". This phone stopped streaming.", 7000); }
+  });
+  // viewers asking to watch
+  S.unsubP = onSnapshot(collection(db, "live", court, "peers"), s => {
+    if (!S || S.sid !== sid) return;
+    s.docChanges().forEach(ch => {
+      const id = ch.doc.id, v = ch.doc.data();
+      if (ch.type === "removed") { closePeer(id); return; }
+      if (v.sid !== sid || !v.offer || v.answer || S.pcs.has(id)) return;
+      answer(id, v);
+    });
+  }, dbErr);
+}
+
+async function answer(id, v) {
+  const s = S, pc = new RTCPeerConnection(ICE);
+  s.pcs.set(id, { pc, who: v.who || "" });
+  pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") closePeer(id, true); watching(); };
+  try {
+    await pc.setRemoteDescription({ type: "offer", sdp: v.offer });
+    s.stream.getTracks().forEach(tr => pc.addTrack(tr, s.stream));
+    await pc.setLocalDescription(await pc.createAnswer());
+    capBitrate(pc);
+    await gathered(pc);
+    if (S !== s || !s.pcs.has(id)) return;
+    await updateDoc(doc(db, "live", s.court, "peers", id), { answer: pc.localDescription.sdp });
+  } catch (e) { console.error(e); closePeer(id, true); }
+}
+// Each viewer gets its own copy from this phone's upload, so keep it modest.
+function capBitrate(pc) {
+  const n = S ? S.pcs.size : 1, max = n > 3 ? 600000 : 1200000;
+  pc.getSenders().forEach(s => { if (!s.track || s.track.kind !== "video") return;
+    const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = max; s.setParameters(p).catch(() => {}); });
+}
+function closePeer(id, del) {
+  if (!S) return; const p = S.pcs.get(id); if (!p) return;
+  p.pc.close(); S.pcs.delete(id);
+  if (del) deleteDoc(doc(db, "live", S.court, "peers", id)).catch(() => {});
+  watching();
+}
+function watching() {
+  if (!S) return;
+  const n = [...S.pcs.values()].filter(p => p.pc.connectionState === "connected").length;
+  $("#camWatch").textContent = n + " watching";
+}
+function camNote(t) { $("#camNote").textContent = t; $("#camNote").hidden = !t; $("#cam").classList.toggle("dim", !!t); }
+
+// Swap the camera (or mic) feed in every viewer's connection without reconnecting.
+async function swapStream(ns) {
+  const old = S.stream; S.stream = ns; $("#camV").srcObject = ns;
+  for (const { pc } of S.pcs.values()) for (const snd of pc.getSenders()) {
+    const tr = snd.track && ns.getTracks().find(x => x.kind === snd.track.kind);
+    if (tr) snd.replaceTrack(tr).catch(() => {});
+  }
+  old.getTracks().forEach(tr => { if (!ns.getTracks().includes(tr)) tr.stop(); });
+  updateMic();
+}
+let reviving = false, mutedFor = 0;
+async function checkTracks() {
+  if (!S || reviving || document.visibilityState !== "visible") return;
+  const v = S.stream.getVideoTracks()[0];
+  mutedFor = v && v.muted ? mutedFor + 1 : 0;
+  if (v && v.readyState === "live" && mutedFor < 4) { if (!mutedFor) camNote(""); return; }
+  reviving = true; mutedFor = 0; camNote("Camera paused. Restarting…");
+  try { await swapStream(await getCam(S.facing)); camNote(""); } catch (e) { camNote("Camera stopped. Tap Stop and start again."); }
+  reviving = false;
+}
+$("#camFlip").addEventListener("click", async () => {
+  if (!S || reviving) return;
+  const f = S.facing === "environment" ? "user" : "environment";
+  reviving = true;
+  try { S.stream.getVideoTracks().forEach(t => t.stop()); const ns = await getCam(f); S.facing = f; await swapStream(ns); }
+  catch (e) { toast("Couldn't switch camera."); }
+  reviving = false; checkTracks();
+});
+function updateMic() {
+  const a = S && S.stream.getAudioTracks()[0], b = $("#camMic");
+  b.hidden = !a; if (a) b.textContent = a.enabled ? "Mic on" : "Mic off";
+}
+$("#camMic").addEventListener("click", () => { const a = S && S.stream.getAudioTracks()[0]; if (a) { a.enabled = !a.enabled; updateMic(); } });
+$("#camStop").addEventListener("click", () => stopStream(false));
+
+async function stopStream(quiet) {
+  if (!S) return;
+  const s = S; S = null;
+  clearInterval(s.beatT); clearInterval(s.tickT);
+  if (s.unsubC) s.unsubC(); if (s.unsubP) s.unsubP();
+  for (const [id, p] of s.pcs) { p.pc.close(); deleteDoc(doc(db, "live", s.court, "peers", id)).catch(() => {}); }
+  s.stream.getTracks().forEach(t => t.stop());
+  $("#cam").hidden = true; $("#camV").srcObject = null;
+  const cur = courts[s.court];
+  if (!cur || cur.sid === s.sid) { delete courts[s.court]; deleteDoc(doc(db, "live", s.court)).catch(() => {}); }
+  if (!quiet) { audit("live.stop", "Stopped streaming " + label(s.court) + " after " + Math.max(1, Math.round((Date.now() - s.started) / 60000)) + " min", { court: s.court }); toast("Stopped streaming " + label(s.court) + "."); }
+  render();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (wantWake) holdWake(true);
+  if (S) { checkTracks(); const c = courts[S.court]; if (c && c.sid === S.sid) setDoc(doc(db, "live", S.court), { beat: Date.now() }, { merge: true }).catch(() => {}); }
+  render();
+});
+addEventListener("pagehide", () => {
+  for (const t of tiles.values()) closePc(t);
+  if (S) { const c = courts[S.court]; if (!c || c.sid === S.sid) deleteDoc(doc(db, "live", S.court)).catch(() => {}); }
+});
+</script>
+</body>
+</html>

@@ -1,11 +1,11 @@
 {
   "name": "3apes.club",
   "short_name": "3apes",
-  "description": "Our badminton club's apps: split shuttle costs and order canteen breakfast together.",
+  "description": "Our badminton club's apps: split shuttle costs and order canteen breakfast together and watch the courts live.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#1F4D3A",
   "theme_color": "#1F4D3A",
   "icons": [
@@ -15,6 +15,7 @@
   ],
   "shortcuts": [
     { "name": "Shuttle Split", "url": "https://shuttle.3apes.club/" },
-    { "name": "Canteen", "url": "https://canteen.3apes.club/" }
+    { "name": "Canteen", "url": "https://canteen.3apes.club/" },
+    { "name": "Live courts", "url": "live/" }
   ]
 }

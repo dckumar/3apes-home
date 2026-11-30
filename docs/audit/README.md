@@ -3,7 +3,7 @@
 Firestore collection `audit`, one doc per change, add-only.
 
 Doc fields:
-- `app`: "shuttle" | "canteen" | <new app key> (string, required)
+- `app`: "shuttle" | "canteen" | "live" | <new app key> (string, required)
 - `at`: Date.now() ms (number, required)
 - `text`: one human sentence, e.g. "Edited shuttle in box 1: A, B, C, D → A, B, C, E" (string, required)
 - `action`: dotted key, e.g. "shuttle.edit", "payment.add", "player.upi", "order.add"
