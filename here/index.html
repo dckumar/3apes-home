@@ -114,7 +114,7 @@ const render = () => {
 };
 
 const mark = async (id, on) => {
-  const name = nameOf(id), ref = doc(db, "here", day);
+  const name = nameOf(id), ref = doc(db, "here", day), before = here[id];
   try {
     if (on) {
       const at = Date.now();
@@ -128,7 +128,7 @@ const mark = async (id, on) => {
       audit("here.out", name + " unmarked", { id, day });
       toast(name + " removed", was ? () => mark(id, true) : null);
     }
-  } catch (e) { dbErr(e); }
+  } catch (e) { if (before) here[id] = before; else delete here[id]; render(); dbErr(e); }
 };
 
 $("#grid").addEventListener("click", e => {
