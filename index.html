@@ -60,10 +60,11 @@ section{margin-top:32px}
 .step{display:flex;gap:14px;align-items:flex-start}
 .num{flex:none;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--ivory);font-weight:600;display:flex;align-items:center;justify-content:center}
 .step p{margin:4px 0 0;font-size:15px}
-.onair{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:14px 16px;border-radius:18px;background:#16271F;color:#F7F4EC;text-decoration:none;border:1px solid #E5484D}
+.onair{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:14px 16px;border-radius:18px;background:#D63A40;color:#fff;text-decoration:none;box-shadow:0 4px 16px #D63A4055}
 .onair b{font:600 17px Fraunces,Georgia,serif}
-.onair small{display:block;color:#B9C8BF;font-size:13px}
-.onair .go2{margin-left:auto;font-weight:600;color:#E3B04B;white-space:nowrap}
+.onair small{display:block;color:#FFE3E4;font-size:13px}
+.onair .go2{margin-left:auto;font-weight:600;color:#D63A40;background:#fff;border-radius:999px;padding:6px 12px;white-space:nowrap}
+.onair .blink{background:#fff}
 .blink{width:12px;height:12px;border-radius:50%;background:#E5484D;flex:none;box-shadow:0 0 0 0 #E5484D88;animation:blink 1.2s infinite}
 @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 #E5484D88}50%{opacity:.3;box-shadow:0 0 0 6px #E5484D00}}
 .chip.live{color:#fff!important;background:#E5484D!important;display:inline-flex;align-items:center;gap:6px}
@@ -148,7 +149,7 @@ window.APES_ME = {
     <p class="hiwho" id="hiWho" hidden></p>
   </header>
 
-  <a class="onair" id="onAir" href="live/" hidden><span class="blink"></span><span><b>Now live</b><small id="onAirTxt"></small></span><span class="go2">Watch →</span></a>
+  <a class="onair" id="onAir" href="live/" hidden><span class="blink"></span><span><b id="onAirT">Now live</b><small id="onAirTxt"></small></span><span class="go2">Watch →</span></a>
 
   <div class="hero">
     <svg viewBox="0 0 358 230" aria-hidden="true">
@@ -266,8 +267,13 @@ window.APES_ME = {
       }).filter(function (c) { return c.fresh; }).sort(function (a, b) { return a.court < b.court ? -1 : 1; });
       box.hidden = !on.length;
       chip.className = on.length ? "chip live" : "chip";
-      chip.innerHTML = on.length ? "<i></i>Now live" : "Off air";
-      if (on.length) txt.textContent = on.map(function (c) { return "Court " + c.court.slice(1) + (c.by ? " by " + c.by : ""); }).join(" · ");
+      var nums = on.map(function (c) { return c.court.slice(1); });
+      var courtsTxt = nums.length === 1 ? "Court " + nums[0] : "Courts " + nums.join(" & ");
+      chip.innerHTML = on.length ? "<i></i>Live · " + courtsTxt : "Off air";
+      if (on.length) {
+        document.getElementById("onAirT").textContent = "Now live · " + courtsTxt;
+        txt.textContent = on.filter(function (c) { return c.by; }).map(function (c) { return "Court " + c.court.slice(1) + " streamed by " + c.by; }).join(" · ") || "Tap to watch";
+      }
     }).catch(function () {});
   };
   check(); setInterval(check, 15000);
