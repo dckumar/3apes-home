@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wins · 3apes.club</title>
+<meta name="description" content="The club scoreboard: one point for every game won.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3apes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--ivory:#F7F4EC;--gold:#E3B04B;--brown:#7A5A1E;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 16px calc(96px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;padding:14px 2px 12px}
+.home{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;min-height:44px}
+.home img{width:34px;height:34px;border-radius:9px}
+.home b{font:600 19px Fraunces,Georgia,serif;letter-spacing:-.2px}.home b span{color:#B0802A}
+.back{margin-left:auto;color:var(--muted);text-decoration:none;font-size:15px;min-height:44px;display:flex;align-items:center}
+h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;letter-spacing:-.3px}
+.sub{margin:0 0 14px;color:var(--muted);font-size:15px}
+.count{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;font-size:14px;color:var(--muted)}
+.count b{color:var(--green)}
+.adm{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#F6ECD8;color:var(--brown);font-size:14px;font-weight:600}
+.adm a{color:inherit}
+.list{display:flex;flex-direction:column;gap:8px}
+.r{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 10px 8px 8px;min-height:58px}
+.r .rk{flex:none;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;background:#F0ECE2;color:#8C958F}
+.r.g1 .rk{background:var(--gold);color:#2A1E05}.r.g2 .rk{background:#D7DCD8;color:#2E3833}.r.g3 .rk{background:#E7C9A2;color:#5A3D12}
+.r.g1{border-color:#E8C77E;background:#FFFBF0}
+.r .who{flex:1 1 auto;min-width:0}
+.r .nm{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .bar{display:block;height:5px;border-radius:3px;background:#EEF2EC;margin-top:5px;overflow:hidden}
+.r .bar i{display:block;height:100%;border-radius:3px;background:var(--green)}
+.r.g1 .bar i{background:var(--gold)}
+.r .n{flex:none;min-width:40px;text-align:right;font:500 24px/1 Fraunces,Georgia,serif;color:var(--green);font-variant-numeric:tabular-nums}
+.r .n small{display:block;font:500 11px Inter,sans-serif;color:var(--muted);margin-top:3px}
+.r.zero{opacity:.7}.r.zero .n{color:#9AA39D}
+.me{box-shadow:0 0 0 3px rgba(227,176,75,.55)}
+.ed{flex:none;display:flex;gap:6px}
+.ed button{width:44px;height:44px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;color:var(--ink);font:600 20px Inter,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ed button.plus{background:var(--green);border-color:var(--green);color:var(--ivory)}
+.ed button:disabled{opacity:.35}
+.state{padding:40px 10px;text-align:center;color:var(--muted)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
+#toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
+</style>
+<script>
+// Same one-name-per-phone cookie as the other 3apes.club pages (only read here, to highlight your row).
+window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; } };
+</script>
+<script src="../gate.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="home" href="../"><img src="../icons/icon-192.png" alt=""><b>3apes<span>.club</span></b></a>
+    <a class="back" href="../">‹ Home</a>
+  </header>
+  <h1>Wins</h1>
+  <p class="sub">One point for every game won. Only the admin keeps score.</p>
+  <div class="adm" id="adm" hidden>You're the admin: tap + when someone wins a game, − to fix a mistake.</div>
+  <div class="count"><span id="tot"></span><span id="cnt"></span></div>
+  <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
+</div>
+<div id="toast" hidden><span id="toastT"></span><button type="button" id="undo" hidden>Undo</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js); null while the lock is off and nobody is signed in
+const ADMIN = !!(ME && ME.admin);
+
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+}));
+
+// The whole scoreboard is one doc: wins/board = { w: { playerId: count }, at, by }. Only an admin can write it (firestore.rules).
+const $ = s => document.querySelector(s);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const me = (ME && ME.pid) || APES_ME.get();
+let people = [], wins = {}, loaded = false;
+const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
+const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: (ME && ME.name) || "Admin", byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
+
+let toastT;
+const toast = (t, undo) => {
+  $("#toastT").textContent = t; $("#toast").hidden = false;
+  const u = $("#undo"); u.hidden = !undo; u.onclick = () => { $("#toast").hidden = true; undo(); };
+  clearTimeout(toastT); toastT = setTimeout(() => $("#toast").hidden = true, 5000);
+};
+const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "Only the admin can change the scoreboard." : "Can't reach the database. Check your connection."); };
+
+const render = () => {
+  if (!people.length || !loaded) return;
+  const rows = people.map(p => ({ ...p, n: Math.max(0, Number(wins[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0);
+  $("#tot").innerHTML = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> so far";
+  $("#cnt").textContent = people.length + " players";
+  let rank = 0, prev = null;
+  $("#list").innerHTML = rows.map((r, i) => {
+    if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
+    const medal = r.n > 0 && rank <= 3 ? " g" + rank : "";
+    return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
+      '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar"><i style="width:' + (top ? Math.round(r.n / top * 100) : 0) + '%"></i></span></span>' +
+      '<span class="n">' + r.n + "<small>win" + (r.n === 1 ? "" : "s") + "</small></span>" +
+      (ADMIN ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + (r.n ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
+      "</div>";
+  }).join("");
+};
+
+const bump = async (id, d) => {
+  const name = nameOf(id), was = Number(wins[id]) || 0;
+  if (d < 0 && was <= 0) return;
+  wins[id] = was + d; render();
+  try {
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, at: Date.now(), by: (ME && ME.name) || "Admin" }, { merge: true });
+    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d });
+    toast(d > 0 ? name + " +1 · " + (was + 1) + " wins" : name + " −1 · " + (was - 1) + " wins", () => bump(id, -d));
+  } catch (e) { wins[id] = was; render(); dbErr(e); }
+};
+
+if (ADMIN) {
+  $("#adm").hidden = false;
+  $("#list").addEventListener("click", e => { const b = e.target.closest(".ed button"); if (b && !b.disabled) bump(b.dataset.id, Number(b.dataset.d)); });
+}
+
+onSnapshot(doc(db, "wins", "board"), s => { wins = (s.exists() && s.data().w) || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+
+fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
+  const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+  people = Object.keys(f).map(id => { const v = (f[id].mapValue || {}).fields || {}; return { id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
+    .filter(p => p.name && !p.removed);
+  if (!people.length) $("#list").innerHTML = '<div class="state">No players yet. The admin adds them under Admin, Players.</div>';
+  render();
+}).catch(() => { $("#list").innerHTML = '<div class="state">Can\'t load the players. Check your connection.</div>'; });
+</script>
+</body>
+</html>
