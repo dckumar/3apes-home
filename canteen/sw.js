@@ -1,5 +1,5 @@
 // Keeps the app shell on the phone so it opens at the court even with a weak signal.
-const CACHE = "canteen-v25";
+const CACHE = "canteen-v26";
 const SHELL = ["./", "index.html", "db.js", "config.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/splash.png", "qr.js"];
 
