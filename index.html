@@ -24,24 +24,24 @@ body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.55 Inter,syst
 .wrap{max-width:560px;margin:0 auto;padding:0 16px calc(32px + env(safe-area-inset-bottom))}
 .serif{font-family:Fraunces,Georgia,serif}
 header{display:flex;align-items:center;gap:10px;padding:18px 4px}
-.brandhead{flex-direction:column;gap:6px;padding:22px 4px 18px}
-.brandlogo{width:min(260px,70vw);height:auto;display:block}
+.brandhead{justify-content:space-between;gap:12px;padding:14px 2px 14px}
+.brandlogo{width:118px;height:auto;display:block;flex:none}
 .brandhead .logo{font-size:15px;color:var(--muted);letter-spacing:.3px}
 .logo{font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;letter-spacing:-.2px}
 .logo span{color:#B0802A}
-.hiwho{margin:4px 0 0;font-size:15px;color:var(--muted)}
+.hiwho{margin:0;font-size:14px;color:var(--muted);text-align:right;line-height:1.3}
 .hiwho b{color:var(--ink,#1C2420);font-weight:600}
-.hiwho button{border:0;background:none;color:#7A5A1E;font:600 15px Inter,system-ui,sans-serif;text-decoration:underline;min-height:40px;padding:0 4px;cursor:pointer}
-.hero{border-radius:24px;overflow:hidden;background:var(--green);color:var(--ivory)}
-.hero svg{display:block;width:100%;height:auto}
-.hero .txt{padding:22px 22px 26px}
+.hiwho button{border:0;background:none;color:#7A5A1E;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;min-height:40px;padding:0 4px;cursor:pointer}
+.hero{border-radius:20px;overflow:hidden;background:var(--green);color:var(--ivory);display:flex;align-items:stretch}
+.hero svg{display:block;flex:none;width:104px;height:auto;align-self:center;margin-left:14px}
+.hero .txt{padding:16px 16px 16px 14px;display:flex;flex-direction:column;justify-content:center}
 .eyebrow{font-size:12px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:#E3C27E}
 h1{margin:8px 0 10px;font:500 clamp(32px,9vw,40px)/1.1 Fraunces,Georgia,serif;letter-spacing:-.5px}
-h1.one{white-space:nowrap;font-size:clamp(20px,6.9vw,40px)}
-.hero p{margin:0;color:#D9E4DC}
+h1.one{white-space:nowrap;font-size:clamp(19px,5.6vw,24px);margin:0 0 4px}
+.hero p{margin:0;color:#D9E4DC;font-size:14px;line-height:1.4}
 h2{margin:0;font:500 24px/1.25 Fraunces,Georgia,serif}
 .lead{margin:6px 0 0;color:var(--muted);font-size:15px}
-section{margin-top:32px}
+section{margin-top:20px}
 .apps{display:grid;gap:16px;margin-top:14px}
 @media (min-width:520px){.apps{grid-template-columns:1fr 1fr}}
 .app{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .15s}
@@ -176,15 +176,13 @@ window.APES_ME = {
 <div class="wrap">
   <header class="brandhead">
     <img src="icons/logo.png" alt="3 Apes" width="360" height="181" class="brandlogo">
-    <span class="logo">3apes<span>.club</span></span>
     <p class="hiwho" id="hiWho" hidden></p>
   </header>
 
   <a class="onair" id="onAir" href="live/" hidden><span class="blink"></span><span><b id="onAirT">Now live</b><small id="onAirTxt"></small></span><span class="go2">Watch →</span></a>
 
   <div class="hero">
-    <svg viewBox="0 0 358 230" aria-hidden="true">
-      <rect width="358" height="230" fill="#24573F"/>
+    <svg viewBox="20 12 318 206" aria-hidden="true">
       <g stroke="#F7F4EC" stroke-opacity=".55" stroke-width="2" fill="none"><rect x="34" y="26" width="290" height="178"/><path d="M34 48h290M34 182h290M179 26v178M120 26v178M238 26v178"/></g>
       <path d="M179 20v190" stroke="#F7F4EC" stroke-width="4" stroke-dasharray="2 5"/>
       <path d="M70 170C130 30 230 30 290 92" fill="none" stroke="#E3B04B" stroke-width="2" stroke-dasharray="5 6"/>
@@ -193,7 +191,7 @@ window.APES_ME = {
     </svg>
     <div class="txt">
       <h1 class="one">Only Sport, No Games</h1>
-      <p>Split shuttle costs after every game, order breakfast together and watch the courts live, all from one place.</p>
+      <p>Shuttle costs, breakfast and live courts, all in one place.</p>
     </div>
   </div>
 
