@@ -99,8 +99,8 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .vt{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 8px 6px 16px}
 .vt span{font-size:14px;color:#C9D6CC}
 .vt button{background:none;border:0;color:#fff;font-size:30px;line-height:1;width:48px;height:48px;cursor:pointer}
-.pic{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;touch-action:pan-y}
-.pic img,.pic video{max-width:100%;max-height:100%;display:block}
+.pic{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;touch-action:pan-y;container-type:size;overflow:hidden}
+.pic img,.pic video{max-width:100%;max-height:100%;max-width:100cqw;max-height:100cqh;display:block} /* cq units keep tall photos inside the area, clear of the buttons */
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;background:#0006;color:#fff;font-size:26px;cursor:pointer;border-radius:10px}
 .nav.l{left:6px}.nav.r{right:6px}
 @media (hover:none){.nav{display:none}}
@@ -138,7 +138,6 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .stamp svg{display:block;height:100%;width:auto}
 .card .stamp{height:26px}.grid .stamp{height:14px;right:7px;bottom:7px}
 .card video~.stamp{bottom:auto;top:4%}.grid button:has(.stamp) .vid{bottom:auto;top:6px} /* keep clear of video controls and the ▶ badge */
-.meta .tk{margin:4px 0 0;color:#fff;font-size:15px}.meta .tk i{font-style:normal;color:#E3B04B}.meta .up{margin:2px 0 0;font-size:13px;color:#9FB3A6}
 .grid .fh.me{background:#C8344F}
 /* upload sheet */
 .dim{position:fixed;inset:0;background:#0006;z-index:30;display:flex;align-items:flex-end;justify-content:center}
@@ -313,7 +312,7 @@ function paintFav(it) {
   $("#vFav").classList.toggle("on", on);
   $("#vFav").nextElementSibling.textContent = on ? "Favourited" : "Favourite";
   var others = n - (on ? 1 : 0);
-  $("#vWhen").innerHTML = S.whenTxt + (n ? '<p><span class="favn">♥ ' + (on ? (others ? "You and " + others + (others === 1 ? " other" : " others") : "You") : n + (n === 1 ? " player" : " players")) + "</span></p>" : "");
+  $("#vWhen").innerHTML = esc(S.whenTxt) + (n ? ' · <span class="favn">♥ ' + (on ? (others ? "You and " + others + (others === 1 ? " other" : " others") : "You") : n + (n === 1 ? " player" : " players")) + "</span>" : "");
 }
 
 // ---------- viewer ----------
@@ -329,9 +328,7 @@ function openViewer(i, from) {
   $("#vPrev").disabled = i === 0;
   $("#vBy").textContent = "Added by " + (nameOf(it.byId) || it.by || "a player");
   var vd = it.kind === "video" ? " · " + dur(it.dur) : "";
-  S.whenTxt = it.shot
-    ? '<p class="tk"><i>' + (it.kind === "video" ? "🎥 Recorded" : "📷 Taken") + "</i> " + dmy(it.shot) + " · " + timeLabel(it.shot) + (it.cam ? " · " + esc(it.cam) : "") + vd + '</p><p class="up">Uploaded ' + dmy(it.at) + "</p>"
-    : '<p class="tk"><i>Uploaded</i> ' + dmy(it.at) + " · " + timeLabel(it.at) + vd + '</p><p class="up">No date in the file (forwarded on WhatsApp, or added before dates were read)</p>';
+  S.whenTxt = dmy(when(it)) + vd;
   paintFav(it);
   $("#vSave").href = full(it) + "?dl=1";
   $("#vDel").hidden = !S.admin;
