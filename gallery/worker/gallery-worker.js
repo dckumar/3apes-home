@@ -6,8 +6,9 @@
 //   GET    /f/thumbs/:id.jpg     serve a preview
 //   DELETE /item/:id             admin only
 //   PUT    /fav/:id              {on:true|false} favourite a photo for the signed-in player
-// Every call except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
-// list (Firestore access/{email}). The Worker asks Firestore for that player's own access entry with
+// While the club lock is on (Firestore club/lock = { on: true }, a switch in Admin), every call
+// except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
+// list (Firestore access/{email}). With the lock off, a roster player id in X-By-Id is enough, as before. The Worker asks Firestore for that player's own access entry with
 // their token, so Firestore checks the token and the Firestore rules decide; no secrets are needed.
 // Files under /f/ are served by their random ids, which only signed-in players can list.
 // Favourites live in favs/{playerId}.json (a list of item ids), one file per player.
@@ -28,6 +29,7 @@ const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "
 const ID_RE = /^[a-z0-9]{6,20}-[a-z0-9]{4,10}$/;
 
 let rosterCache = { at: 0, names: null };
+let lockCache = { at: 0, on: false };
 const memberCache = new Map(); // token -> { until, who }
 let jwksCache = { at: 0, keys: null };
 
@@ -65,8 +67,14 @@ export default {
         return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
       }
 
-      const who = await member(req.headers.get("Authorization") || "");
-      if (!who) return fail("Sign in on 3apes.club with an email on the club list", 401);
+      let who = await member(req.headers.get("Authorization") || "");
+      if (!who) {
+        if (await lockOn()) return fail("Sign in on 3apes.club with an email on the club list", 401);
+        // Lock off: the old honour system, a roster player picked on the phone.
+        const byId = req.headers.get("X-By-Id") || "";
+        const names = await rosterNames("");
+        who = /^[A-Za-z0-9_-]{1,40}$/.test(byId) && names.get(byId) ? { pid: byId, name: names.get(byId), admin: false, token: "" } : { pid: "", name: "", admin: false, token: "" };
+      }
 
       if (req.method === "GET" && path === "/list") {
         const items = []; let bytes = 0, cursor;
@@ -102,6 +110,7 @@ export default {
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
         const byId = who.pid, byName = (await rosterNames(who.token)).get(byId) || who.name || "";
+        if (!byId) return fail("Pick your name on 3apes.club first", 403);
         const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
         const len = +req.headers.get("Content-Length") || 0;
         if (!len) return fail("Empty file");
@@ -129,7 +138,7 @@ export default {
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Only from 3apes.club", 403);
         const byId = who.pid;
-        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Your sign-in isn't linked to a player", 403);
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Pick your name on 3apes.club first", 403);
         const on = !!((await req.json().catch(() => ({}))).on);
         const key = `favs/${byId}.json`, cur = await env.BUCKET.get(key);
         let ids = cur ? await cur.json().catch(() => []) : [];
@@ -177,9 +186,18 @@ async function member(auth) {
   return who;
 }
 
+async function lockOn() {
+  if (Date.now() - lockCache.at < 60 * 1000) return lockCache.on;
+  const r = await fetch(DOCS + "club/lock");
+  if (!r.ok && r.status !== 404) throw new Error("Couldn't check the club lock (" + r.status + ")");
+  const on = r.ok ? !!((((await r.json()).fields || {}).on || {}).booleanValue) : false;
+  lockCache = { at: Date.now(), on };
+  return on;
+}
+
 async function rosterNames(tok) {
   if (rosterCache.names && Date.now() - rosterCache.at < 5 * 60 * 1000) return rosterCache.names;
-  const d = await (await fetch(DOCS + "club/roster", { headers: { Authorization: "Bearer " + tok } })).json();
+  const d = await (await fetch(DOCS + "club/roster", tok ? { headers: { Authorization: "Bearer " + tok } } : {})).json();
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
   const names = new Map(Object.keys(f).map(id => [id, (((f[id].mapValue || {}).fields || {}).name || {}).stringValue || ""]));
   if (names.size) rosterCache = { at: Date.now(), names };

@@ -510,7 +510,7 @@ document.addEventListener("visibilitychange", function () { if (document.visibil
 <script>
 // Admin (admin on the club list, see gate.js): show Delete and the storage meter.
 APES_GATE.then(function (me) {
-  var user = me.admin ? APES_AUTH.user() : null;
+  var user = me && me.admin ? APES_AUTH.user() : null;
   S.admin = user || null;
   document.getElementById("adm").hidden = !user;
   render();
