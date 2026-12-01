@@ -45,8 +45,8 @@ section{margin-top:20px}
 .apps{display:grid;gap:16px;margin-top:14px}
 @media (min-width:520px){.apps{grid-template-columns:1fr 1fr}}
 .app{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .15s}
-.app{box-shadow:0 1px 2px #1C24200A,0 10px 26px -8px #1C24201C;transition:transform .14s ease,box-shadow .14s ease}
-a.app:active:not(:has(button:active)){transform:translateY(1px) scale(.985);box-shadow:0 1px 1px #1C24200A,0 3px 10px -4px #1C242012}
+.app{border-color:#D3CAB5!important;box-shadow:0 3px 0 #DCD3BE,0 5px 10px #1C24201C,0 18px 34px -12px #1C242042;transition:transform .14s ease,box-shadow .14s ease}
+a.app:active:not(:has(button:active)){transform:translateY(2px) scale(.985);box-shadow:0 1px 0 #DCD3BE,0 3px 8px -3px #1C242026}
 @media (prefers-reduced-motion:reduce){a.app:active{transform:none}}
 .app{position:relative}
 .app .info{position:absolute;top:12px;right:12px;z-index:5;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:#fffE;color:var(--green);font:600 13px Inter,system-ui,sans-serif;box-shadow:0 1px 4px #0001;cursor:pointer}
@@ -101,6 +101,22 @@ footer small{color:#5E6B63;font-size:13px}
 .gal .dbtn[hidden]{display:none}
 .gal .dbtn.fav{left:calc(50% - 128px);background:#C8344F}.gal .dbtn.skip{right:calc(50% - 128px);background:#4C5A52}
 .gal .hintl{position:absolute;left:0;right:0;bottom:30px;text-align:center;font:600 12px Inter,system-ui,sans-serif;color:#7A5A1E;pointer-events:none}
+.app{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* Rearrange mode: long-press any card, cards jiggle, drag to reorder (order saved on this phone). */
+@keyframes jiggle{0%{rotate:-.7deg}50%{rotate:.7deg}100%{rotate:-.7deg}}
+.arranging .app{animation:jiggle .32s ease-in-out infinite;touch-action:none;cursor:grab}
+.arranging .app:nth-child(2n){animation-delay:-.16s;animation-duration:.36s}
+.arranging .app:nth-child(3n){animation-delay:-.08s}
+.arranging .app *{pointer-events:none}
+.arranging .app .info{visibility:hidden}
+.arranging a.app:active{transform:none}
+.app.dragging{animation:none!important;z-index:30;cursor:grabbing;box-shadow:0 18px 40px -10px #1C242040;transition:none!important;scale:1.03}
+.app.settle{transition:transform .2s ease!important}
+.arrbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9500;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:999px;background:var(--ink);color:var(--ivory);font:500 14px Inter,system-ui,sans-serif;box-shadow:0 8px 24px #1C242040;white-space:nowrap}
+.arrbar button{min-height:40px;border:0;border-radius:999px;padding:0 16px;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.arrbar .rs{background:transparent;color:#E3C27E;padding:0 8px}
+.arrbar .dn{background:var(--gold);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.arranging .app{animation:none;outline:2px dashed #E3B04B;outline-offset:3px}}
 </style>
 <style>
 #apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
@@ -197,7 +213,7 @@ window.APES_ME = {
 
   <section>
     <div class="apps">
-      <a class="app who" href="here/">
+      <a class="app who" data-k="who" href="here/">
         <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Who's playing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#E9F0EA">
           <svg width="170" height="96" viewBox="0 0 170 96" aria-hidden="true"><rect x="2" y="4" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="16" cy="16" r="7" fill="#E3B04B"/><rect x="88" y="4" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="102" cy="16" r="7" fill="#E3B04B"/><rect x="2" y="36" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="16" cy="48" r="7" fill="#E5E0D3"/><rect x="88" y="36" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="102" cy="48" r="7" fill="#E3B04B"/><rect x="2" y="68" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="16" cy="80" r="7" fill="#E5E0D3"/><rect x="88" y="68" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="102" cy="80" r="7" fill="#E5E0D3"/><path d="M58 13l4 4 8-8M144 13l4 4 8-8M144 45l4 4 8-8" stroke="#E3B04B" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -215,7 +231,7 @@ window.APES_ME = {
           <span class="go" style="color:#1F4D3A">I'm at the court, mark me <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
-      <a class="app" href="shuttle/">
+      <a class="app" data-k="shuttle" href="shuttle/">
         <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Shuttle Split"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#E9F0EA">
           <svg width="64" height="96" viewBox="0 0 64 96" aria-hidden="true"><path d="M8 6h48L44 62H20z" fill="#fff" stroke="#1F4D3A" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 6l5 56M32 6v56M44 6l-5 56M12 26h40M15 44h34" stroke="#1F4D3A" stroke-width="1.5"/><path d="M18 64h28a14 14 0 0 1-28 0z" fill="#E3B04B" stroke="#1F4D3A" stroke-width="2.5"/></svg>
@@ -239,7 +255,7 @@ window.APES_ME = {
           <span class="go" style="color:#1F4D3A">Open Shuttle Split <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
-      <a class="app" href="live/">
+      <a class="app" data-k="live" href="live/">
         <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Live courts"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#16271F">
           <svg width="150" height="100" viewBox="0 0 150 100" aria-hidden="true"><rect x="3" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="79" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="3" y="53" width="144" height="44" rx="5" fill="#0E1A15" stroke="#E3B04B" stroke-width="2"/><g stroke="#F7F4EC" stroke-opacity=".5" stroke-width="1.2" fill="none"><rect x="13" y="12" width="48" height="28"/><path d="M37 12v28"/><rect x="89" y="12" width="48" height="28"/><path d="M113 12v28"/><rect x="25" y="61" width="100" height="30"/><path d="M75 61v30"/></g><circle cx="12" cy="61" r="3.5" fill="#E5484D"/><circle cx="104" cy="72" r="4" fill="#E3B04B"/></svg>
@@ -260,7 +276,7 @@ window.APES_ME = {
           <span class="go" style="color:#1F4D3A">Watch the courts <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
-      <div class="app gal">
+      <div class="app gal" data-k="gallery">
         <div class="art deck" id="galDeck" style="background:#EFE9DC">
           <a class="deckart" href="gallery/" aria-label="Open the gallery"><svg width="190" height="110" viewBox="0 0 190 110" aria-hidden="true"><g transform="rotate(-7 50 60)"><rect x="8" y="16" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="14" y="22" width="66" height="58" rx="3" fill="#24573F"/><path d="M14 66l18-16 14 12 10-8 24 20H14z" fill="#1F4D3A"/><circle cx="64" cy="36" r="6" fill="#E3B04B"/></g><g transform="rotate(6 140 56)"><rect x="100" y="12" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="106" y="18" width="66" height="58" rx="3" fill="#7A5A1E"/><path d="M131 36v22l18-11z" fill="#F7F4EC"/></g><rect x="56" y="26" width="78" height="80" rx="6" fill="#fff" stroke="#E5E0D3"/><rect x="62" y="32" width="66" height="58" rx="3" fill="#2F6B4F"/><g stroke="#F7F4EC" stroke-opacity=".6" stroke-width="1.2" fill="none"><rect x="70" y="40" width="50" height="42"/><path d="M95 40v42"/></g><g transform="translate(108 52) rotate(30)"><path d="M-5-12h10l-2 9h-6z" fill="#F7F4EC"/><path d="M-4-3h8a4 4 0 0 1-8 0z" fill="#E3B04B"/></g></svg></a>
           <div class="stack" id="galStack" hidden></div>
@@ -273,7 +289,7 @@ window.APES_ME = {
           <a class="go" href="gallery/" style="color:#7A5A1E;text-decoration:none">Open the gallery <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
-      <a class="app" href="canteen/">
+      <a class="app" data-k="canteen" href="canteen/">
         <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Canteen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#F6ECD8">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><path d="M20 88h80" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M28 84a32 32 0 0 1 64 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="48" r="5" fill="#F7F4EC" stroke="#7A5A1E" stroke-width="3"/><path d="M44 70a16 16 0 0 1 10-12" fill="none" stroke="#F7F4EC" stroke-width="3" stroke-linecap="round"/><path d="M14 100h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg>
@@ -403,7 +419,7 @@ window.APES_ME = {
       c.querySelectorAll(".stamp").forEach(function (x) { x.style.opacity = 0; });
       return;
     }
-    if (!mode) location.href = "gallery/#" + c.dataset.id; // a tap opens the photo
+    if (!mode && !window.APES_ARRANGING) location.href = "gallery/#" + c.dataset.id; // a tap opens the photo
   };
   stack.addEventListener("pointerup", end);
   stack.addEventListener("pointercancel", function () { if (card && card.classList.contains("top")) { card.classList.add("back"); card.style.transform = ""; } x0 = null; card = null; });
@@ -477,6 +493,91 @@ document.querySelectorAll(".app .info").forEach(function (b) {
   more.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); set(false); });
 });
 document.addEventListener("touchstart", function () {}, { passive: true }); // lets iPhone show the :active press
+// Rearrange the app cards: long-press any card, they jiggle, drag one to a new place, tap Done.
+// The order is each player's own and lives in this phone's storage (home.order).
+(function () {
+  var grid = document.querySelector(".apps"); if (!grid) return;
+  var KEY = "home.order", bar = null, timer = null, start = null, drag = null, justArranged = false;
+  var cards = function () { return Array.prototype.slice.call(grid.children).filter(function (c) { return c.dataset && c.dataset.k; }); };
+  var get = function () { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } };
+  var save = function (v) { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) {} };
+  var DEFAULT = cards().map(function (c) { return c.dataset.k; });
+  var apply = function (order) {
+    var by = {}; cards().forEach(function (c) { by[c.dataset.k] = c; });
+    order.concat(DEFAULT).forEach(function (k) { if (by[k]) { grid.appendChild(by[k]); delete by[k]; } });
+  };
+  apply(get());
+  var setOn = function (on) {
+    document.body.classList.toggle("arranging", on); window.APES_ARRANGING = on;
+    if (on && !bar) {
+      bar = document.createElement("div"); bar.className = "arrbar"; bar.setAttribute("role", "toolbar");
+      bar.innerHTML = '<span>Drag cards to reorder</span><button type="button" class="rs">Reset</button><button type="button" class="dn">Done</button>';
+      bar.querySelector(".dn").onclick = function () { setOn(false); };
+      bar.querySelector(".rs").onclick = function () { flip(function () { apply(DEFAULT); }); save(null); };
+      document.body.appendChild(bar);
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+    } else if (!on && bar) { bar.remove(); bar = null; save(cards().map(function (c) { return c.dataset.k; })); }
+  };
+  // Smoothly slide cards from their old place to their new one.
+  var flip = function (change, skip) {
+    var before = new Map(); cards().forEach(function (c) { if (c !== skip) before.set(c, c.getBoundingClientRect()); });
+    change();
+    before.forEach(function (r, c) {
+      var n = c.getBoundingClientRect(), dx = r.left - n.left, dy = r.top - n.top; if (!dx && !dy) return;
+      c.classList.remove("settle"); c.style.transform = "translate(" + dx + "px," + dy + "px)"; void c.offsetWidth;
+      c.classList.add("settle"); c.style.transform = "";
+      setTimeout(function () { c.classList.remove("settle"); }, 220);
+    });
+  };
+  grid.addEventListener("contextmenu", function (e) { if (e.target.closest(".app")) e.preventDefault(); });
+  grid.addEventListener("pointerdown", function (e) {
+    var c = e.target.closest(".app"); if (!c || !c.dataset.k || e.button > 0) return;
+    if (document.body.classList.contains("arranging")) {
+      e.preventDefault();
+      var r = c.getBoundingClientRect();
+      drag = { c: c, id: e.pointerId, gx: e.clientX - r.left, gy: e.clientY - r.top, x: e.clientX, y: e.clientY };
+      try { c.setPointerCapture(e.pointerId); } catch (er) {}
+      c.classList.add("dragging"); move(e); return;
+    }
+    if (e.target.closest(".info,.more,.dbtn")) return;
+    start = { x: e.clientX, y: e.clientY };
+    clearTimeout(timer); timer = setTimeout(function () { start = null; justArranged = true; setOn(true); }, 550);
+  });
+  var cancelHold = function () { clearTimeout(timer); start = null; };
+  var move = function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    var c = drag.c, t = c.style.transform.match(/-?[\d.]+/g) || [0, 0], r = c.getBoundingClientRect();
+    var bx = r.left - (+t[0] || 0), by = r.top - (+t[1] || 0);
+    c.style.transform = "translate(" + (e.clientX - drag.gx - bx) + "px," + (e.clientY - drag.gy - by) + "px)";
+    // Which card is under the finger? Move the dragged card before or after it.
+    var over = null; cards().forEach(function (o) { if (o === c) return; var q = o.getBoundingClientRect(); if (e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom) over = o; });
+    if (over) {
+      var list = cards(), after = list.indexOf(over) > list.indexOf(c);
+      flip(function () { grid.insertBefore(c, after ? over.nextSibling : over); }, c);
+      var r2 = c.getBoundingClientRect(), t2 = c.style.transform.match(/-?[\d.]+/g) || [0, 0];
+      c.style.transform = "translate(" + (e.clientX - drag.gx - (r2.left - (+t2[0] || 0))) + "px," + (e.clientY - drag.gy - (r2.top - (+t2[1] || 0))) + "px)";
+    }
+    if (e.clientY < 70) window.scrollBy(0, -12); else if (e.clientY > innerHeight - 110) window.scrollBy(0, 12);
+  };
+  window.addEventListener("pointermove", function (e) {
+    if (start && (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10)) cancelHold();
+    if (drag) { e.preventDefault(); move(e); }
+  }, { passive: false });
+  var drop = function () {
+    cancelHold(); if (!drag) return;
+    var c = drag.c; drag = null; c.classList.remove("dragging"); c.classList.add("settle"); c.style.transform = "";
+    setTimeout(function () { c.classList.remove("settle"); }, 220);
+    save(cards().map(function (x) { return x.dataset.k; }));
+  };
+  window.addEventListener("pointerup", drop); window.addEventListener("pointercancel", drop);
+  // While arranging, or right after the long-press, a tap must not open an app.
+  grid.addEventListener("click", function (e) {
+    if (document.body.classList.contains("arranging") || justArranged) { e.preventDefault(); e.stopPropagation(); justArranged = false; }
+  }, true);
+  document.addEventListener("pointerdown", function (e) { justArranged = false; if (document.body.classList.contains("arranging") && !e.target.closest(".app,.arrbar")) setOn(false); }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && bar) setOn(false); });
+})();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
