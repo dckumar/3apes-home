@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shuttle Split</title>
+<meta name="description" content="Split badminton shuttle costs for doubles and track who has paid the buyer.">
+<meta name="theme-color" content="#1F4D3A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shuttle Split">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column; a tab bar switches Dashboard / Log / Payments / Setup. */
+:root {
+  --bg: #F7F4EC; --panel: #ffffff; --fg: #1d2a23; --muted: #5f675f; --line: #E5E0D3;
+  --court: #1F4D3A; --court-ink: #ffffff; --chip: #EFEADD; --pick: #1F4D3A; --cork: #E3B04B; --gold-ink: #8a6512; --warn: #b3412f;
+  --ok: #1f6b45; --ok-bg: #dcece2; --due-bg: #f6e1da; --part-bg: #f7ecd2;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111814; --panel: #19231d; --fg: #ece8dc; --muted: #a3ab9f; --line: #2e3a31;
+  --court: #5a9c7c; --court-ink: #0b1510; --chip: #232f27; --pick: #5a9c7c; --cork: #E3B04B; --gold-ink: #E3B04B; --warn: #e2735f;
+  --ok: #6fd39c; --ok-bg: #173a27; --due-bg: #3d1f19; --part-bg: #3a2c15; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111814; --panel: #19231d; --fg: #ece8dc; --muted: #a3ab9f; --line: #2e3a31;
+  --court: #5a9c7c; --court-ink: #0b1510; --chip: #232f27; --pick: #5a9c7c; --cork: #E3B04B; --gold-ink: #E3B04B; --warn: #e2735f;
+  --ok: #6fd39c; --ok-bg: #173a27; --due-bg: #3d1f19; --part-bg: #3a2c15; color-scheme: dark }
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px) }
+body { margin: 0 }
+img { max-width: 100% }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px }
+main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+h1 { font-family: var(--display); font-weight: 700; font-size: 2.1rem; letter-spacing: -.01em; margin: 0; line-height: 1.05; color: var(--court) }
+.home { font-size: .85rem; font-weight: 600; color: var(--gold-ink); text-decoration: none; letter-spacing: .02em }
+.home:hover { text-decoration: underline }
+.brand { display: flex; flex-direction: column; gap: 4px }
+h2 { font-family: var(--display); font-weight: 600; font-size: 1.3rem; margin: 0; color: var(--fg) }
+.sync { font-size: .8rem; color: var(--muted) }
+.mechip { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D9D2C1; background: #fff; font: 600 14px Inter, system-ui, sans-serif; color: #1C2420; cursor: pointer }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--chip); border-radius: 10px; padding: 4px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5 }
+nav a { text-align: center; padding: 9px 4px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .88rem }
+nav a[aria-current="page"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12) }
+.view { display: flex; flex-direction: column; gap: 16px }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.hint { color: var(--muted); font-size: .88rem; margin: 0 }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; min-width: 0 }
+input, select { font: inherit; font-size: 1rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0; text-transform: none; letter-spacing: 0 }
+input:focus-visible, select:focus-visible, button:focus-visible, nav a:focus-visible { outline: 2px solid var(--court); outline-offset: 2px }
+button { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); padding: 10px 14px; cursor: pointer }
+button.primary, a.primary { background: var(--court); color: var(--court-ink); border: 1px solid var(--court); border-radius: 8px; padding: 12px 14px; font-weight: 600; text-align: center; text-decoration: none }
+button.primary:disabled { opacity: .45; cursor: not-allowed }
+button.ghost { background: transparent }
+button.small { padding: 6px 10px; font-size: .85rem }
+button.danger { color: var(--warn); background: transparent; border-color: var(--warn) }
+.addp { display: flex; gap: 8px } .addp input, .addp select { flex: 1; min-width: 0 }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); font-weight: 500 }
+.chip .x { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 1.1rem; line-height: 1 }
+.chip.buyer::after { content: "bought box"; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gold-ink); font-weight: 700 }
+.pick { min-height: 44px; border-radius: 999px; padding: 8px 16px }
+.pick[aria-pressed="true"] { background: var(--pick); color: var(--court-ink); border-color: var(--pick) }
+.court { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--court); border-radius: 6px; overflow: hidden }
+.court div { padding: 10px; min-height: 44px; font-weight: 600; text-align: center; border: 1px solid color-mix(in srgb, var(--court) 40%, transparent); color: var(--muted); overflow-wrap: anywhere }
+.court div.on { color: var(--fg) }
+.box { display: flex; gap: 5px; flex-wrap: wrap }
+.tube { width: 22px; height: 30px; border-radius: 4px 4px 11px 11px; border: 2px solid var(--cork) }
+.tube.used { background: var(--cork) }
+.stat { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; margin: 0 }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.tile span { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600 }
+.tile b { font-family: var(--display); font-size: clamp(1.1rem, 5vw, 1.6rem); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap }
+.tile.due b { color: var(--warn) } .tile.got b { color: var(--ok) }
+.bar { height: 8px; border-radius: 999px; background: var(--due-bg); overflow: hidden }
+.bar i { display: block; height: 100%; background: var(--ok) }
+.boxhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.boxhead strong { font-size: .9rem; font-weight: 600; color: var(--gold-ink) }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 9px 4px; border-bottom: 1px solid var(--line); vertical-align: middle }
+th { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600 }
+.sorth { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; -webkit-tap-highlight-color: transparent }
+.sorth .arr { font-size: .7rem; opacity: .45 }
+.sorth.on { color: var(--fg) }
+.sorth.on .arr { opacity: 1 }
+.sorth:focus-visible { outline: 2px solid var(--court); outline-offset: 2px; border-radius: 4px }
+th.num .sorth { justify-content: flex-end }
+td.owecell { white-space: nowrap }
+td.owecell .big { display: block; font-family: var(--display); font-size: 1.25rem; font-weight: 700 }
+td.owecell .was { display: block; color: var(--muted); font-size: .78rem; white-space: nowrap }
+td.owecell s.was { display: inline; font-size: .85rem }
+td.num, th.num { text-align: right }
+td.big { font-family: var(--display); font-size: 1.25rem; font-weight: 700; text-align: right }
+.qty { display: inline-flex; align-items: center; gap: 6px }
+.qty button { padding: 2px 10px; min-height: 32px }
+.pill { display: inline-block; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 999px; white-space: nowrap }
+.pill.paid { background: var(--ok-bg); color: var(--ok) }
+.pill.due { background: var(--due-bg); color: var(--warn) }
+.pill.part { background: var(--part-bg); color: var(--gold-ink) }
+.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.list li:last-child { border-bottom: 0 }
+.list .who { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px }
+.list .who small { color: var(--muted); font-size: .8rem }
+.list .end { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-variant-numeric: tabular-nums }
+.n { font-family: var(--display); font-weight: 700; color: var(--gold-ink); margin-right: 8px }
+.payrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line) }
+.payrow:last-child { border-bottom: 0 }
+.payrow .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+.payrow .nums { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums }
+.payrow form { grid-column: 1 / -1; display: flex; gap: 8px }
+.payrow form input { flex: 1 }
+.copyout { white-space: pre-wrap; font-size: .9rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 0 }
+.empty { color: var(--muted); font-style: italic; margin: 0 }
+.filebtn { flex-direction: row; display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 8px; padding: 10px 14px; font-size: .95rem; text-transform: none; letter-spacing: 0; cursor: pointer }
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.filebtn:focus-within { outline: 2px solid var(--court); outline-offset: 2px }
+.upiwrap { display: flex; flex-direction: column; gap: 6px }
+.paybtn { display: inline-flex; align-items: center; justify-content: center; background: var(--cork); color: #1d2a23; border: 1px solid var(--cork); border-radius: 8px; padding: 6px 12px; font-weight: 700; font-size: .85rem; text-decoration: none; white-space: nowrap }
+.paybtn:focus-visible { outline: 2px solid var(--court); outline-offset: 2px }
+.payrow .acts { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap }
+.alert { border: 2px solid var(--cork) }
+.nbform { display: flex; flex-direction: column; gap: 12px }
+.toast { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--court); color: var(--court-ink); display: flex; gap: 12px; align-items: center; justify-content: space-between; font-weight: 500 }
+.toast button { background: transparent; color: var(--court-ink); border-color: var(--court-ink); flex-shrink: 0 }
+.slot-empty .who { color: var(--muted) }
+.slot-empty .n { opacity: .55 }
+.tubewrap svg { display: block; width: 100%; height: auto; overflow: visible }
+.tubewrap .slot { cursor: pointer; outline: none }
+.tubewrap .slot:focus-visible .hit { stroke: var(--court); stroke-width: 2.5 }
+.slotinfo { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); min-height: 64px }
+.slotinfo .big { font-family: var(--display); font-weight: 700; font-size: 1.9rem; color: var(--gold-ink); line-height: 1; min-width: 2.2ch; text-align: center }
+.slotinfo .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+.slotinfo small { color: var(--muted) }
+.slotlist summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 600 }
+.slotlist[open] summary { margin-bottom: 4px }
+.tubenums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; justify-items: center }
+.tubenums .num { width: 48px; height: 48px; border-radius: 50%; padding: 0; font-family: var(--display); font-weight: 700; font-size: 1.15rem; background: transparent; color: var(--muted); border: 2px dashed var(--line) }
+.tubenums .num.used { background: var(--panel); color: var(--gold-ink); border: 2px solid var(--cork) }
+.tubenums .num.sel { background: var(--court); color: #fff; border: 2px solid var(--court); box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--cork) }
+.editing { display: block !important }
+.editbox { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 2px solid var(--cork); border-radius: 12px; background: var(--bg) }
+.editbox small { color: var(--muted) }
+.banner { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--part-bg); color: var(--fg); border: 1px solid var(--cork); font-size: .92rem }
+.confirm { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+@media (max-width: 380px) { .grid2 { grid-template-columns: 1fr } nav a { font-size: .8rem } }
+@media (prefers-reduced-motion: no-preference) { button, nav a { transition: background .12s, color .12s } }
+</style>
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
+<script src="../gate.js"></script>
+</head>
+<body>
+<div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
+<style>#splash{position:fixed;inset:0;z-index:9999;background:#1F4D3A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;transition:opacity .35s ease}#splash img{width:min(72vw,340px);height:auto;animation:splashFade 3s linear forwards}#splash span{font:600 104px/1 Fraunces,Georgia,serif;color:#F7F4EC;font-variant-numeric:tabular-nums;animation:splashTick 1s ease-out}#splash.gone{opacity:0;pointer-events:none}@keyframes splashFade{from{opacity:1}to{opacity:0}}@keyframes splashTick{0%{opacity:0;transform:scale(1.3)}30%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}</style>
+<script>
+// Opening splash: 3, 2, 1 while the logo fades, once per launch. Skipped when coming from another 3apes.club page.
+(function () {
+  var s = document.getElementById("splash"), seen = null, from = "";
+  try { seen = sessionStorage.getItem("3apes.splash"); sessionStorage.setItem("3apes.splash", "1"); } catch (e) {}
+  try { from = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+  if (seen || /(^|\.)3apes\.club$/.test(from)) { s.remove(); return; }
+  var n = 3, el = document.getElementById("splashN");
+  var t = setInterval(function () {
+    n--;
+    if (n > 0) { el.textContent = n; el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; return; }
+    clearInterval(t); s.classList.add("gone"); setTimeout(function () { s.remove(); }, 400);
+  }, 1000);
+})();
+</script>
+
+<main>
+  <header>
+    <div class="brand"><a class="home" href="https://3apes.club">← 3apes.club</a><h1>Shuttle Split</h1></div>
+    <span class="sync" id="sync">Loading…</span>
+    <button type="button" class="mechip" id="meChip">Pick your name</button>
+  </header>
+
+  <p class="banner" id="banner" hidden></p>
+  <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo">Undo</button></div>
+
+  <nav aria-label="Sections">
+    <a href="#dashboard" data-view="dashboard">Dashboard</a>
+    <a href="#log" data-view="log">Log</a>
+    <a href="#payments" data-view="payments">Payments</a>
+    <a href="#setup" data-view="setup">Setup</a>
+  </nav>
+
+  <!-- DASHBOARD -->
+  <div class="view" id="v-dashboard">
+    <section aria-labelledby="h-earlier" id="dEarlierSec" class="alert" hidden>
+      <h2 id="h-earlier">Settle up</h2>
+      <p class="hint" id="dEarlierHint"></p>
+      <ul class="list" id="dEarlier"></ul>
+    </section>
+
+    <section aria-labelledby="h-newbox" id="newBoxSec" class="alert" hidden>
+      <h2 id="h-newbox">Who bought the new box?</h2>
+      <p class="hint" id="newBoxHint"></p>
+      <form id="newBoxForm" class="nbform">
+        <div class="grid2">
+          <label for="nbBuyer">Bought by
+            <select id="nbBuyer"><option value="">Pick a player</option></select>
+          </label>
+          <label for="nbCost">Price of box of 10
+            <input id="nbCost" type="number" inputmode="decimal" min="0" step="1" readonly title="Set in Admin">
+          </label>
+        </div>
+        <label for="nbUpi" hidden>Buyer's UPI ID for Google Pay
+          <input id="nbUpi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="e.g. 9876543210@okaxis">
+        </label>
+        <p class="stat" id="nbMsg"></p>
+        <button class="primary" type="submit">Save new box</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="h-dash">
+      <div class="boxhead"><h2 id="h-dash">This box</h2><strong id="dBoxLabel"></strong></div>
+      <div class="tiles">
+        <div class="tile"><span>To collect</span><b id="dTotal">–</b></div>
+        <div class="tile got"><span>Collected</span><b id="dPaid">–</b></div>
+        <div class="tile due"><span>Still owed</span><b id="dDue">–</b></div>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="dBar" style="width:0"></i></div>
+      <p class="stat" id="dBoxStat"></p>
+      <a class="primary" href="#log">Log a shuttle</a>
+    </section>
+
+    <section aria-labelledby="h-recent">
+      <div class="boxhead"><h2 id="h-recent">Current open box</h2><strong id="dOpenLabel"></strong></div>
+      <div class="tubewrap" id="tube"></div>
+      <div class="tubenums" id="tubeNums" role="group" aria-label="Pick a shuttle"></div>
+      <div class="slotinfo" id="slotInfo" aria-live="polite"></div>
+      <details class="slotlist"><summary>List all 10</summary><ul class="list" id="dRecent"></ul></details>
+    </section>
+
+    <section aria-labelledby="h-owe">
+      <h2 id="h-owe">Who owes</h2>
+      <p class="hint" id="dOweHint"></p>
+      <ul class="list" id="dOwe"></ul>
+    </section>
+
+
+
+  </div>
+
+  <!-- LOG -->
+  <div class="view" id="v-log" hidden>
+    <section aria-labelledby="h-game">
+      <h2 id="h-game">Log a shuttle</h2>
+      <p class="hint">Tap the 4 players who shared this shuttle. Each gets ¼ shuttle.</p>
+      <div class="chips" id="pickChips"></div>
+      <div class="court" id="court"><div></div><div></div><div></div><div></div></div>
+      <button class="primary" id="logBtn" disabled>Log shuttle</button>
+      <div class="box" id="box" aria-label="Shuttles used from the box"></div>
+      <p class="stat" id="boxStat"></p>
+    </section>
+    <section aria-labelledby="h-counts">
+      <h2 id="h-counts">Shuttles per player</h2>
+      <p class="hint">Use − / + to fix a count by ¼ shuttle.</p>
+      <div id="countWrap"></div>
+    </section>
+    <section aria-labelledby="h-log">
+      <h2 id="h-log">Shuttles logged</h2>
+      <ul class="list" id="games"></ul>
+    </section>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div class="view" id="v-payments" hidden>
+    <section aria-labelledby="h-rec">
+      <h2 id="h-rec">Record a payment</h2>
+      <p class="hint" id="pHint"></p>
+      <div id="payRows"></div>
+    </section>
+    <section aria-labelledby="h-remind" id="remindSec" hidden>
+      <h2 id="h-remind">Reminder for the group</h2>
+      <pre class="copyout" id="remindText"></pre>
+      <button type="button" id="copyBtn">Copy for WhatsApp</button>
+    </section>
+    <section aria-labelledby="h-hist">
+      <h2 id="h-hist">Payments received</h2>
+      <ul class="list" id="payHist"></ul>
+    </section>
+  </div>
+
+  <!-- SETUP -->
+  <div class="view" id="v-setup" hidden>
+    <section aria-labelledby="h-setup">
+      <h2 id="h-setup">The box</h2>
+      <div class="grid2">
+        <label for="cost">Cost of box of 10
+          <input id="cost" type="number" inputmode="decimal" min="0" step="1" placeholder="Set in Admin" readonly title="Set in Admin">
+        </label>
+        <label for="buyer">Bought by
+          <select id="buyer"><option value="">Pick a player</option></select>
+        </label>
+      </div>
+      <div class="upiwrap" id="upiWrap" hidden>
+        <label for="upi" id="upiLabel">Buyer's UPI ID for Google Pay</label>
+        <form class="addp" id="upiForm" hidden>
+          <input id="upi" type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="e.g. 9876543210@okaxis">
+          <button class="primary" type="submit" id="upiSave">Save</button>
+        </form>
+        <p class="hint" id="upiHint"></p>
+      </div>
+      <label for="cur">Currency symbol
+        <input id="cur" type="text" maxlength="4" value="₹" readonly title="Set in Admin">
+      </label>
+      <p class="stat" id="perShuttle"></p>
+    </section>
+    <section aria-labelledby="h-players">
+      <h2 id="h-players">Club players</h2>
+      <p class="hint">One list for every 3apes.club app. The admin adds, renames and removes players in <a href="https://3apes.club/admin/">Admin</a>.</p>
+      <form class="addp" id="addForm" hidden>
+        <input id="newName" type="text" placeholder="Add a name" autocomplete="off" aria-label="Player name">
+        <button class="primary" type="submit">Add</button>
+      </form>
+      <div class="chips" id="playerChips"></div>
+    </section>
+    <section aria-labelledby="h-new">
+      <h2 id="h-new">New box</h2>
+      <p class="hint">When this box runs out, start a new one. Shuttles go back to zero for everyone. Unpaid amounts from this box stay on the dashboard until they are paid.</p>
+      <div id="resetWrap"></div>
+    </section>
+    <section aria-labelledby="h-audit">
+      <h2 id="h-audit">History</h2>
+      <p class="hint">Every change made in the app, newest first. Nothing here can be edited or deleted.</p>
+      <label for="auditWho">Who is using this phone?</label>
+      <form class="addp" id="whoForm">
+        <select id="auditWho" aria-label="Who is using this phone?"></select>
+        <button class="primary" type="submit" id="whoSave">Save</button>
+      </form>
+      <p class="hint" id="whoHint"></p>
+      <ul class="list" id="auditList"></ul>
+    </section>
+    <section aria-labelledby="h-backup">
+      <h2 id="h-backup">Backup</h2>
+      <p class="hint">Save everything (players, boxes, shuttles, payments) to a file, or load a backup file. Loading adds the file's shuttles and payments and replaces the box and player settings.</p>
+      <div class="confirm">
+        <button type="button" id="exportBtn">Save backup file</button>
+        <label class="filebtn" for="importFile">Load backup file<input type="file" id="importFile" accept="application/json,.json"></label>
+      </div>
+      <p class="stat" id="backupMsg"></p>
+    </section>
+  </div>
+</main>
+
+<script>window.__shuttleDb = new Promise(r => { window.__resolveDb = r; APES_GATE.then(() => setTimeout(() => r(null), 15000)); });</script>
+<script type="module" src="db.js"></script>
+<script>
+(() => {
+  const SETTINGS = "splitter/current";
+  const LS = "shuttle-split-v3";
+  // raw = shared settings doc:
+  // {boxCost, buyer, cur, box, boxes:{n:{cost,buyer}}, players:{id:{name,order,removed?}}, adj:{n:{id:delta}}}
+  let raw = { boxCost: 0, buyer: "", cur: "₹", box: 1, boxes: {}, players: {}, adj: {} };
+  let gameDocs = [];   // [{id, p, at, box}]
+  let payDocs = [];    // [{id, player, amount, at, box}]
+  let selSlot = null, tubeKey = "", editId = null, editPick = [], delId = null;
+  let picked = [], confirmReset = false, upiDirty = false, upiSaved = false;
+  let settingsRef = null, gamesCol = null, paysCol = null, settingsExists = false, writing = Promise.resolve();
+  const VIEWS = ["dashboard", "log", "payments", "setup"];
+
+  const $ = id => document.getElementById(id);
+  const uid = () => Math.random().toString(36).slice(2, 9) + Math.random().toString(36).slice(2, 7);
+  const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+  function merge(a, b) { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; }
+  const r2 = v => Math.round(v * 100) / 100;
+
+  function normPlayers(p) {
+    if (Array.isArray(p)) { const o = {}; p.forEach((x, i) => { if (x && typeof x.id === "string") o[x.id] = { name: String(x.name || ""), order: i }; }); return o; }
+    return isObj(p) ? p : {};
+  }
+  const box = () => Number(raw.box) || 1;
+  const boxInfo = b => {
+    const s = isObj(raw.boxes) && isObj(raw.boxes[b]) ? raw.boxes[b] : null;
+    if (s) return { cost: Number(s.cost) || 0, buyer: typeof s.buyer === "string" ? s.buyer : "" };
+    if (b === box()) return { cost: Number(raw.boxCost) || 0, buyer: raw.buyer || "" };
+    return { cost: 0, buyer: "" };
+  };
+  // Club roster (club/roster) is shared by every 3apes.club app. Until it exists, fall back to this app's own list.
+  let roster = {}, rosterRef = null, rosterLive = false;
+  function allPlayers() {
+    const legacy = isObj(raw.players) ? raw.players : {};
+    if (!rosterLive) return legacy;
+    const out = { ...legacy };
+    for (const [id, v] of Object.entries(roster)) if (isObj(v)) out[id] = { ...v, upi: typeof v.upi === "string" ? v.upi : (legacy[id] || {}).upi };
+    return out;
+  }
+  function patchPlayers(pp) {
+    if (rosterRef && rosterLive) {
+      roster = merge(roster, pp); render();
+      queue(() => rosterRef.update({ players: pp }));
+    } else patchSettings({ players: pp });
+  }
+  const players = () => Object.entries(allPlayers()).filter(([, v]) => isObj(v) && !v.removed && typeof v.name === "string")
+    .sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { sensitivity: "base" })).map(([id, v]) => ({ id, name: v.name }));
+  const gamesOf = b => gameDocs.filter(g => (Number(g.box) || 1) === b && Array.isArray(g.p)).sort((a, c) => a.at - c.at);
+  const paysOf = b => payDocs.filter(p => (Number(p.box) || 1) === b);
+  const adjOf = b => (isObj(raw.adj) && isObj(raw.adj[b])) ? raw.adj[b] : {};
+  const nameOf = id => { const v = allPlayers()[id]; return v && v.name ? v.name : "Removed player"; };
+  let countSort = { k: "name", dir: 1 };
+  try { const cs = JSON.parse(localStorage.getItem("countSort") || "null"); if (cs && ["name", "q", "owes"].includes(cs.k) && (cs.dir === 1 || cs.dir === -1)) countSort = cs; } catch (e) {}
+  const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
+  const namesOf = ids => ids.map(nameOf).sort(byName).join(", ");
+  const money = v => (raw.cur || "") + r2(v).toLocaleString(undefined, { minimumFractionDigits: r2(v) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const fmtQ = q => { const s = Math.floor(q / 4), r = q % 4; const fr = ["", "¼", "½", "¾"][r]; return (s ? s : (fr ? "" : "0")) + fr; };
+  const upiOf = id => { const v = allPlayers()[id]; return v && typeof v.upi === "string" ? v.upi.trim() : ""; };
+  const validUpi = v => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(v);
+  // Opens Google Pay with the buyer's UPI ID, name and the amount filled in. The payer still confirms in the app.
+  function payLink(buyerId, amount, b) {
+    const vpa = upiOf(buyerId); if (!validUpi(vpa) || !(amount > 0)) return null;
+    const q = new URLSearchParams({ pa: vpa, pn: nameOf(buyerId), am: amount.toFixed(2), cu: "INR", tn: `Shuttles box ${b}` }).toString().replace(/\+/g, "%20");
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua)) return "gpay://upi/pay?" + q;
+    if (/Android/.test(ua)) return "intent://pay?" + q + "#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end";
+    return "upi://pay?" + q;
+  }
+  function payBtn(buyerId, payerName, amount, b) {
+    const href = payLink(buyerId, amount, b); if (!href) return null;
+    return el("a", { class: "paybtn", href, text: "Pay", "aria-label": `${payerName}: pay ${nameOf(buyerId)} ${money(amount)} with Google Pay` });
+  }
+  const when = t => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+
+  // Everything money-related for one box.
+  function calc(b) {
+    const { cost, buyer } = boxInfo(b), per = cost / 10;
+    const ids = new Set(players().map(p => p.id));
+    const q = {};
+    ids.forEach(id => q[id] = 0);
+    gamesOf(b).forEach(g => g.p.forEach(id => { q[id] = (q[id] || 0) + 1; }));
+    for (const [id, a] of Object.entries(adjOf(b))) q[id] = Math.max(0, (q[id] || 0) + (Number(a) || 0));
+    const paid = {};
+    paysOf(b).forEach(p => { paid[p.player] = (paid[p.player] || 0) + (Number(p.amount) || 0); });
+    const rows = Object.keys({ ...q, ...paid }).filter(id => ids.has(id) || q[id] || paid[id]).map(id => {
+      const owes = id === buyer ? 0 : r2((q[id] || 0) * per / 4);
+      const pd = r2(paid[id] || 0);
+      return { id, name: nameOf(id), q: q[id] || 0, owes, paid: pd, due: r2(owes - pd), isBuyer: id === buyer };
+    });
+    const others = rows.filter(r => !r.isBuyer);
+    const total = r2(others.reduce((s, r) => s + r.owes, 0));
+    const got = r2(others.reduce((s, r) => s + r.paid, 0));
+    const due = r2(others.reduce((s, r) => s + Math.max(0, r.due), 0));
+    return { b, cost, per, buyer, rows, total, got, due, used: gamesOf(b).length };
+  }
+  const statusOf = r => r.owes <= 0 && r.paid <= 0 ? null : r.due <= 0.004 ? (r.due < -0.004 ? ["paid", "Overpaid " + money(-r.due)] : ["paid", "Paid"]) : r.paid > 0 ? ["part", "Part paid"] : ["due", "Due"];
+
+  function el(tag, props = {}, kids = []) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+    }
+    for (const c of [].concat(kids)) if (c != null && c !== false) e.append(c);
+    return e;
+  }
+  const pill = r => { const s = statusOf(r); return s ? el("span", { class: "pill " + s[0], text: s[1] }) : null; };
+
+  function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ raw, gameDocs, payDocs })); } catch (e) {} }
+  function status(t) { $("sync").textContent = t; }
+  function fail(e) {
+    status(e && e.code === "permission-denied" ? "The database refused the change. Check the Firestore rules." : "Could not save. Check your connection.");
+  }
+  function queue(fn) { status("Saving…"); writing = writing.then(fn).then(() => status("Saved for everyone")).catch(fail); }
+
+  function patchSettings(patch) {
+    raw = merge(raw, patch); saveLocal(); render();
+    if (!settingsRef) return;
+    queue(async () => {
+      if (settingsExists) await settingsRef.update(patch);
+      else { await settingsRef.set(raw); settingsExists = true; }
+    });
+  }
+  /* ---------- audit log (shared collection "audit" for all 3apes.club apps) ---------- */
+  let auditCol = null, auditDocs = [], auditErr = "";
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const deviceId = lsGet("deviceId") || (() => { const d = uid(); lsSet("deviceId", d); return d; })();
+  const deviceLabel = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; })();
+  function audit(action, text, data) {
+    const whoId = whoGet(), e = { app: "shuttle", action, text, at: Date.now(),
+      by: whoId ? nameOf(whoId) : "", byId: whoId, device: deviceLabel, deviceId };
+    if (data !== undefined) e.data = JSON.parse(JSON.stringify(data));
+    if (auditCol) auditCol.doc(uid()).set(e);
+  }
+  const q4 = n => fmtQ(Math.abs(n) / 4);
+  const setBox = (fields) => { const cur = boxInfo(box()); const nb = { ...cur, ...fields };
+    const patch = { boxes: { [box()]: nb } }; if ("cost" in fields) patch.boxCost = nb.cost; if ("buyer" in fields) patch.buyer = nb.buyer; return patch; };
+
+  /* ---------- routing ---------- */
+  function currentView() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "dashboard"; }
+  function showView() {
+    const v = currentView();
+    VIEWS.forEach(n => { $("v-" + n).hidden = n !== v; });
+    document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  }
+  window.addEventListener("hashchange", () => { showView(); window.scrollTo(0, 0); });
+
+  /* ---------- render ---------- */
+  function tubes(target, used) {
+    target.replaceChildren();
+    for (let i = 0; i < Math.max(10, used); i++) target.append(el("span", { class: "tube" + (i < used ? " used" : ""), title: i < used ? "Used" : "Unused" }));
+  }
+
+  const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
+  // The phone's name is shared by every 3apes.club app (APES_ME cookie); this app's old pick is the fallback.
+  function whoGet() { return APES_ME.get() || (window.APES_AUTH && APES_AUTH.me() ? "" : lsGet("auditWho")) || ""; } // signed in: the player from 3apes.club/gate.js
+  function setWho(id) { lsSet("auditWho", id || ""); APES_ME.set(id || ""); whoDirty = false; renderAudit(); }
+  const addMe = n => { const id = uid(); audit("player.add", `Added player ${n}`, { player: id, name: n }); patchPlayers({ [id]: { name: n.slice(0, 30), order: Date.now() } }); return id; };
+  let askedWho = false;
+  function maybeAskWho() { if (askedWho || whoGet() || !players().length) return; askedWho = true; APES_ME.ask(players(), setWho, { note: "Not listed? Ask the admin to add you." }); }
+  $("meChip").addEventListener("click", () => APES_ME.ask(players(), setWho, { current: whoGet(), canClose: true, note: "Not listed? Ask the admin to add you." }));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderAudit(); });
+  function renderAudit() {
+    { const me0 = whoGet(); $("meChip").textContent = me0 && allPlayers()[me0] ? nameOf(me0) : "Pick your name"; }
+    const w = $("auditWho"), me = whoGet(), signed = !!(window.APES_AUTH && APES_AUTH.me()); w.disabled = signed;
+    const n = me && allPlayers()[me] ? nameOf(me) : "";
+    $("whoHint").textContent = whoDirty ? "Tap Save to keep this choice." : n ? (signed ? `You're signed in as ${n}, so changes from this phone are recorded as ${n}.` : `Changes from this phone are recorded as ${n}.`) : "Pick your name and tap Save, so your changes show who made them.";
+    if (!whoDirty && document.activeElement !== w) w.replaceChildren(el("option", { value: "", text: "Not set" }),
+      ...players().map(p => Object.assign(el("option", { value: p.id, text: p.name }), { selected: p.id === me })));
+    const ul = $("auditList"); ul.replaceChildren();
+    if (!auditCol) { ul.append(el("li", {}, el("span", { class: "empty", text: "History is kept in the shared database, which this copy isn't connected to." }))); return; }
+    if (auditErr) { ul.append(el("li", {}, el("span", { class: "empty", text: auditErr }))); return; }
+    if (!auditDocs.length) { ul.append(el("li", {}, el("span", { class: "empty", text: "No changes recorded yet." }))); return; }
+    auditDocs.slice(0, showAudit).forEach(a => ul.append(el("li", {}, el("span", { class: "who" }, [
+      String(a.text || a.action || ""),
+      el("small", { text: [when(Number(a.at) || 0), APP_NAMES[a.app] || a.app, a.by || null, a.device || null].filter(Boolean).join(" · ") })
+    ]))));
+    if (auditDocs.length > showAudit) ul.append(el("li", {}, el("button", { type: "button", class: "ghost", text: "Show more", onclick: () => { showAudit += 50; renderAudit(); } })));
+  }
+  let showAudit = 30;
+  let whoDirty = false;
+  $("auditWho").addEventListener("change", () => { whoDirty = true; renderAudit(); });
+  $("whoForm").addEventListener("submit", e => {
+    e.preventDefault();
+    setWho($("auditWho").value);
+    $("whoSave").textContent = "Saved ✓"; setTimeout(() => { $("whoSave").textContent = "Save"; }, 2000);
+  });
+  function render() {
+    const c = calc(box()), ps = players();
+    renderDashboard(c, ps);
+    renderLog(c, ps);
+    renderPayments(c);
+    renderSetup(c, ps);
+    renderAudit(); maybeAskWho();
+  }
+
+  /* Shuttle tube: 10 shuttles nested in a tube, cork to the left. Used ones are filled and numbered. */
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs = {}, kids = []) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); kids.forEach(k => k && e.append(k)); return e; }
+  function renderTube(gs, b) {
+    const n = Math.max(10, gs.length), W = 360, H = 132, x0 = 46, x1 = W - 14, step = (W - 36 - x0 - 6) / (n + 0.55), cy = 74;
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Box ${b}: ${gs.length} of 10 shuttles used` });
+    // tube body
+    svg.append(sv("rect", { x: 30, y: 34, width: W - 40, height: 80, rx: 40, fill: "var(--panel)", stroke: "var(--court)", "stroke-width": 3 }));
+    svg.append(sv("path", { d: `M ${52} 44 H ${W - 40}`, stroke: "var(--line)", "stroke-width": 4, "stroke-linecap": "round", fill: "none" }));
+    // cap with box number
+    svg.append(sv("rect", { x: 6, y: 30, width: 40, height: 88, rx: 12, fill: "var(--court)" }));
+    const capT = sv("text", { x: 26, y: 70, "text-anchor": "middle", fill: "var(--cork)", "font-family": "Inter, system-ui, sans-serif", "font-size": 10, "font-weight": 700, "letter-spacing": 1 }); capT.textContent = "BOX"; svg.append(capT);
+    const capN = sv("text", { x: 26, y: 96, "text-anchor": "middle", fill: "#fff", "font-family": "Fraunces, Georgia, serif", "font-size": 24, "font-weight": 700 }); capN.textContent = b; svg.append(capN);
+    // Highlight band behind the selected shuttle (drawn first so it sits under the shuttles)
+    if (selSlot != null && selSlot < n) {
+      const sx = x0 + 6 + selSlot * step;
+      svg.append(sv("rect", { x: sx - 3, y: 40, width: step * 1.6 + 6, height: 68, rx: 10, fill: "var(--cork)", opacity: .28 }));
+    }
+    let selGrp = null;
+    for (let i = 0; i < n; i++) {
+      const g = gs[i], used = !!g, x = x0 + 6 + i * step, w = step * 1.55;
+      const corkR = Math.min(9, step * 0.42), skirtX = x + corkR * 1.2;
+      const sel = selSlot === i;
+      const grp = sv("g", { class: "slot", tabindex: 0, role: "button", "aria-pressed": String(sel),
+        "aria-label": used ? `Shuttle ${i + 1}: ${namesOf(g.p)}` : `Shuttle ${i + 1}: not used yet` });
+      const t = sv("g", {});
+      // feather skirt (opens to the right), nested shuttles overlap like a real tube
+      t.append(sv("path", { d: `M ${skirtX} ${cy - corkR * 0.9} L ${x + w} ${cy - 30} L ${x + w} ${cy + 30} L ${skirtX} ${cy + corkR * 0.9} Z`,
+        fill: sel ? (used ? "#fff7e3" : "var(--panel)") : used ? "#ffffff" : "transparent", stroke: sel ? "var(--court)" : used ? "var(--court)" : "var(--line)", "stroke-width": sel ? 3 : used ? 1.4 : 1.2, "stroke-dasharray": used ? "" : "3 3", "fill-opacity": used ? 0.96 : 0 }));
+      if (used) [-.5, 0, .5].forEach(f => t.append(sv("path", { d: `M ${skirtX + 2} ${cy + f * corkR} L ${x + w} ${cy + f * 50}`, stroke: "var(--court)", "stroke-width": .8, opacity: .45 })));
+      // cork
+      t.append(sv("circle", { cx: x + corkR, cy, r: corkR, fill: used ? "var(--cork)" : "transparent", stroke: used ? "var(--cork)" : "var(--line)", "stroke-width": 1.4, "stroke-dasharray": used ? "" : "2 2" }));
+      // number badge above
+      if (sel) t.append(sv("circle", { cx: x + corkR, cy: 19, r: 13, fill: "var(--court)" }));
+      const num = sv("text", { x: x + corkR, y: 24, "text-anchor": "middle", "font-family": "Fraunces, Georgia, serif", "font-weight": 700, "font-size": sel ? 14 : 13, fill: sel ? "#ffffff" : used ? "var(--gold-ink)" : "var(--muted)", opacity: sel || used ? 1 : .5 });
+      num.textContent = i + 1; t.append(num);
+      grp.append(t);
+      grp.append(sv("rect", { class: "hit", x: x - 2, y: 8, width: step, height: 118, fill: "transparent", rx: 6 }));
+      const pick = () => { selSlot = i; render(); };
+      grp.addEventListener("click", pick);
+      grp.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); selSlot = Math.max(0, Math.min(n - 1, i + (e.key === "ArrowRight" ? 1 : -1))); render(); } });
+      if (sel) selGrp = grp; else svg.append(grp);
+    }
+    if (selGrp) svg.append(selGrp);   // selected shuttle drawn on top so it shows in full
+    $("tube").replaceChildren(svg);
+    // Big tap targets for phones: one numbered circle per shuttle
+    const nums = $("tubeNums"); nums.replaceChildren();
+    for (let i = 0; i < n; i++) {
+      const used = !!gs[i], sel = selSlot === i;
+      nums.append(el("button", { type: "button", class: "num" + (used ? " used" : "") + (sel ? " sel" : ""), "aria-pressed": String(sel),
+        "aria-label": used ? `Shuttle ${i + 1}: ${namesOf(gs[i].p)}` : `Shuttle ${i + 1}: not used yet`, text: String(i + 1),
+        onclick: () => { selSlot = i; render(); $("tubeNums").children[i].focus({ preventScroll: true }); } }));
+    }
+    const info = $("slotInfo"); info.replaceChildren();
+    const i = selSlot, g = gs[i];
+    info.append(el("span", { class: "big", text: String(i + 1) }));
+    info.append(el("span", { class: "txt" }, g
+      ? [el("strong", { text: namesOf(g.p) }), el("small", { text: `Shuttle ${i + 1} · ${when(g.at)} · tap another number to see who played` })]
+      : [el("strong", { text: "Not used yet" }), el("small", { text: `${10 - gs.length > 0 ? 10 - gs.length : 0} shuttles left in box ${b}. Log a game to use the next one.` })]));
+  }
+
+  function renderDashboard(c, ps) {
+    const buyerName = c.buyer ? nameOf(c.buyer) : null;
+    $("dBoxLabel").textContent = `Box ${c.b}` + (buyerName ? ` · bought by ${buyerName}` : "");
+    $("dTotal").textContent = c.per ? money(c.total) : "–";
+    $("dPaid").textContent = c.per ? money(c.got) : "–";
+    $("dDue").textContent = c.per ? money(c.due) : "–";
+    $("dBar").style.width = c.total > 0 ? Math.min(100, c.got / c.total * 100) + "%" : "0";
+    $("dBoxStat").textContent = `${c.used} of 10 shuttles used` + (c.used < 10 ? `, ${10 - c.used} left.` : c.used === 10 ? ". Box finished." : ". More than one box; start a new box in Setup.");
+
+    const ow = $("dOwe"); ow.replaceChildren();
+    if (!c.per || !buyerName) {
+      $("dOweHint").textContent = "";
+      ow.append(el("li", {}, [el("span", { class: "empty", text: ps.length ? "Set the box cost and buyer in Setup." : "Go to Setup to add players and the box." })]));
+    } else {
+      $("dOweHint").textContent = (validUpi(upiOf(c.buyer)) ? "Tap Pay to open Google Pay, then tap Paid once the money has gone. " : `Add ${buyerName}'s UPI ID in Setup to get Pay buttons. `) + `Everyone pays ${buyerName}. ${buyerName}'s own share (${money((c.rows.find(r => r.isBuyer) || { q: 0 }).q * c.per / 4)}) is left out.`;
+      const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0)).sort((a, b) => b.due - a.due);
+      if (!rows.length) ow.append(el("li", {}, [el("span", { class: "empty", text: "Nobody owes anything yet. Log a shuttle to start." })]));
+      rows.forEach(r => ow.append(el("li", {}, [
+        el("span", { class: "who" }, [r.name, el("small", { text: `${fmtQ(r.q)} shuttle · owes ${money(r.owes)}` + (r.paid ? ` · paid ${money(r.paid)}` : "") })]),
+        el("span", { class: "end" }, [
+          r.due > 0.004 ? el("b", { text: money(r.due) }) : null,
+          pill(r),
+          r.due > 0.004 ? payBtn(c.buyer, r.name, r.due, c.b) : null,
+          r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Mark ${r.name} paid ${money(r.due)}`, onclick: () => recordPay(r.id, r.due, c.b) }) : null
+        ])
+      ])));
+    }
+
+    const ea = $("dEarlier"); ea.replaceChildren(); let any = false;
+    for (let b = 1; b < c.b; b++) {
+      const e = calc(b); if (!e.per || !e.buyer) continue;
+      e.rows.filter(r => !r.isBuyer && r.due > 0.004).forEach(r => {
+        any = true;
+        ea.append(el("li", {}, [
+          el("span", { class: "who" }, [r.name, el("small", { text: `Box ${b} · pays ${nameOf(e.buyer)}` })]),
+          el("span", { class: "end" }, [el("b", { text: money(r.due) }), payBtn(e.buyer, r.name, r.due, b), el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Mark ${r.name} paid ${money(r.due)} for box ${b}`, onclick: () => recordPay(r.id, r.due, b) })])
+        ]));
+      });
+    }
+    $("dEarlierSec").hidden = !any;
+    const openBoxes = [...new Set([...ea.querySelectorAll("small")].map(x => x.textContent.split(" ·")[0]))];
+    $("dEarlierHint").textContent = any ? `${openBoxes.join(", ")} ${openBoxes.length > 1 ? "are" : "is"} finished. Tap Pay to send your share, then Paid once it has gone.` : "";
+
+    // New box card: shown to everyone until the current box has a buyer.
+    const needBuyer = !c.buyer && ps.length > 0;
+    $("newBoxSec").hidden = !needBuyer;
+    if (needBuyer) {
+      $("newBoxHint").textContent = c.b > 1 ? `Box ${c.b - 1} is used up. Add who bought box ${c.b} so shuttles and payments go to them.` : "Add who bought this box of 10 so everyone knows who to pay.";
+      const nb = $("nbBuyer"), keep = nb.value;
+      nb.replaceChildren(el("option", { value: "", text: "Pick a player" }));
+      ps.forEach(p => nb.append(el("option", { value: p.id, text: p.name })));
+      nb.value = ps.some(p => p.id === keep) ? keep : "";
+      if (document.activeElement !== $("nbCost") && !$("nbCost").value) $("nbCost").value = c.cost || "";
+    }
+
+    const rc = $("dRecent"); rc.replaceChildren();
+    const gs = gamesOf(c.b);
+    $("dOpenLabel").textContent = `${gs.length} of 10 used`;
+    if (selSlot == null || selSlot >= Math.max(10, gs.length) || tubeKey !== c.b + ":" + gs.length) { selSlot = gs.length ? gs.length - 1 : 0; tubeKey = c.b + ":" + gs.length; }
+    renderTube(gs, c.b);
+    for (let i = 0; i < Math.max(10, gs.length); i++) {
+      const g = gs[i];
+      rc.append(el("li", { class: g ? "" : "slot-empty" }, [
+        el("span", { class: "who" }, g
+          ? [el("span", {}, [el("span", { class: "n", text: "#" + (i + 1) }), namesOf(g.p)]), el("small", { text: when(g.at) })]
+          : [el("span", {}, [el("span", { class: "n", text: "#" + (i + 1) }), "Not used yet"])])
+      ]));
+    }
+  }
+
+  function renderLog(c, ps) {
+    picked = picked.filter(id => ps.some(p => p.id === id));
+    const pk = $("pickChips"); pk.replaceChildren();
+    if (ps.length < 4) pk.append(el("p", { class: "empty", text: "Add at least 4 players in Setup to log a doubles game." }));
+    else ps.forEach(p => pk.append(el("button", { class: "pick", type: "button", "aria-pressed": String(picked.includes(p.id)), text: p.name, onclick: () => togglePick(p.id) })));
+    [...$("court").children].forEach((d, i) => { d.textContent = picked[i] ? nameOf(picked[i]) : "Player " + (i + 1); d.className = picked[i] ? "on" : ""; });
+    $("logBtn").disabled = picked.length !== 4;
+    $("logBtn").textContent = picked.length === 4 ? "Log shuttle" : `Pick ${4 - picked.length} more`;
+    tubes($("box"), c.used);
+    $("boxStat").textContent = `${c.used} of 10 shuttles used in box ${c.b}.`;
+
+    const cw = $("countWrap"); cw.replaceChildren();
+    if (!ps.length) cw.append(el("p", { class: "empty", text: "No players yet." }));
+    else {
+      const tb = el("tbody");
+      const rowOf = p => c.rows.find(x => x.id === p.id) || { q: 0, owes: 0, paid: 0, due: 0 };
+      const oweCell = (p, r) => {
+        if (p.id === c.buyer) return el("span", { class: "big", text: "—" });
+        if (!c.per) return el("span", { class: "big", text: "–" });
+        const st = statusOf(r);
+        if (st && st[0] === "paid") return [el("s", { class: "was", text: money(r.owes) }), " ", el("span", { class: "pill paid", text: st[1] })];
+        return [el("span", { class: "big", text: money(Math.max(0, r.due)) }), r.paid > 0 ? el("small", { class: "was", text: `paid ${money(r.paid)} of ${money(r.owes)}` }) : null];
+      };
+      const val = p => countSort.k === "q" ? rowOf(p).q : countSort.k === "owes" ? (p.id === c.buyer ? -1 : Math.max(0, rowOf(p).due)) : 0;
+      const sorted = ps.slice().sort((a, b) => (countSort.k === "name" ? byName(a.name, b.name) : (val(a) - val(b)) || byName(a.name, b.name) * countSort.dir) * countSort.dir);
+      const sortTh = (k, label, cls) => {
+        const on = countSort.k === k;
+        return el("th", Object.assign({ "aria-sort": on ? (countSort.dir > 0 ? "ascending" : "descending") : "none" }, cls ? { class: cls } : {}),
+          el("button", { type: "button", class: "sorth" + (on ? " on" : ""), onclick: () => {
+            countSort = on ? { k, dir: -countSort.dir } : { k, dir: k === "name" ? 1 : -1 };
+            try { localStorage.setItem("countSort", JSON.stringify(countSort)); } catch (e) {}
+            render();
+          } }, [label, el("span", { class: "arr", "aria-hidden": "true", text: on ? (countSort.dir > 0 ? "▲" : "▼") : "↕" })]));
+      };
+      sorted.forEach(p => { const r = c.rows.find(x => x.id === p.id) || { q: 0, owes: 0 };
+        tb.append(el("tr", {}, [
+          el("td", { text: p.name + (p.id === c.buyer ? " (buyer)" : "") }),
+          el("td", { class: "num" }, el("span", { class: "qty" }, [
+            el("button", { type: "button", "aria-label": "Remove a quarter for " + p.name, text: "−", onclick: () => adjust(p.id, -1, r.q) }),
+            el("span", { text: fmtQ(r.q) }),
+            el("button", { type: "button", "aria-label": "Add a quarter for " + p.name, text: "+", onclick: () => adjust(p.id, 1, r.q) })
+          ])),
+          el("td", { class: "num owecell" }, oweCell(p, r))
+        ])); });
+      cw.append(el("div", { style: "overflow-x:auto" }, el("table", {}, [
+        el("thead", {}, el("tr", {}, [sortTh("name", "Player"), sortTh("q", "Shuttles", "num"), sortTh("owes", "Owes", "num")])), tb])));
+    }
+
+    const gl = $("games"); gl.replaceChildren();
+    const gs = gamesOf(c.b);
+    if (!gs.length) gl.append(el("li", {}, [el("span", { class: "empty", text: "No shuttles logged yet." })]));
+    gs.slice().reverse().forEach((g, ri) => {
+      const idx = gs.length - ri;
+      if (editId === g.id) {
+        // Edit: pick exactly 4 players for this shuttle
+        const chips = el("div", { class: "chips" }, ps.map(p => el("button", { class: "pick", type: "button", "aria-pressed": String(editPick.includes(p.id)), text: p.name,
+          onclick: () => { editPick = editPick.includes(p.id) ? editPick.filter(x => x !== p.id) : editPick.length < 4 ? editPick.concat(p.id) : editPick; render(); } })));
+        gl.append(el("li", { class: "editing" }, [
+          el("div", { class: "editbox" }, [
+            el("strong", { text: `Edit shuttle #${idx}` }),
+            el("small", { text: editPick.length === 4 ? "Tap Save to change the players." : `Pick ${4 - editPick.length} more (exactly 4 players).` }),
+            chips,
+            el("div", { class: "confirm" }, [
+              el("button", Object.assign({ class: "primary", type: "button", text: "Save", onclick: () => saveEdit(g) }, editPick.length === 4 ? {} : { disabled: "" })),
+              el("button", { class: "ghost", type: "button", text: "Cancel", onclick: () => { editId = null; render(); } })
+            ])
+          ])
+        ]));
+      } else if (delId === g.id) {
+        gl.append(el("li", {}, [
+          el("span", { class: "who" }, [el("strong", { text: `Are you sure? Delete shuttle #${idx}` }), el("small", { text: `${namesOf(g.p)}. This can't be undone.` })]),
+          el("span", { class: "end" }, [
+            el("button", { class: "danger small", type: "button", text: "Yes, delete", onclick: () => { delId = null; undoGame(g.id); } }),
+            el("button", { class: "ghost small", type: "button", text: "No", onclick: () => { delId = null; render(); } })
+          ])
+        ]));
+      } else {
+        gl.append(el("li", {}, [
+          el("span", { class: "who" }, [el("span", {}, [el("span", { class: "n", text: "#" + idx }), namesOf(g.p)]), el("small", { text: when(g.at) })]),
+          el("span", { class: "end" }, [
+            el("button", { class: "ghost small", type: "button", text: "Edit", "aria-label": "Edit players of shuttle " + idx, onclick: () => { editId = g.id; delId = null; editPick = g.p.filter(id => ps.some(p => p.id === id)); render(); } }),
+            el("button", { class: "danger small", type: "button", text: "Delete", "aria-label": "Delete shuttle " + idx, onclick: () => { delId = g.id; editId = null; render(); } })
+          ])
+        ]));
+      }
+    });
+  }
+
+  function renderPayments(c) {
+    const buyerName = c.buyer ? nameOf(c.buyer) : null;
+    const pr = $("payRows"); pr.replaceChildren();
+    if (!c.per || !buyerName) {
+      $("pHint").textContent = "";
+      pr.append(el("p", { class: "empty", text: "Set the box cost and buyer in Setup first." }));
+    } else {
+      $("pHint").textContent = `Box ${c.b}. Payments go to ${buyerName}. The amount is filled with what's still due; change it for a part payment.`;
+      const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0));
+      if (!rows.length) pr.append(el("p", { class: "empty", text: "Nobody owes anything yet." }));
+      rows.forEach(r => {
+        const inp = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", id: "pay-" + r.id, "aria-label": "Amount " + r.name + " paid" });
+        inp.value = r.due > 0 ? r.due : "";
+        const f = el("form", {}, [inp, el("button", { class: "primary", type: "submit", text: "Record" })]);
+        f.addEventListener("submit", e => { e.preventDefault(); const v = r2(Number(inp.value)); if (v > 0) recordPay(r.id, v, c.b); });
+        pr.append(el("div", { class: "payrow" }, [
+          el("div", { class: "who" }, [el("strong", { text: r.name }), el("span", { class: "nums", text: `Owes ${money(r.owes)} · paid ${money(r.paid)} · due ${money(Math.max(0, r.due))}` })]),
+          el("div", { class: "acts" }, [r.due > 0.004 ? payBtn(c.buyer, r.name, r.due, c.b) : null, pill(r)]),
+          f
+        ]));
+      });
+    }
+
+    const dueRows = c.per && buyerName ? c.rows.filter(r => !r.isBuyer && r.due > 0.004) : [];
+    $("remindSec").hidden = !dueRows.length;
+    $("remindText").textContent = dueRows.length ? `Shuttles box ${c.b} (${money(c.cost)}, bought by ${buyerName})\n` + dueRows.map(r => `${r.name}: ${money(r.due)} to ${buyerName}`).join("\n") : "";
+
+    const ph = $("payHist"); ph.replaceChildren();
+    const all = payDocs.slice().sort((a, b) => b.at - a.at);
+    if (!all.length) ph.append(el("li", {}, [el("span", { class: "empty", text: "No payments recorded yet." })]));
+    all.forEach(p => { const bi = boxInfo(Number(p.box) || 1);
+      ph.append(el("li", {}, [
+        el("span", { class: "who" }, [`${nameOf(p.player)} paid ${money(Number(p.amount) || 0)}`, el("small", { text: `Box ${p.box || 1}` + (bi.buyer ? ` · to ${nameOf(bi.buyer)}` : "") + ` · ${when(p.at)}` })]),
+        el("button", { class: "ghost small", type: "button", text: "Undo", "aria-label": "Remove this payment", onclick: () => undoPay(p.id) })
+      ])); });
+  }
+
+  function renderSetup(c, ps) {
+    if (document.activeElement !== $("cost")) $("cost").value = c.cost || "";
+    if (document.activeElement !== $("cur")) $("cur").value = raw.cur || "";
+    $("perShuttle").textContent = c.cost ? `Box ${c.b}: one shuttle costs ${money(c.per)}. A ¼ shuttle costs ${money(c.per / 4)}.` : "The admin sets the box price in Admin.";
+    $("upiWrap").hidden = !c.buyer;
+    if (c.buyer) {
+      $("upiLabel").firstChild.textContent = `${nameOf(c.buyer)}'s UPI ID for Google Pay`;
+      if (document.activeElement !== $("upi") && !upiDirty) $("upi").value = upiOf(c.buyer);
+      const v = $("upi").value.trim();
+      $("upiHint").textContent = upiOf(c.buyer) ? `Pay buttons open Google Pay with ${upiOf(c.buyer)}. The admin changes UPI IDs in Admin.` : `No UPI ID saved for ${nameOf(c.buyer)} yet. Ask the admin to add it in Admin.`;
+      if (0) $("upiHint").textContent = upiSaved && v === upiOf(c.buyer) ? "Saved. Pay buttons now open Google Pay with this UPI ID." : !v ? "Find it in Google Pay: tap your photo, then look under your name for the UPI ID. It looks like 9876543210@okaxis. A phone number on its own won't work."
+        : validUpi(v) ? (v === upiOf(c.buyer) ? "Pay buttons open Google Pay with this UPI ID and the amount filled in." : "Tap Save to use this UPI ID.")
+        : /^\+?\d[\d\s-]{8,}$/.test(v) ? "That's a phone number. Google Pay needs the full UPI ID, for example 9876543210@okaxis."
+        : "That doesn't look like a UPI ID. It should look like name@bank, for example 9876543210@okaxis.";
+    }
+    const sel = $("buyer"); sel.replaceChildren(el("option", { value: "", text: "Pick a player" }));
+    ps.forEach(p => { const o = el("option", { value: p.id, text: p.name }); if (p.id === c.buyer) o.selected = true; sel.append(o); });
+    const pc = $("playerChips"); pc.replaceChildren();
+    if (!ps.length) pc.append(el("p", { class: "empty", text: "No players yet. The admin adds them in Admin." }));
+    ps.forEach(p => pc.append(el("span", { class: "chip" + (p.id === c.buyer ? " buyer" : "") }, [
+      p.name
+    ])));
+    const rw = $("resetWrap"); rw.replaceChildren();
+    if (confirmReset) rw.append(el("div", { class: "confirm" }, [
+      el("span", { text: `Start box ${c.b + 1} for everyone?` }),
+      el("button", { class: "danger", type: "button", text: "Yes, start new box", onclick: () => {
+        confirmReset = false; const nb = c.b + 1;
+        audit("box.start", `Started box ${nb} by hand (box ${c.b} had ${c.used} shuttles)`, { box: c.b, next: nb });
+        patchSettings({ box: nb, boxes: { [c.b]: { cost: c.cost, buyer: c.buyer }, [nb]: { cost: c.cost, buyer: "" } }, buyer: "" });
+        location.hash = "#setup";
+      } }),
+      el("button", { class: "ghost", type: "button", text: "Cancel", onclick: () => { confirmReset = false; render(); } })
+    ]));
+    else rw.append(el("button", { class: "ghost", type: "button", text: `Start box ${c.b + 1}`, onclick: () => { confirmReset = true; render(); } }));
+  }
+
+  /* ---------- actions ---------- */
+  function adjust(id, d, cur) {
+    if (d < 0 && cur <= 0) return;
+    audit("count.adjust", `${d > 0 ? "Added" : "Removed"} ¼ shuttle ${d > 0 ? "to" : "from"} ${nameOf(id)} in box ${box()}`, { player: id, box: box(), delta: d });
+    patchSettings({ adj: { [box()]: { [id]: (Number(adjOf(box())[id]) || 0) + d } } });
+  }
+  function togglePick(id) {
+    if (picked.includes(id)) picked = picked.filter(x => x !== id); else if (picked.length < 4) picked.push(id);
+    render();
+  }
+  function removePlayer(id) {
+    const v = allPlayers()[id] || {};
+    audit("player.remove", `Removed player ${v.name || id}`, { player: id });
+    patchPlayers({ [id]: { name: v.name || "", order: v.order || 0, removed: true } });
+    if (boxInfo(box()).buyer === id) patchSettings(setBox({ buyer: "" }));
+  }
+  let toastTimer;
+  function toast(text, undo) {
+    $("toastText").textContent = text; $("toastUndo").hidden = !undo; $("toastUndo").onclick = () => { hideToast(); undo(); };
+    $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 12000);
+  }
+  function hideToast() { $("toast").hidden = true; }
+
+  function logGame() {
+    if (picked.length !== 4) return;
+    const b = box();
+    const g = { id: uid(), p: picked.slice(), at: Date.now(), box: b };
+    picked = [];
+    gameDocs = gameDocs.concat(g); saveLocal();
+    audit("shuttle.log", `Logged shuttle ${gamesOf(b).length} of box ${b}: ${namesOf(g.p)}`, { id: g.id, box: b, p: g.p });
+    if (gamesCol) queue(() => gamesCol.doc(g.id).set({ p: g.p, at: g.at, box: g.box }));
+    if (gamesOf(b).length >= 10) {
+      // Box used up: keep its price and buyer, and open the next box with no buyer yet.
+      const { cost, buyer } = boxInfo(b), nb = b + 1;
+      audit("box.finish", `Box ${b} finished with 10 shuttles. Box ${nb} opened.`, { box: b, next: nb });
+      patchSettings({ box: nb, boxes: { [b]: { cost, buyer }, [nb]: { cost, buyer: "" } }, buyer: "" });
+      location.hash = "#dashboard";
+      toast(`Box ${b} is finished. Everyone can settle up now, and box ${nb} needs a buyer.`, () => {
+        undoGame(g.id);
+        if (box() === nb && !boxInfo(nb).buyer) { audit("box.reopen", `Undo: went back to box ${b}`, { box: b }); patchSettings({ box: b, buyer, boxCost: cost }); }
+      });
+    } else render();
+  }
+  $("nbBuyer").addEventListener("change", e => { $("nbUpi").value = upiOf(e.target.value); $("nbMsg").textContent = ""; });
+  $("newBoxForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const buyer = $("nbBuyer").value, cost = Math.max(0, Number($("nbCost").value) || 0), upi = $("nbUpi").value.trim();
+    if (!buyer) { $("nbMsg").textContent = "Pick who bought the box."; return; }
+    if (!cost) { $("nbMsg").textContent = "Enter the price of the box."; return; }
+    if (upi && !validUpi(upi)) { $("nbMsg").textContent = "That UPI ID doesn't look right. It should look like 9876543210@okaxis, or leave it empty."; return; }
+    $("nbMsg").textContent = ""; $("nbCost").value = ""; $("nbBuyer").value = "";
+    if (upi && upi !== upiOf(buyer)) { audit("player.upi", `UPI ID for ${nameOf(buyer)}: ${upiOf(buyer) || "none"} → ${upi}`, { player: buyer, before: upiOf(buyer), after: upi }); patchPlayers({ [buyer]: { upi } }); }
+    audit("box.buyer", `Box ${box()} bought by ${nameOf(buyer)} for ${money(cost)}`, { box: box(), buyer, cost });
+    patchSettings(setBox({ buyer }));
+    toast(`Box ${box()} saved. ${nameOf(buyer)} bought it.`);
+  });
+  function saveEdit(g) {
+    if (editPick.length !== 4) return;
+    const p = editPick.slice(); editId = null; editPick = [];
+    audit("shuttle.edit", `Edited shuttle in box ${Number(g.box) || 1}: ${namesOf(g.p)} → ${namesOf(p)}`, { id: g.id, box: Number(g.box) || 1, before: g.p, after: p });
+    gameDocs = gameDocs.map(x => x.id === g.id ? { ...x, p } : x); saveLocal(); render();
+    if (gamesCol) queue(() => gamesCol.doc(g.id).set({ p, at: g.at, box: Number(g.box) || 1 }));
+    toast(`Shuttle updated: ${namesOf(p)}`);
+  }
+  function undoGame(id) {
+    const g = gameDocs.find(x => x.id === id);
+    if (g) audit("shuttle.delete", `Deleted shuttle in box ${Number(g.box) || 1}: ${namesOf(g.p)}`, { id, box: Number(g.box) || 1, p: g.p, at: g.at });
+    gameDocs = gameDocs.filter(g => g.id !== id); saveLocal(); render();
+    if (gamesCol) queue(() => gamesCol.doc(id).delete());
+  }
+  function recordPay(player, amount, b) {
+    const p = { id: uid(), player, amount: r2(amount), at: Date.now(), box: b };
+    payDocs = payDocs.concat(p); saveLocal(); render();
+    audit("payment.add", `${nameOf(player)} paid ${money(p.amount)} for box ${b}`, { id: p.id, player, amount: p.amount, box: b });
+    if (paysCol) queue(() => paysCol.doc(p.id).set({ player: p.player, amount: p.amount, at: p.at, box: p.box }));
+  }
+  function undoPay(id) {
+    const x = payDocs.find(p => p.id === id);
+    if (x) audit("payment.undo", `Undid payment of ${money(x.amount)} from ${nameOf(x.player)} for box ${x.box}`, { id, player: x.player, amount: x.amount, box: x.box });
+    payDocs = payDocs.filter(p => p.id !== id); saveLocal(); render();
+    if (paysCol) queue(() => paysCol.doc(id).delete());
+  }
+
+  $("addForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const n = $("newName").value.trim().slice(0, 30); if (!n) return;
+    if (players().some(p => p.name.toLowerCase() === n.toLowerCase())) { $("newName").select(); return; }
+    const id = uid(), first = !players().length;
+    audit("player.add", `Added player ${n}`, { player: id, name: n });
+    $("newName").value = ""; patchPlayers({ [id]: { name: n, order: Date.now() } });
+    if (!boxInfo(box()).buyer && first) patchSettings(setBox({ buyer: id }));
+    $("newName").focus();
+  });
+  $("logBtn").addEventListener("click", logGame);
+  $("buyer").addEventListener("change", e => { const was = boxInfo(box()).buyer;
+    audit("box.buyer", `Buyer of box ${box()}: ${was ? nameOf(was) : "none"} → ${e.target.value ? nameOf(e.target.value) : "none"}`, { box: box(), before: was, after: e.target.value });
+    patchSettings(setBox({ buyer: e.target.value })); });
+  $("upi").addEventListener("input", () => { upiDirty = true; upiSaved = false; render(); });
+  $("upiForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const id = boxInfo(box()).buyer, v = $("upi").value.trim();
+    if (!id || (v && !validUpi(v))) { render(); $("upi").focus(); return; }
+    upiDirty = false; upiSaved = true; $("upi").blur();
+    audit("player.upi", `UPI ID for ${nameOf(id)}: ${upiOf(id) || "none"} → ${v || "none"}`, { player: id, before: upiOf(id), after: v });
+    patchPlayers({ [id]: { upi: v } });
+    $("upiSave").textContent = "Saved ✓"; setTimeout(() => { $("upiSave").textContent = "Save"; }, 2000);
+  });
+  let ct; $("cost").addEventListener("input", e => { const v = Math.max(0, Number(e.target.value) || 0); clearTimeout(ct); ct = setTimeout(() => { const was = boxInfo(box()).cost; if (was === v) return; audit("box.cost", `Price of box ${box()}: ${money(was)} → ${money(v)}`, { box: box(), before: was, after: v }); patchSettings(setBox({ cost: v })); }, 600); });
+  let cu; $("cur").addEventListener("input", e => { const v = e.target.value.slice(0, 4); clearTimeout(cu); cu = setTimeout(() => { if (raw.cur === v) return; audit("settings.currency", `Currency: ${raw.cur || "none"} → ${v || "none"}`, { before: raw.cur, after: v }); patchSettings({ cur: v }); }, 600); });
+  $("copyBtn").addEventListener("click", () => {
+    const btn = $("copyBtn"), pre = $("remindText");
+    navigator.clipboard.writeText(pre.textContent).then(() => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy for WhatsApp", 1500); })
+      .catch(() => { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Text selected, copy it"; });
+  });
+
+  $("exportBtn").addEventListener("click", () => {
+    const data = { app: "shuttle-split", version: 1, exportedAt: new Date().toISOString(), settings: raw,
+      games: gameDocs.map(({ id, p, at, box }) => ({ id, p, at, box })), payments: payDocs.map(({ id, player, amount, at, box }) => ({ id, player, amount, at, box })) };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = "shuttle-split-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    $("backupMsg").textContent = "Backup saved.";
+  });
+  $("importFile").addEventListener("change", async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d || d.app !== "shuttle-split" || !isObj(d.settings)) throw new Error("not a Shuttle Split backup");
+      const gs = (Array.isArray(d.games) ? d.games : []).filter(g => g && typeof g.id === "string" && Array.isArray(g.p));
+      const ps = (Array.isArray(d.payments) ? d.payments : []).filter(p => p && typeof p.id === "string" && typeof p.player === "string" && Number(p.amount) > 0);
+      loadSettings(d.settings);
+      const have = new Set(gameDocs.map(g => g.id)), haveP = new Set(payDocs.map(p => p.id));
+      gameDocs = gameDocs.concat(gs.filter(g => !have.has(g.id)));
+      payDocs = payDocs.concat(ps.filter(p => !haveP.has(p.id)));
+      saveLocal(); render();
+      if (settingsRef) {
+        const snap = JSON.parse(JSON.stringify(raw));
+        queue(async () => {
+          await settingsRef.set(snap); settingsExists = true;
+          for (const g of gs) await gamesCol.doc(g.id).set({ p: g.p, at: Number(g.at) || Date.now(), box: Number(g.box) || 1 });
+          for (const p of ps) await paysCol.doc(p.id).set({ player: p.player, amount: Number(p.amount), at: Number(p.at) || Date.now(), box: Number(p.box) || 1 });
+        });
+      }
+      audit("backup.load", `Loaded a backup file: ${players().length} players, ${gs.length} shuttles, ${ps.length} payments`, { games: gs.length, payments: ps.length });
+      $("backupMsg").textContent = `Loaded ${players().length} players, ${gs.length} shuttles and ${ps.length} payments.`;
+    } catch (err) { $("backupMsg").textContent = "That file couldn't be loaded. Pick a Shuttle Split backup file (.json)."; }
+  });
+
+  function loadSettings(d) {
+    if (!isObj(d)) return;
+    raw = {
+      boxCost: Number(d.boxCost) || 0, buyer: typeof d.buyer === "string" ? d.buyer : "",
+      cur: typeof d.cur === "string" ? d.cur : "₹", box: Number(d.box) || 1,
+      boxes: isObj(d.boxes) ? d.boxes : {},
+      players: normPlayers(d.players), adj: isObj(d.adj) ? d.adj : {}
+    };
+  }
+
+  try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s) { loadSettings(s.raw); if (Array.isArray(s.gameDocs)) gameDocs = s.gameDocs; if (Array.isArray(s.payDocs)) payDocs = s.payDocs; } } catch (e) {}
+  showView();
+  render();
+  status("Loading…");
+
+  (async () => {
+    const db = await window.__shuttleDb;
+    if (!db) { status("Not connected"); $("banner").textContent = "This copy isn't connected to the shared database yet, so changes stay on this phone only."; $("banner").hidden = false; return; }
+    settingsRef = db.doc(SETTINGS); gamesCol = db.collection("games"); paysCol = db.collection("payments");
+    auditCol = db.collection("audit");
+    if (auditCol.recent) auditCol.recent("at", 200, s => { auditDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); auditErr = ""; renderAudit(); },
+      e => { auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; renderAudit(); });
+    rosterRef = db.doc("club/roster");
+    rosterRef.onSnapshot(snap => {
+      rosterLive = snap.exists; roster = snap.exists && isObj((snap.data() || {}).players) ? snap.data().players : {};
+      render();
+    }, () => { rosterLive = false; render(); });
+    const timer = setTimeout(() => status("Can't reach shared data yet"), 10000);
+    settingsRef.onSnapshot(snap => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      settingsExists = snap.exists;
+      if (snap.exists) loadSettings(snap.data());
+      saveLocal(); render();
+      if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) status("Shared with everyone");
+    }, () => { clearTimeout(timer); status("Can't load shared data. Reopen the page."); });
+    gamesCol.onSnapshot(snap => {
+      gameDocs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(g => Array.isArray(g.p));
+      saveLocal(); render();
+    }, () => status("Can't load shuttles. Reopen the page."));
+    paysCol.onSnapshot(snap => {
+      payDocs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => typeof p.player === "string" && Number(p.amount) > 0);
+      saveLocal(); render();
+    }, () => status("Can't load payments. Reopen the page."));
+  })();
+})();
+</script>
+
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>

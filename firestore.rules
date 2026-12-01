@@ -1,0 +1,74 @@
+rules_version = '2';
+// One database for every 3apes.club app. Only approved club players get in: they sign in with
+// Google or an emailed link (3apes.club/gate.js), and their email must be on the admin's list,
+// access/{email} = { pid, name, admin?, off? }. The lock is a switch the admin flips in Admin:
+// club/lock = { on }. While it is off (or missing), the apps stay open as before. Setup (players,
+// sign-in emails, the lock, waiters, menu, photos, box price, currency) can only be changed by an admin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email is string; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function myAccess() { return get(/databases/$(database)/documents/access/$(myEmail())).data; }
+    function onList() { return signedIn() && request.auth.token.email_verified == true
+      && exists(/databases/$(database)/documents/access/$(myEmail())) && myAccess().get('off', false) != true; }
+    // The original admin password login (by its user ID), admin@3apes.club if one is ever made, or a player flagged admin on the list.
+    function isAdmin() { return request.auth != null && (request.auth.uid == 'tW5ulAmhJSXZt63CGYc5S1B2z8n2'
+      || request.auth.token.get('email', '') == 'admin@3apes.club' || (onList() && myAccess().get('admin', false) == true)); }
+    function lockOn() { return exists(/databases/$(database)/documents/club/lock)
+      && get(/databases/$(database)/documents/club/lock).data.get('on', false) == true; }
+    // May use the club apps: anyone while the lock is off, otherwise only players on the list.
+    function player() { return !lockOn() || onList() || isAdmin(); }
+
+    // Who may sign in. A player can read only their own entry; only an admin can see or change the list.
+    match /access/{email} {
+      allow get: if (signedIn() && email == myEmail()) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.pid is string && email == email.lower();
+      allow delete: if isAdmin();
+    }
+
+    // Shuttle Split (shuttle.3apes.club)
+    match /splitter/{id} { allow read: if player();
+      allow write: if id == "current" && (isAdmin() || (player() && resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['cur', 'players', 'boxCost']))); }
+    match /games/{id} { allow read, delete: if player();
+      allow create, update: if player() && request.resource.data.p is list && request.resource.data.p.size() == 4; }
+    match /payments/{id} { allow read, delete: if player();
+      allow create, update: if player() && request.resource.data.amount is number && request.resource.data.amount > 0; }
+
+    // Shared player list for every 3apes.club app
+    // club/lock is readable by everyone so the sign-in screen knows whether to show.
+    match /club/{id} { allow read: if id == "lock" || player();
+      allow write: if (id == "roster" && isAdmin()) || (id == "lock" && isAdmin() && request.resource.data.on is bool); }
+
+    // Audit log for every app: add-only, never edited or deleted
+    match /audit/{id} { allow read: if player(); allow update, delete: if false;
+      allow create: if player() && request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string; }
+
+    // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Honour system among players.
+    match /here/{date} { allow read: if player(); allow delete: if false;
+      allow create, update: if player() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
+
+    // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
+    match /dishpics/{id} { allow read: if player(); allow delete: if false;
+      allow create, update: if isAdmin() && request.resource.data.img is string && request.resource.data.img.size() < 400000
+        && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
+
+    // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
+    // Video goes phone to phone; nothing is stored or recorded here.
+    match /live/{court} { allow read, delete: if player();
+      allow create, update: if player() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
+      match /peers/{pid} { allow read, delete: if player();
+        allow create, update: if player() && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
+          && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
+    }
+
+    // Canteen (canteen.3apes.club; paths keep the old tiffin names)
+    match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && isAdmin(); }
+    match /days/{date} {
+      allow read: if player();
+      allow create, update: if player() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.items is map;
+      match /orders/{pid} { allow read, delete: if player();
+        allow create, update: if player() && request.resource.data.items is map; }
+    }
+  }
+}
