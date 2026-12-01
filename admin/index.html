@@ -63,6 +63,12 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .seen:first-child{border-top:0}
 .seen .who{flex:1 1 auto;min-width:0;font-weight:600}.seen .who small{display:block;font-weight:400;color:var(--muted);font-size:13px}
 .seen .when{flex:none;text-align:right;font-size:14px;color:var(--muted)}.seen .when.fresh{color:var(--green);font-weight:600}
+.pl{padding:12px 0;border-top:1px solid #F0ECE1;display:flex;flex-direction:column;gap:8px}
+.pl:first-child{border-top:0}.pl .seen{padding:0;border-top:0}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mini div{border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:#FCFBF7}
+.mini b{display:block;font:500 20px/1.15 Fraunces,Georgia,serif;color:var(--green)}.mini small{display:block;color:var(--muted);font-size:11.5px;line-height:1.3}
+.pl.quiet .mini b{color:var(--muted)}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 @media (min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
@@ -175,42 +181,84 @@ function render() {
       <button type="button" class="go" id="saveShuttle">Save</button><p class="note">The buyer's UPI ID is set on each player, under Players.</p></section>`; }
 }
 // ---------- dashboard: players ----------
-// Activity comes from what players already do in the club apps (nothing new is collected):
-//   at the court  = a tap on 3apes.club/here (here/{date}.p[playerId].at)
-//   Shuttle game  = a shuttle logged with them among the 4 players (games.p, games.at)
-//   app use       = anything they did in Shuttle, Canteen, Gallery, Live courts or Who's playing (audit.byId, audit.at),
-//                   which covers Canteen orders and gallery uploads. Admin actions don't count.
+// Activity comes from what players already do in the club apps:
+//   at the court  = a tap on 3apes.club/here (here/{date}.p[playerId].at), or a Shuttle game logged with them
+//                   among the 4 players (games.p, games.at). These make the court days, streaks and usual times.
+//   app use       = anything they did in Shuttle, Canteen, Gallery, Live courts, Wins or Who's playing (audit.byId,
+//                   audit.at), plus gate.js's once-a-day "opened <app>" note for signed-in players (audit app "signin").
+//                   Admin actions don't count.
 const DAY = 864e5, LOOKBACK = 180, QUIET = 14;
 const istDay = ms => new Date(ms + 330 * 6e4).toISOString().slice(0, 10);
-const WHAT = { here: "at the court", game: "played a Shuttle game", shuttle: "used Shuttle", canteen: "ordered in Canteen", gallery: "used the Gallery", live: "on Live courts" };
+const istNow = ms => new Date(ms + 330 * 6e4); // read with getUTC* for IST fields
+const clubYearStart = ms => { const d = istNow(ms), y = d.getUTCMonth() >= 10 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; return Date.parse(`${y}-11-01T00:00:00+05:30`); };
+const weekNo = day => Math.floor((Date.parse(day) / DAY + 3) / 7); // weeks start on Monday
+const APP = { here: "Who's playing", shuttle: "Shuttle", canteen: "Canteen", gallery: "Gallery", live: "Live courts", wins: "Wins", home: "Home", game: "Shuttle" };
+const WHAT = { here: "at the court", game: "played a Shuttle game", shuttle: "used Shuttle", canteen: "ordered in Canteen", gallery: "used the Gallery", live: "on Live courts", wins: "looked at Wins", home: "opened the club page" };
+const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 async function loadStats() {
   S.statsBusy = true; S.statsErr = "";
   try {
-    const since = Date.now() - LOOKBACK * DAY;
+    const since = Math.min(Date.now() - LOOKBACK * DAY, clubYearStart(Date.now()));
     const [hs, gs, as] = await Promise.all([getDocs(collection(db, "here")), getDocs(query(collection(db, "games"), where("at", ">=", since))), getDocs(query(collection(db, "audit"), where("at", ">=", since)))]);
     const ev = [];
-    hs.forEach(d => { const p = (d.data() || {}).p || {}; Object.entries(p).forEach(([pid, x]) => { if (x && x.at) ev.push({ pid, at: Number(x.at), kind: "here" }); }); });
-    gs.forEach(d => { const g = d.data() || {}; (g.p || []).forEach(pid => ev.push({ pid, at: Number(g.at), kind: "game" })); });
-    as.forEach(d => { const x = d.data() || {}; if (!x.app || x.app === "admin" || !(x.byId || x.by)) return; ev.push({ pid: x.byId || "", name: x.by || "", at: Number(x.at), kind: x.app === "here" ? "here" : x.app }); });
+    hs.forEach(d => { const p = (d.data() || {}).p || {}; Object.entries(p).forEach(([pid, x]) => { if (x && x.at) ev.push({ pid, at: Number(x.at), kind: "here", court: true, tap: true }); }); });
+    gs.forEach(d => { const g = d.data() || {}; (g.p || []).forEach(pid => ev.push({ pid, at: Number(g.at), kind: "game", court: true })); });
+    as.forEach(d => { const x = d.data() || {}; if (!x.app || x.app === "admin" || !(x.byId || x.by)) return;
+      const signin = x.app === "signin"; ev.push({ pid: x.byId || "", name: x.by || "", at: Number(x.at), kind: signin ? (x.page || "home") : x.app, app: true, signin }); });
     S.stats = { ev: ev.filter(e => e.at > 0), at: Date.now() };
   } catch (e) { console.error(e); S.statsErr = "Couldn't load activity. Check your connection and try Refresh."; }
   S.statsBusy = false; if (S.tab === "dash") render();
 }
 function playerStats() {
-  const list = players(), byId = {}, named = {};
-  list.forEach(p => { byId[p.id] = { ...p, last: 0, kind: "", days: new Set() }; named[p.name.trim().toLowerCase()] = byId[p.id]; });
-  const now = Date.now(), month = now - 30 * DAY;
+  const list = players(), byId = {}, named = {}, now = Date.now(), month = now - 30 * DAY, year = clubYearStart(now);
+  list.forEach(p => { byId[p.id] = { ...p, last: 0, kind: "", court: new Map(), appAt: 0, app: "", signinAt: 0 }; named[p.name.trim().toLowerCase()] = byId[p.id]; });
   (S.stats ? S.stats.ev : []).forEach(e => {
     const r = byId[e.pid] || (e.name && named[String(e.name).trim().toLowerCase()]); // older Canteen phones used their own ids, so fall back to the name
     if (!r) return;
     if (e.at > r.last) { r.last = e.at; r.kind = e.kind; }
-    if (e.at >= month) r.days.add(istDay(e.at));
+    if (e.app && e.at > r.appAt) { r.appAt = e.at; r.app = e.kind; }
+    if (e.signin && e.at > r.signinAt) r.signinAt = e.at;
+    if (e.court) { const day = istDay(e.at), c = r.court.get(day) || { tap: 0 }; if (e.tap && (!c.tap || e.at < c.tap)) c.tap = e.at; c.at = c.at || e.at; r.court.set(day, c); }
   });
-  return Object.values(byId);
+  return Object.values(byId).map(r => {
+    const days = [...r.court.keys()].sort();
+    r.days30 = days.filter(d => Date.parse(d) >= Date.parse(istDay(month))).length;
+    r.daysYear = days.filter(d => Date.parse(d) >= Date.parse(istDay(year))).length;
+    // streak = weeks in a row with at least one day at the court; this week still counts if they haven't come yet
+    const weeks = [...new Set(days.map(weekNo))].sort((a, b) => a - b), thisWeek = weekNo(istDay(now));
+    let best = 0, run = 0; weeks.forEach((w, i) => { run = i && w === weeks[i - 1] + 1 ? run + 1 : 1; best = Math.max(best, run); });
+    let cur = 0, w = weeks.includes(thisWeek) ? thisWeek : thisWeek - 1; while (weeks.includes(w)) { cur++; w--; }
+    r.streak = cur; r.best = best;
+    // usual days and time: from the last 90 days at the court
+    const recent = days.filter(d => Date.parse(d) >= Date.parse(istDay(now - 90 * DAY))), count = [0, 0, 0, 0, 0, 0, 0];
+    recent.forEach(d => count[new Date(d).getUTCDay()]++);
+    const top = Math.max(...count);
+    r.usualDays = recent.length >= 3 ? [1, 2, 3, 4, 5, 6, 0].filter(i => count[i] >= 2 && count[i] >= top / 2).sort((a, b) => count[b] - count[a]).slice(0, 3).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(i => WEEK[i]) : [];
+    const mins = recent.map(d => r.court.get(d)).map(c => c.tap || c.at).map(ms => { const t = istNow(ms); return t.getUTCHours() * 60 + t.getUTCMinutes(); }).sort((a, b) => a - b);
+    r.usualTime = mins.length >= 3 ? Math.round(mins[Math.floor(mins.length / 2)] / 15) * 15 : null;
+    return r;
+  });
 }
 const ago = ms => { if (!ms) return "Not seen yet"; const d = Math.floor((Date.parse(istDay(Date.now())) - Date.parse(istDay(ms))) / DAY);
   return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`; };
+const daysSince = ms => Math.floor((Date.parse(istDay(Date.now())) - Date.parse(istDay(ms))) / DAY);
 const dateText = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const clock = m => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; };
+const plural = (n, one) => `${n} ${n === 1 ? one : one + "s"}`;
+// one player in "Last seen": court days, streak, usual days/time, sign-in, last app, and a warning when quiet
+function playerRow(r) {
+  const now = Date.now(), a = accessOf(r.id), quiet = !r.last || r.last < now - QUIET * DAY;
+  const sign = r.signinAt ? `<span class="tag on">Signed in</span>` : a && !a.off ? `<span class="tag none">Email added, not signed in</span>` : a && a.off ? `<span class="tag off">Paused</span>` : `<span class="tag none">No sign-in email</span>`;
+  const warn = quiet ? `<span class="tag off">${r.last ? `Not seen in ${daysSince(r.last)} days` : "Never seen"}</span>` : "";
+  const usual = r.usualDays.length || r.usualTime != null
+    ? `Usually ${r.usualDays.join(", ") || "any day"}${r.usualTime != null ? ` · around ${clock(r.usualTime)}` : ""}`
+    : r.court.size ? "Not enough court days yet to see a pattern" : "No court days yet";
+  return `<div class="pl${quiet ? " quiet" : ""}">
+    <div class="seen"><div class="who">${esc(r.name)}<small>${esc(usual)}</small></div><div class="when${r.last >= now - 7 * DAY ? " fresh" : ""}">${esc(ago(r.last))}</div></div>
+    <div class="acc">${warn}${sign}${r.app ? `<span class="tag adm">Last app: ${esc(APP[r.app] || r.app)}, ${esc(dateText(r.appAt))}</span>` : ""}</div>
+    ${r.court.size ? `<div class="mini"><div><b>${r.days30}</b><small>${r.days30 === 1 ? "day" : "days"} at court, last 30</small></div><div><b>${r.daysYear}</b><small>${r.daysYear === 1 ? "day" : "days"} this club year</small></div>
+      <div><b>${r.streak || "–"}</b><small>week streak · best ${r.best}</small></div></div>` : ""}</div>`;
+}
 function dashView() {
   const head = `<section class="card"><div class="headrow"><h2>Players</h2><button type="button" class="sm" id="refreshStats"${S.statsBusy ? " disabled" : ""}>${S.statsBusy ? "Loading…" : "Refresh"}</button></div>`;
   if (S.statsErr) return head + `<p class="err">${esc(S.statsErr)}</p></section>`;
@@ -219,19 +267,19 @@ function dashView() {
   const signedUp = rows.filter(r => { const a = accessOf(r.id); return a && !a.off; }).length;
   const week = rows.filter(r => r.last >= now - 7 * DAY).length, month = rows.filter(r => r.last >= now - 30 * DAY).length;
   const quiet = rows.filter(r => r.last < now - QUIET * DAY).sort((a, b) => (a.last - b.last) || byName(a, b));
-  const first = S.stats.ev.reduce((m, e) => Math.min(m, e.at), now);
-  const line = r => `<div class="seen"><div class="who">${esc(r.name)}<small>${r.last ? `${esc(WHAT[r.kind] || "used the apps")}, ${esc(dateText(r.last))}` : "No activity yet"}${r.days.size ? ` · ${r.days.size} ${r.days.size === 1 ? "day" : "days"} in the last 30` : ""}</small></div><div class="when${r.last >= now - 7 * DAY ? " fresh" : ""}">${esc(ago(r.last))}</div></div>`;
+  const first = S.stats.ev.reduce((m, e) => Math.min(m, e.at), now), firstSignin = S.stats.ev.filter(e => e.signin).reduce((m, e) => Math.min(m, e.at), 0) || 0;
+  const line = r => `<div class="seen"><div class="who">${esc(r.name)}<small>${r.last ? `${esc(WHAT[r.kind] || "used the apps")}, ${esc(dateText(r.last))}` : "No activity yet"}${r.days30 ? ` · ${plural(r.days30, "day")} at the court in the last 30` : ""}</small></div><div class="when${r.last >= now - 7 * DAY ? " fresh" : ""}">${esc(ago(r.last))}</div></div>`;
   return head + `<div class="stats">
       <div class="stat"><b>${signedUp}</b><span>Signed up</span><small>of ${all} on the club list have a sign-in email</small></div>
       <div class="stat"><b>${week}</b><span>Active this week</span><small>seen in the last 7 days</small></div>
       <div class="stat"><b>${month}</b><span>Active this month</span><small>seen in the last 30 days</small></div>
       <div class="stat${quiet.length ? " warn" : ""}"><b>${quiet.length}</b><span>Gone quiet</span><small>not seen for ${QUIET}+ days</small></div>
     </div>
-    <p class="note">"Seen" means they tapped in at the court, played a logged Shuttle game, or used Shuttle, Canteen, Gallery or Live courts. Activity is counted from ${esc(dateText(first))}.</p></section>
+    <p class="note">"Seen" means they tapped in at the court, played a logged Shuttle game, or used Shuttle, Canteen, Gallery, Live courts or Wins. Activity is counted from ${esc(dateText(first))}.</p></section>
   <section class="card"><h2>Haven't come in a while</h2><p class="note">Not seen for ${QUIET} days or more, longest first.</p>
     <div>${quiet.map(line).join("") || `<p class="note">Everyone has been seen in the last ${QUIET} days.</p>`}</div></section>
-  <section class="card"><h2>Last seen</h2><p class="note">Every player, most recent first.</p>
-    <div>${rows.slice().sort((a, b) => (b.last - a.last) || byName(a, b)).map(line).join("") || `<p class="note">No players yet.</p>`}</div></section>`;
+  <section class="card"><h2>Last seen</h2><p class="note">Every player, most recent first. Court days come from Who's playing taps and logged Shuttle games; a streak is weeks in a row with at least one court day. ${firstSignin ? `Sign-ins are counted from ${esc(dateText(firstSignin))}.` : "Sign-ins are counted from today on."}</p>
+    <div>${rows.slice().sort((a, b) => (b.last - a.last) || byName(a, b)).map(playerRow).join("") || `<p class="note">No players yet.</p>`}</div></section>`;
 }
 
 const picWatch = {};
