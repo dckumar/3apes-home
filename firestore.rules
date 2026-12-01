@@ -16,6 +16,11 @@ service cloud.firestore {
       || request.auth.token.get('email', '') == 'admin@3apes.club' || (onList() && myAccess().get('admin', false) == true)); }
     function lockOn() { return exists(/databases/$(database)/documents/club/lock)
       && get(/databases/$(database)/documents/club/lock).data.get('on', false) == true; }
+    // Super Admin (Chethan's own login). Becomes access role "super" when club roles ship.
+    function isSuper() { return request.auth != null && request.auth.uid == 'tW5ulAmhJSXZt63CGYc5S1B2z8n2'; }
+    // Live courts switch: club/live = { on }. Missing means on.
+    function liveOn() { return !exists(/databases/$(database)/documents/club/live)
+      || get(/databases/$(database)/documents/club/live).data.get('on', true) != false; }
     // May use the club apps: anyone while the lock is off, otherwise only players on the list.
     function player() { return !lockOn() || onList() || isAdmin(); }
 
@@ -37,8 +42,10 @@ service cloud.firestore {
 
     // Shared player list for every 3apes.club app
     // club/lock is readable by everyone so the sign-in screen knows whether to show.
-    match /club/{id} { allow read: if id == "lock" || player();
-      allow write: if (id == "roster" && isAdmin()) || (id == "lock" && isAdmin() && request.resource.data.on is bool); }
+    // club/live (the Live courts on/off switch) is readable by everyone so the home page can hide the card.
+    match /club/{id} { allow read: if id == "lock" || id == "live" || player();
+      allow write: if (id == "roster" && isAdmin()) || (id == "lock" && isAdmin() && request.resource.data.on is bool)
+        || (id == "live" && isSuper() && request.resource.data.on is bool); }
 
     // Audit log for every app: add-only, never edited or deleted
     match /audit/{id} { allow read: if player(); allow update, delete: if false;
@@ -59,9 +66,9 @@ service cloud.firestore {
         && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
 
     // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
-    // Video goes phone to phone; nothing is stored or recorded here.
+    // Video goes phone to phone; nothing is stored or recorded here. No new streams while the Super Admin has Live courts switched off.
     match /live/{court} { allow read, delete: if player();
-      allow create, update: if player() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
+      allow create, update: if player() && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
       match /peers/{pid} { allow read, delete: if player();
         allow create, update: if player() && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }

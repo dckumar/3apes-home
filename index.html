@@ -458,9 +458,17 @@ window.APES_ME = {
 (function () {
   var URL_LIVE = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/live";
   var box = document.getElementById("onAir"), txt = document.getElementById("onAirTxt"), chip = document.getElementById("liveChip");
+  var card = document.querySelector('.app[data-k="live"]');
   var check = function () {
     if (document.visibilityState !== "visible") return;
-    fetch(URL_LIVE, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+    // The Super Admin can switch Live courts off in Admin (club/live = { on }): then hide the card and banner.
+    fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/live", { cache: "no-store" })
+      .then(function (r) { return r.status === 404 ? {} : r.json(); })
+      .then(function (d) { var off = !!(d.fields && d.fields.on && d.fields.on.booleanValue === false); if (card) card.hidden = off; if (off) { box.hidden = true; return; } return liveNow(); })
+      .catch(liveNow);
+  };
+  var liveNow = function () {
+    return fetch(URL_LIVE, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
       var now = Date.now(), on = (d.documents || []).map(function (doc) {
         var f = doc.fields || {}, beat = +((f.beat || {}).integerValue || (f.beat || {}).doubleValue || 0), seen = Date.parse(doc.updateTime) || 0;
         // server time of the last check-in, so a wrong phone clock can't hide or fake it
