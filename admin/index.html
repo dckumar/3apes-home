@@ -268,7 +268,6 @@ function dashView() {
   const week = rows.filter(r => r.last >= now - 7 * DAY).length, month = rows.filter(r => r.last >= now - 30 * DAY).length;
   const quiet = rows.filter(r => r.last < now - QUIET * DAY).sort((a, b) => (a.last - b.last) || byName(a, b));
   const first = S.stats.ev.reduce((m, e) => Math.min(m, e.at), now), firstSignin = S.stats.ev.filter(e => e.signin).reduce((m, e) => Math.min(m, e.at), 0) || 0;
-  const line = r => `<div class="seen"><div class="who">${esc(r.name)}<small>${r.last ? `${esc(WHAT[r.kind] || "used the apps")}, ${esc(dateText(r.last))}` : "No activity yet"}${r.days30 ? ` · ${plural(r.days30, "day")} at the court in the last 30` : ""}</small></div><div class="when${r.last >= now - 7 * DAY ? " fresh" : ""}">${esc(ago(r.last))}</div></div>`;
   return head + `<div class="stats">
       <div class="stat"><b>${signedUp}</b><span>Signed up</span><small>of ${all} on the club list have a sign-in email</small></div>
       <div class="stat"><b>${week}</b><span>Active this week</span><small>seen in the last 7 days</small></div>
@@ -276,8 +275,6 @@ function dashView() {
       <div class="stat${quiet.length ? " warn" : ""}"><b>${quiet.length}</b><span>Gone quiet</span><small>not seen for ${QUIET}+ days</small></div>
     </div>
     <p class="note">"Seen" means they tapped in at the court, played a logged Shuttle game, or used Shuttle, Canteen, Gallery, Live courts or Wins. Activity is counted from ${esc(dateText(first))}.</p></section>
-  <section class="card"><h2>Haven't come in a while</h2><p class="note">Not seen for ${QUIET} days or more, longest first.</p>
-    <div>${quiet.map(line).join("") || `<p class="note">Everyone has been seen in the last ${QUIET} days.</p>`}</div></section>
   <section class="card"><h2>Last seen</h2><p class="note">Every player, most recent first. Court days come from Who's playing taps and logged Shuttle games; a streak is weeks in a row with at least one court day. ${firstSignin ? `Sign-ins are counted from ${esc(dateText(firstSignin))}.` : "Sign-ins are counted from today on."}</p>
     <div>${rows.slice().sort((a, b) => (b.last - a.last) || byName(a, b)).map(playerRow).join("") || `<p class="note">No players yet.</p>`}</div></section>`;
 }
