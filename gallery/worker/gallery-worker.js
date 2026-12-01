@@ -39,7 +39,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : ORIGINS[0],
       "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, X-By, X-By-Id, X-Kind, X-Dur, X-W, X-H, X-Taken",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, X-By, X-By-Id, X-Kind, X-Dur, X-W, X-H, X-Taken, X-Shot, X-Cam",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
       "Access-Control-Max-Age": "86400", "Vary": "Origin",
     };
@@ -83,7 +83,7 @@ export default {
           for (const o of r.objects) {
             bytes += o.size;
             const m = o.customMetadata || {}, file = o.key.slice(6), id = file.replace(/\.[a-z0-9]+$/, "");
-            items.push({ id, file, kind: m.kind || "photo", size: o.size, at: +m.at || o.uploaded.getTime(), taken: +m.taken || 0,
+            items.push({ id, file, kind: m.kind || "photo", size: o.size, at: +m.at || o.uploaded.getTime(), taken: +m.taken || 0, shot: +m.shot || 0, cam: m.cam || "",
               by: m.by || "", byId: m.byId || "", dur: +m.dur || 0, w: +m.w || 0, h: +m.h || 0 });
           }
           cursor = r.truncated ? r.cursor : undefined;
@@ -125,11 +125,12 @@ export default {
         const dur = +req.headers.get("X-Dur") || 0;
         if (kind === "video" && dur > MAX_SECONDS) return fail("Videos can be up to 60 seconds");
         if (!(await env.BUCKET.head(`thumbs/${id}.jpg`))) return fail("Send the preview first");
+        const camOf = r => { try { return decodeURIComponent(r.headers.get("X-Cam") || ""); } catch (e) { return ""; } }; // phone model from the photo
         const clean = s => String(s || "").slice(0, 60).replace(/[^\p{L}\p{N} .'-]/gu, "");
         await env.BUCKET.put(`media/${id}.${ext}`, req.body, {
           httpMetadata: { contentType: type, cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { kind, by: clean(byName), byId: clean(byId), at: String(Date.now()),
-            taken: String(+req.headers.get("X-Taken") || 0), dur: String(Math.round(dur)), w: String(+req.headers.get("X-W") || 0), h: String(+req.headers.get("X-H") || 0) },
+            taken: String(+req.headers.get("X-Taken") || 0), shot: String(+req.headers.get("X-Shot") || 0), cam: clean(camOf(req)).slice(0, 40), dur: String(Math.round(dur)), w: String(+req.headers.get("X-W") || 0), h: String(+req.headers.get("X-H") || 0) },
         });
         return json({ ok: true, file: `${id}.${ext}` });
       }

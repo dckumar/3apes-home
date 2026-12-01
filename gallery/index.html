@@ -106,7 +106,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 @media (hover:none){.nav{display:none}}
 .meta{padding:12px 18px 4px}
 .meta b{font:600 18px Fraunces,Georgia,serif}
-.meta p{margin:2px 0 0;color:#C9D6CC;font-size:14px}
+.meta p,#vWhen{margin:2px 0 0;color:#C9D6CC;font-size:14px}
 .acts{display:flex;gap:10px;padding:10px 16px calc(18px + env(safe-area-inset-bottom))}
 .acts a,.acts button{flex:1;text-align:center;font:600 15px Inter,system-ui,sans-serif;padding:13px 0;border-radius:14px;background:#1F3A2E;color:#fff;border:0;text-decoration:none;cursor:pointer}
 .acts .del{background:#3A1B1D;color:#FF9A9E}
@@ -133,6 +133,12 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .hint .ring{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff}
 .hint small{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:13px;color:#C9D6CC}
 .grid .fh{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:2px;font:600 11px Inter,system-ui,sans-serif;color:#fff;background:#0008;border-radius:999px;padding:2px 6px;pointer-events:none}
+/* 90s camera date stamp, drawn on screen only (the saved file stays clean) */
+.stamp{position:absolute;right:4%;bottom:3.5%;pointer-events:none;filter:drop-shadow(0 0 1.5px #FF7A1A) drop-shadow(0 0 4px #FF6A0099);opacity:.95}
+.stamp svg{display:block;height:100%;width:auto}
+.card .stamp{height:26px}.grid .stamp{height:14px;right:7px;bottom:7px}
+.card video~.stamp{bottom:auto;top:4%}.grid button:has(.stamp) .vid{bottom:auto;top:6px} /* keep clear of video controls and the ▶ badge */
+.meta .tk{margin:4px 0 0;color:#fff;font-size:15px}.meta .tk i{font-style:normal;color:#E3B04B}.meta .up{margin:2px 0 0;font-size:13px;color:#9FB3A6}
 .grid .fh.me{background:#C8344F}
 /* upload sheet */
 .dim{position:fixed;inset:0;background:#0006;z-index:30;display:flex;align-items:flex-end;justify-content:center}
@@ -176,7 +182,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
   <div class="vt"><span class="lft"><button class="prev" id="vPrev" aria-label="Previous photo">‹</button><span id="vPos"></span></span><button id="vX" aria-label="Close">×</button></div>
   <div class="pic" id="vPic"></div>
   <div class="decide"><div><button class="f" id="vFav" aria-label="Favourite"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.5 5c2 0 3.4 1 4.3 2.4h2.4C14.1 6 15.5 5 17.5 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z"/></svg></button><small>Favourite</small></div><div><button id="vSkip" aria-label="Skip"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><small>Skip</small></div></div>
-  <div class="meta"><b id="vBy"></b><p id="vWhen"></p></div>
+  <div class="meta"><b id="vBy"></b><div id="vWhen"></div></div>
   <div class="acts"><a id="vSave" href="#">Save</a><button id="vShare">Share</button><button class="del" id="vDel" hidden>Delete</button></div>
 </div>
 
@@ -218,6 +224,21 @@ function dayLabel(key) {
   if (Date.now() - d.getTime() < 6 * 864e5) return [d.toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }), d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })];
   return [d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }), d.toLocaleDateString("en-GB", { weekday: "short", year: "numeric", timeZone: "UTC" })];
 }
+function when(it) { return it.shot || it.at; } // the moment it was taken, else when it was added
+function dmy(ms) { var d = ist(ms); return String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0") + "/" + d.getUTCFullYear(); }
+// Orange 7-segment digits like an old film or digital camera, e.g. 28 11 '26.
+var SEG = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"];
+function stamp(ms) {
+  var d = ist(ms), txt = String(d.getUTCDate()).padStart(2, "0") + " " + String(d.getUTCMonth() + 1).padStart(2, "0") + " '" + String(d.getUTCFullYear()).slice(2), x = 0, o = "";
+  var R = { a: [1, 0, 9, 2.4], d: [1, 17.6, 9, 2.4], g: [1, 8.8, 9, 2.4], f: [0, 1, 2.4, 9], e: [0, 10, 2.4, 9], b: [8.6, 1, 2.4, 9], c: [8.6, 10, 2.4, 9] };
+  var rect = function (q) { return '<rect x="' + (x + q[0]) + '" y="' + q[1] + '" width="' + q[2] + '" height="' + q[3] + '" rx="1"/>'; };
+  txt.split("").forEach(function (ch) {
+    if (ch === " ") { x += 7; return; }
+    if (ch === "'") { o += rect([1, 0, 2.4, 6]); x += 5; return; }
+    SEG[+ch].split("").forEach(function (k) { o += rect(R[k]); }); x += 14;
+  });
+  return '<span class="stamp" aria-hidden="true"><svg viewBox="-1 -1 ' + (x + 1) + ' 22" fill="#FF8A1F">' + o + "</svg></span>";
+}
 function timeLabel(ms) { return new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase(); }
 function dur(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function gb(b) { return b >= 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB"; }
@@ -235,7 +256,7 @@ function audit(action, text, data) {
 // ---------- list ----------
 function load() {
   return fetch(API + "/list", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-    S.loaded = true; S.items = d.items || []; S.bytes = d.bytes || 0; render();
+    S.loaded = true; S.items = (d.items || []).sort(function (a, b) { return when(b) - when(a); }); S.bytes = d.bytes || 0; render();
   }).catch(function () { $("#days").innerHTML = '<div class="empty"><b>Couldn\'t load the gallery</b>Check your connection and pull down to try again.</div>'; });
 }
 function render() {
@@ -249,11 +270,11 @@ function render() {
   } else {
     var h = "", last = "", count = {};
     var list = S.shown.slice(0, S.limit);
-    S.shown.forEach(function (it) { var k = dayKey(it.at); count[k] = (count[k] || 0) + 1; });
+    S.shown.forEach(function (it) { var k = dayKey(when(it)); count[k] = (count[k] || 0) + 1; });
     list.forEach(function (it, i) {
-      var k = dayKey(it.at);
-      if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + esc(L[1]) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
-      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + favBadge(it) + "</button>";
+      var k = dayKey(when(it));
+      if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + dmy(when(it)) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
+      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + favBadge(it) + (it.shot ? stamp(it.shot) : "") + "</button>";
     });
     h += "</div>";
     if (S.shown.length > S.limit) h += '<button class="more" id="more">Show more (' + (S.shown.length - S.limit) + ")</button>";
@@ -292,7 +313,7 @@ function paintFav(it) {
   $("#vFav").classList.toggle("on", on);
   $("#vFav").nextElementSibling.textContent = on ? "Favourited" : "Favourite";
   var others = n - (on ? 1 : 0);
-  $("#vWhen").innerHTML = esc(S.whenTxt) + (n ? ' · <span class="favn">♥ ' + (on ? (others ? "You and " + others + (others === 1 ? " other" : " others") : "You") : n + (n === 1 ? " player" : " players")) + "</span>" : "");
+  $("#vWhen").innerHTML = S.whenTxt + (n ? '<p><span class="favn">♥ ' + (on ? (others ? "You and " + others + (others === 1 ? " other" : " others") : "You") : n + (n === 1 ? " player" : " players")) + "</span></p>" : "");
 }
 
 // ---------- viewer ----------
@@ -301,14 +322,16 @@ function openViewer(i, from) {
   var pic = $("#vPic"), old = pic.querySelector("video"); if (old) old.pause();
   pic.innerHTML = '<span class="edge fav">' + $("#vFav").innerHTML + '</span><span class="edge skip">' + $("#vSkip").innerHTML + '</span><div class="card" id="vCard">' + (it.kind === "video"
     ? '<video src="' + full(it) + '" poster="' + thumb(it) + '" controls playsinline preload="metadata"></video>'
-    : '<img alt="" draggable="false" src="' + full(it) + '">') + "</div>";
+    : '<img alt="" draggable="false" src="' + full(it) + '">') + (it.shot ? stamp(it.shot) : "") + "</div>";
   if (matchMedia("(hover:hover)").matches) pic.insertAdjacentHTML("beforeend", (i > 0 ? '<button class="nav l" data-d="-1" aria-label="Previous">‹</button>' : "") + (i < S.shown.length - 1 ? '<button class="nav r" data-d="1" aria-label="Next">›</button>' : ""));
   if (from) { var c = $("#vCard"); c.style.transform = "translateY(24px) scale(.96)"; c.style.opacity = ".4"; requestAnimationFrame(function () { c.classList.add("back"); c.style.transform = ""; c.style.opacity = ""; }); }
-  var L = dayLabel(dayKey(it.at));
-  $("#vPos").textContent = (i + 1) + " of " + S.shown.length + " · " + L[1];
+  $("#vPos").textContent = (i + 1) + " of " + S.shown.length;
   $("#vPrev").disabled = i === 0;
   $("#vBy").textContent = "Added by " + (nameOf(it.byId) || it.by || "a player");
-  S.whenTxt = L[0] + ", " + timeLabel(it.at) + (it.kind === "video" ? " · " + dur(it.dur) : "");
+  var vd = it.kind === "video" ? " · " + dur(it.dur) : "";
+  S.whenTxt = it.shot
+    ? '<p class="tk"><i>' + (it.kind === "video" ? "🎥 Recorded" : "📷 Taken") + "</i> " + dmy(it.shot) + " · " + timeLabel(it.shot) + (it.cam ? " · " + esc(it.cam) : "") + vd + '</p><p class="up">Uploaded ' + dmy(it.at) + "</p>"
+    : '<p class="tk"><i>Uploaded</i> ' + dmy(it.at) + " · " + timeLabel(it.at) + vd + '</p><p class="up">No date in the file (forwarded on WhatsApp, or added before dates were read)</p>';
   paintFav(it);
   $("#vSave").href = full(it) + "?dl=1";
   $("#vDel").hidden = !S.admin;
@@ -454,6 +477,60 @@ function prepVideo(file) {
     v.src = u;
   });
 }
+// ---------- when was it taken? ----------
+// Photos: EXIF DateTimeOriginal (and the phone model), found by looking for the "Exif" block near the
+// start of the file, which works for JPEG and HEIC. Videos: the creation time in the MP4/MOV "mvhd" box.
+// Anything missing or odd gives 0, and the gallery falls back to the upload date.
+function bytesOf(blob) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(new DataView(fr.result)); }; fr.onerror = function () { ok(null); }; fr.readAsArrayBuffer(blob); }); }
+function sane(ms) { return ms > Date.UTC(2000, 0, 1) && ms < Date.now() + 864e5 ? Math.round(ms) : 0; }
+function exifOf(file) {
+  return bytesOf(file.slice(0, 256 * 1024)).then(function (v) {
+    var out = { shot: 0, cam: "" }; if (!v) return out;
+    var n = v.byteLength, t = -1;
+    for (var i = 0; i < n - 10; i++) if (v.getUint32(i) === 0x45786966 && v.getUint16(i + 4) === 0) { t = i + 6; break; } // "Exif\0\0"
+    if (t < 0) return out;
+    var le = v.getUint16(t) === 0x4949; if (!le && v.getUint16(t) !== 0x4D4D) return out;
+    var u16 = function (o) { return v.getUint16(t + o, le); }, u32 = function (o) { return v.getUint32(t + o, le); };
+    var str = function (o, len) { var s = ""; for (var k = 0; k < len && t + o + k < n; k++) { var c = v.getUint8(t + o + k); if (!c) break; s += String.fromCharCode(c); } return s.trim(); };
+    var ifd = function (o) { var tags = {}; if (t + o + 2 > n) return tags; var cnt = u16(o); for (var k = 0; k < cnt && t + o + 14 + k * 12 <= n; k++) { var e = o + 2 + k * 12, tag = u16(e), typ = u16(e + 2), c = u32(e + 4);
+      tags[tag] = typ === 2 ? str(c > 4 ? u32(e + 8) : e + 8, c) : typ === 4 ? u32(e + 8) : typ === 3 ? u16(e + 8) : null; } return tags; };
+    try {
+      var t0 = ifd(u32(4)), ex = t0[0x8769] ? ifd(t0[0x8769]) : {};
+      var make = t0[0x010F] || "", model = t0[0x0110] || "";
+      out.cam = (model.toLowerCase().indexOf(make.toLowerCase().split(" ")[0]) === 0 || /^(apple|samsung|google)$/i.test(make) ? model : (make + " " + model)).trim().slice(0, 40);
+      var dt = ex[0x9003] || ex[0x9004] || "", m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(dt);
+      if (m) {
+        var off = /^([+-])(\d\d):(\d\d)$/.exec(ex[0x9011] || ex[0x9012] || ""), mins = off ? (off[1] === "-" ? -1 : 1) * (+off[2] * 60 + +off[3]) : 330; // no zone: club time (IST)
+        out.shot = sane(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - mins * 60000);
+      }
+    } catch (e) {}
+    return out;
+  });
+}
+function videoShotOf(file) {
+  // Walk the top-level boxes to "moov", then find "mvhd" inside it. Seconds count from 1904, in UTC.
+  var walk = function (pos, depth) {
+    if (depth > 40 || pos + 8 > file.size) return Promise.resolve(0);
+    return bytesOf(file.slice(pos, pos + 16)).then(function (h) {
+      if (!h || h.byteLength < 8) return 0;
+      var size = h.getUint32(0), type = h.getUint32(4), hdr = 8;
+      if (size === 1 && h.byteLength >= 16) { size = h.getUint32(8) * 4294967296 + h.getUint32(12); hdr = 16; } else if (size === 0) size = file.size - pos;
+      if (size < 8) return 0;
+      if (type !== 0x6D6F6F76) return walk(pos + size, depth + 1); // not "moov"
+      return bytesOf(file.slice(pos + hdr, pos + Math.min(size, 8 * 1048576))).then(function (m) {
+        if (!m) return 0;
+        for (var i = 0; i < m.byteLength - 24; i++) if (m.getUint32(i) === 0x6D766864) { // "mvhd"
+          var secs = m.getUint8(i + 4) === 1 ? m.getUint32(i + 8) * 4294967296 + m.getUint32(i + 12) : m.getUint32(i + 8);
+          return sane((secs - 2082844800) * 1000);
+        }
+        return 0;
+      });
+    });
+  };
+  return walk(0, 0).catch(function () { return 0; }).then(function (shot) { return { shot: shot, cam: "" }; });
+}
+function shotOf(file, isVid) { return (isVid ? videoShotOf(file) : exifOf(file)).catch(function () { return { shot: 0, cam: "" }; }); }
+
 function put(url, body, headers, onProg) {
   return APES_AUTH.token().then(function (tok) { return new Promise(function (ok, no) {
     var x = new XMLHttpRequest(); x.open("PUT", url);
@@ -482,11 +559,12 @@ function upload(files) {
     }
     var f = files[i], box = $("#pk" + i), bar = box.querySelector(".prog i"), isVid = /^video\//.test(f.type) || /\.(mov|mp4|webm)$/i.test(f.name);
     var id = newId(), n = i; i++;
-    (isVid ? prepVideo(f) : prepPhoto(f)).then(function (p) {
+    Promise.all([isVid ? prepVideo(f) : prepPhoto(f), shotOf(f, isVid)]).then(function (pr) {
+      var p = pr[0], sh = pr[1];
       box.insertAdjacentHTML("afterbegin", '<img alt="" src="' + URL.createObjectURL(p.thumb) + '">' + (isVid ? '<span class="vid">▶ ' + dur(p.dur) + "</span>" : ""));
       var h = { "X-By-Id": me };
       return put(API + "/up/" + id + "/thumb", p.thumb, Object.assign({ "Content-Type": "image/jpeg" }, h)).then(function () {
-        return put(API + "/up/" + id + "/media", p.media, Object.assign({ "Content-Type": p.type, "X-By": encodeURIComponent(name), "X-Dur": String(p.dur.toFixed(1)), "X-W": String(p.w), "X-H": String(p.h), "X-Taken": String(f.lastModified || 0) }, h), function (fr) { bar.style.width = (fr * 100).toFixed(0) + "%"; });
+        return put(API + "/up/" + id + "/media", p.media, Object.assign({ "Content-Type": p.type, "X-By": encodeURIComponent(name), "X-Dur": String(p.dur.toFixed(1)), "X-W": String(p.w), "X-H": String(p.h), "X-Taken": String(f.lastModified || 0), "X-Shot": String(sh.shot || 0), "X-Cam": encodeURIComponent(sh.cam || "") }, h), function (fr) { bar.style.width = (fr * 100).toFixed(0) + "%"; });
       }).then(function () { bar.parentNode.remove(); box.insertAdjacentHTML("beforeend", '<span class="ok">✓</span>'); good++; isVid ? videos++ : photos++; });
     }).catch(function (e) {
       var pr = box.querySelector(".prog"); if (pr) pr.remove();
