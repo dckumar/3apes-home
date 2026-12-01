@@ -152,6 +152,7 @@ window.APES_ME = {
   }
 };
 </script>
+<script src="../gate.js"></script>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><img src="../icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
@@ -221,6 +222,7 @@ window.APES_ME = {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+await window.APES_GATE; // signed in as an approved club player (see gate.js)
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",

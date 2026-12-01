@@ -50,7 +50,13 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .split{display:flex;gap:10px;flex-wrap:wrap}
 .split label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;flex:1 1 160px}
 .removed{color:var(--muted);font-size:14px}
+.acc{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
+.tag.on{background:#E9F0EA;color:var(--green)}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
+.row.paused input{opacity:.6}
 </style>
+<script>window.APES_GATE_OPTS = { admin: true };</script>
+<script src="../gate.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -59,13 +65,9 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
   <p class="note" id="sub">Setup for every 3apes.club app. Only the admin can change these.</p>
 
   <section class="card login" id="login" hidden>
-    <h2>Sign in</h2>
-    <form id="loginForm" style="display:flex;flex-direction:column;gap:10px">
-      <input id="user" type="text" autocomplete="username" autocapitalize="off" placeholder="Admin email" aria-label="Admin email" inputmode="email">
-      <input id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
-      <button class="go" type="submit" id="loginBtn">Sign in</button>
-      <p class="err" id="loginErr" role="alert"></p>
-    </form>
+    <h2>Admins only</h2>
+    <p class="note" id="notAdmin"></p>
+    <button type="button" id="out2">Sign out</button>
   </section>
 
   <div id="panel" hidden>
@@ -82,14 +84,14 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const ME = await window.APES_GATE; // signed in (see gate.js); admins are flagged on the club list
 
 const app = initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
   storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
 });
-const auth = getAuth(app), db = getFirestore(app);
+const db = getFirestore(app);
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9) + Math.random().toString(36).slice(2, 7);
@@ -99,34 +101,28 @@ const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.lengt
 let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600); };
 const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
 
-const S = { tab: "players", roster: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
-const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: "Admin", byId: "admin",
+const S = { tab: "players", roster: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: ME.name || "Admin", byId: ME.pid || "admin",
   device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
 
 // ---------- sign in ----------
-$("#loginForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const u = $("#user").value.trim(), p = $("#pass").value;
-  if (!u || !p) { $("#loginErr").textContent = "Type the username and password."; return; }
-  const email = u.includes("@") ? u : u.toLowerCase() + "@3apes.club";
-  $("#loginBtn").disabled = true; $("#loginErr").textContent = "";
-  try { await signInWithEmailAndPassword(auth, email, p); $("#pass").value = ""; }
-  catch (err) { $("#loginErr").textContent = /invalid|wrong|not-found|credential/.test(err.code || "") ? "Wrong username or password." : err.code === "auth/too-many-requests" ? "Too many tries. Wait a minute and try again." : "Couldn't sign in. Check your connection."; }
-  $("#loginBtn").disabled = false;
-});
-$("#out").addEventListener("click", () => signOut(auth));
-onAuthStateChanged(auth, user => {
-  S.unsubs.forEach(f => f()); S.unsubs = [];
-  const ok = !!user;
-  $("#login").hidden = ok; $("#panel").hidden = !ok; $("#out").hidden = !ok;
-  if (!ok) return;
+const okEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+document.querySelectorAll("#out, #out2").forEach(b => b.addEventListener("click", () => APES_AUTH.signOut()));
+$("#out").hidden = false;
+if (!ME.admin) { $("#login").hidden = false; $("#notAdmin").textContent = `You're signed in as ${ME.email}, which isn't an admin on the club list.`; }
+else {
+  $("#panel").hidden = false;
   const watch = (path, key) => S.unsubs.push(onSnapshot(doc(db, path), s => { S[key] = s.exists() ? s.data() : {}; render(); }, failed));
   watch("club/roster", "roster"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
-  // dish photos: one doc per dish id, read as they're needed
-});
+  // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
+  S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
+}
 
 // ---------- views ----------
 const players = () => Object.entries(S.roster.players || {}).filter(([, p]) => p && p.name && !p.removed).map(([id, p]) => ({ id, ...p })).sort(byName);
+// A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
+const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
+const emailsOf = pid => Object.keys(S.access).filter(k => S.access[k] && S.access[k].pid === pid);
 const waiters = () => Object.entries(S.tiffin.waiters || {}).filter(([, w]) => w && w.name && !w.removed).map(([id, w]) => ({ id, ...w })).sort(byName);
 const menuNow = () => Object.entries(S.tiffin.usual || {}).map(([id, m]) => ({ id, name: m.name, order: m.order || 0 })).sort((a, b) => a.order - b.order);
 
@@ -134,9 +130,12 @@ function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
   if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
-  if (S.tab === "players") v.innerHTML = `<section class="card"><h2>Club players</h2><p class="note">One list for Shuttle Split and Canteen. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
-    <div>${players().map(p => `<div class="row" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}"><button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button><button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("") || `<p class="note">No players yet.</p>`}</div>
-    <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
+  if (S.tab === "players") v.innerHTML = `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. Only players with an email here can sign in to 3apes.club, Shuttle Split and Canteen, with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
+    <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
+      return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
+        <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && a.admin ? `<span class="tag adm">Admin</span>` : ""}</span>
+        <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="sm" data-pause="${esc(p.id)}">${a.off ? "Allow" : "Pause"}</button>` : ""}<button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${mine ? " disabled" : ""}>Remove</button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
+    <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
   if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab.</p>
     <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
     <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
@@ -162,16 +161,44 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
   try {
     if (d.tab) { S.tab = d.tab; S.menu = null; document.activeElement.blur(); render(); return; }
-    if (d.savePlayer) { const r = t.closest("[data-pid]"), name = r.querySelector('[data-f="name"]').value.trim(), upi = r.querySelector('[data-f="upi"]').value.trim(), was = S.roster.players[d.savePlayer];
+    if (d.savePlayer) { const pid = d.savePlayer, r = t.closest("[data-pid]"), name = r.querySelector('[data-f="name"]').value.trim(), upi = r.querySelector('[data-f="upi"]').value.trim(), was = S.roster.players[pid];
+      const email = r.querySelector('[data-f="email"]').value.trim().toLowerCase(), old = accessOf(pid);
       if (!name) { toast("Type a name."); return; }
-      await setDoc(doc(db, "club/roster"), { players: { [d.savePlayer]: { name, upi } } }, { merge: true });
-      audit("player.edit", `Admin changed player ${was.name}${was.name !== name ? ` → ${name}` : ""}${(was.upi || "") !== upi ? ` (UPI ${upi || "removed"})` : ""}`, { player: d.savePlayer }); t.blur(); toast("Saved"); render(); return; }
-    if (d.rmPlayer) { const p = S.roster.players[d.rmPlayer]; if (!confirm(`Remove ${p.name}? Their past games and orders stay.`)) return;
-      await setDoc(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true }); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
-    if (t.id === "addPlayer") { const n = $("#newPlayer").value.trim(); if (!n) return;
+      if (email && !okEmail(email)) { toast("That email doesn't look right."); return; }
+      const taken = email && S.access[email] && S.access[email].pid !== pid ? S.access[email] : null;
+      if (taken) { toast(`That email is already used by ${(S.roster.players[taken.pid] || {}).name || "another player"}.`); return; }
+      if (old && old.email === ME.email && email !== old.email) { toast("That's the email you're signed in with, so it can't be changed here."); return; }
+      if (old && !email && !confirm(`Take away ${was.name}'s sign-in? They won't be able to open the club apps.`)) return;
+      const b = writeBatch(db);
+      b.set(doc(db, "club/roster"), { players: { [pid]: { name, upi } } }, { merge: true });
+      emailsOf(pid).filter(e => e !== email).forEach(e => b.delete(doc(db, "access", e)));
+      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, admin: !!(old && old.admin), off: !!(old && old.off), at: Date.now() });
+      await b.commit();
+      const parts = [];
+      if (was.name !== name) parts.push(`name → ${name}`);
+      if ((was.upi || "") !== upi) parts.push(`UPI ${upi ? "changed" : "removed"}`);
+      if ((old ? old.email : "") !== email) parts.push(email ? (old ? "sign-in email changed" : "sign-in email added") : "sign-in removed");
+      audit("player.edit", `Admin changed player ${was.name}${parts.length ? ` (${parts.join(", ")})` : ""}`, { player: pid }); t.blur(); toast("Saved"); render(); return; }
+    if (d.pause) { const pid = d.pause, a = accessOf(pid), p = S.roster.players[pid]; if (!a) return;
+      if (a.email === ME.email) { toast("You can't pause your own access."); return; }
+      if (!a.off && !confirm(`Pause ${p.name}'s access? They're signed out of every club app straight away. You can allow them again any time.`)) return;
+      await setDoc(doc(db, "access", a.email), { off: !a.off }, { merge: true });
+      audit(a.off ? "access.allow" : "access.pause", `Admin ${a.off ? "allowed" : "paused"} ${p.name}'s access`, { player: pid }); toast(a.off ? `${p.name} can sign in again` : `Paused ${p.name}`); return; }
+    if (d.rmPlayer) { const p = S.roster.players[d.rmPlayer]; if (!confirm(`Remove ${p.name}? Their past games and orders stay, and they can no longer sign in.`)) return;
+      if (emailsOf(d.rmPlayer).includes(ME.email)) { toast("You can't remove yourself."); return; }
+      const b = writeBatch(db);
+      b.set(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true });
+      emailsOf(d.rmPlayer).forEach(e => b.delete(doc(db, "access", e)));
+      await b.commit(); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
+    if (t.id === "addPlayer") { const n = $("#newPlayer").value.trim(), email = $("#newEmail").value.trim().toLowerCase(); if (!n) return;
       if (players().some(p => p.name.toLowerCase() === n.toLowerCase())) { toast(`${n} is already on the list.`); return; }
-      const id = uid(); await setDoc(doc(db, "club/roster"), { players: { [id]: { name: n, order: Date.now() } } }, { merge: true });
-      audit("player.add", `Admin added player ${n}`, { player: id }); $("#newPlayer").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
+      if (email && !okEmail(email)) { toast("That email doesn't look right."); return; }
+      if (email && S.access[email]) { toast(`That email is already used by ${(S.roster.players[S.access[email].pid] || {}).name || "another player"}.`); return; }
+      const id = uid(), b = writeBatch(db);
+      b.set(doc(db, "club/roster"), { players: { [id]: { name: n, order: Date.now() } } }, { merge: true });
+      if (email) b.set(doc(db, "access", email), { pid: id, name: n, admin: false, off: false, at: Date.now() });
+      await b.commit();
+      audit("player.add", `Admin added player ${n}${email ? " with a sign-in email" : ""}`, { player: id }); $("#newPlayer").value = ""; $("#newEmail").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
     if (d.saveWaiter) { const r = t.closest("[data-wid]"), name = r.querySelector('[data-f="name"]').value.trim(), ph = waPhone(r.querySelector('[data-f="phone"]').value);
       if (!name || ph.length < 11) { toast("Type a name and a WhatsApp number."); return; }
       await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.saveWaiter]: { name, phone: ph, removed: false } } }, { merge: true });

@@ -49,6 +49,7 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 // Same one-name-per-phone cookie as the other 3apes.club pages (only read here, for the audit log).
 window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; } };
 </script>
+<script src="../gate.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -66,6 +67,7 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+await window.APES_GATE; // signed in as an approved club player (see gate.js)
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
