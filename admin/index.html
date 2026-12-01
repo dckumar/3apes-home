@@ -140,6 +140,8 @@ const lockCard = () => { const on = !!S.lock.on, rows = players(), withEmail = r
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
 const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
 const emailsOf = pid => Object.keys(S.access).filter(k => S.access[k] && S.access[k].pid === pid);
+// Same check as Canteen's tip button: name@bank
+const okUpi = v => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(v);
 const waiters = () => Object.entries(S.tiffin.waiters || {}).filter(([, w]) => w && w.name && !w.removed).map(([id, w]) => ({ id, ...w })).sort(byName);
 const menuNow = () => Object.entries(S.tiffin.usual || {}).map(([id, m]) => ({ id, name: m.name, order: m.order || 0 })).sort((a, b) => a.order - b.order);
 
@@ -154,9 +156,9 @@ function render() {
         <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && a.admin ? `<span class="tag adm">Admin</span>` : ""}</span>
         <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="sm" data-pause="${esc(p.id)}">${a.off ? "Allow" : "Pause"}</button>` : ""}<button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${mine ? " disabled" : ""}>Remove</button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
     <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
-  if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab.</p>
-    <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
-    <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
+  if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab. Add a waiter's UPI ID and players can tip them from Canteen.</p>
+    <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><input class="grow" data-f="upi" value="${esc(w.upi || "")}" placeholder="UPI ID for tips" autocapitalize="off" spellcheck="false" aria-label="UPI ID for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
+    <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><input class="grow" id="newWaiterUpi" placeholder="UPI ID for tips (optional)" autocapitalize="off" spellcheck="false" aria-label="Waiter's UPI ID"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
   if (S.tab === "menu") {
     if (!S.menu) S.menu = menuNow();
     v.innerHTML = `<section class="card"><h2>Canteen menu</h2><p class="note">The same menu every day. Tap a photo to take or choose a new one; it saves straight away.</p>
@@ -287,16 +289,18 @@ document.addEventListener("click", async e => {
       if (email) b.set(doc(db, "access", email), { pid: id, name: n, admin: false, off: false, at: Date.now() });
       await b.commit();
       audit("player.add", `Admin added player ${n}${email ? " with a sign-in email" : ""}`, { player: id }); $("#newPlayer").value = ""; $("#newEmail").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
-    if (d.saveWaiter) { const r = t.closest("[data-wid]"), name = r.querySelector('[data-f="name"]').value.trim(), ph = waPhone(r.querySelector('[data-f="phone"]').value);
+    if (d.saveWaiter) { const r = t.closest("[data-wid]"), name = r.querySelector('[data-f="name"]').value.trim(), ph = waPhone(r.querySelector('[data-f="phone"]').value), upi = r.querySelector('[data-f="upi"]').value.trim();
       if (!name || ph.length < 11) { toast("Type a name and a WhatsApp number."); return; }
-      await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.saveWaiter]: { name, phone: ph, removed: false } } }, { merge: true });
-      audit("waiter.edit", `Admin changed waiter ${name} (+${ph})`, { waiter: d.saveWaiter }); t.blur(); toast("Saved"); render(); return; }
+      if (upi && !okUpi(upi)) { toast("That UPI ID doesn't look right. It's like name@okaxis."); return; }
+      await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.saveWaiter]: { name, phone: ph, upi, removed: false } } }, { merge: true });
+      audit("waiter.edit", `Admin changed waiter ${name} (+${ph}${upi ? `, UPI ${upi}` : ""})`, { waiter: d.saveWaiter }); t.blur(); toast("Saved"); render(); return; }
     if (d.rmWaiter) { const w = S.tiffin.waiters[d.rmWaiter]; if (!confirm(`Remove waiter ${w.name}?`)) return;
       await setDoc(doc(db, "tiffin/settings"), { waiters: { [d.rmWaiter]: { removed: true } } }, { merge: true }); audit("waiter.remove", `Admin removed waiter ${w.name}`, { waiter: d.rmWaiter }); toast(`Removed ${w.name}`); return; }
-    if (t.id === "addWaiter") { const n = $("#newWaiter").value.trim(), ph = waPhone($("#newWaiterPhone").value);
+    if (t.id === "addWaiter") { const n = $("#newWaiter").value.trim(), ph = waPhone($("#newWaiterPhone").value), upi = $("#newWaiterUpi").value.trim();
       if (!n) { toast("Type the waiter's name."); return; } if (ph.length < 11) { toast("Type their WhatsApp number, like 98450 12345."); return; }
-      const id = uid(); await setDoc(doc(db, "tiffin/settings"), { waiters: { [id]: { name: n, phone: ph, removed: false } } }, { merge: true });
-      audit("waiter.add", `Admin added waiter ${n} (+${ph})`, { waiter: id }); $("#newWaiter").value = ""; $("#newWaiterPhone").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
+      if (upi && !okUpi(upi)) { toast("That UPI ID doesn't look right. It's like name@okaxis."); return; }
+      const id = uid(); await setDoc(doc(db, "tiffin/settings"), { waiters: { [id]: { name: n, phone: ph, upi, removed: false } } }, { merge: true });
+      audit("waiter.add", `Admin added waiter ${n} (+${ph}${upi ? `, UPI ${upi}` : ""})`, { waiter: id }); $("#newWaiter").value = ""; $("#newWaiterPhone").value = ""; $("#newWaiterUpi").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
     if (d.up || d.down) { const i = Number(d.up || d.down), j = d.up ? i - 1 : i + 1; [S.menu[i], S.menu[j]] = [S.menu[j], S.menu[i]]; t.blur(); render(); return; }
     if (d.rmDish) { S.menu.splice(Number(d.rmDish), 1); t.blur(); render(); return; }
     if (t.id === "addDish") { S.menu.push({ id: uid(), name: "" }); render(); const ins = document.querySelectorAll("[data-mi]"); ins[ins.length - 1].focus(); return; }
