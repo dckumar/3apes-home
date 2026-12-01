@@ -46,6 +46,11 @@ section{margin-top:32px}
 @media (min-width:520px){.apps{grid-template-columns:1fr 1fr}}
 .app{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .15s}
 .app:active{transform:scale(.99)}
+.app{position:relative}
+.app .info{position:absolute;top:12px;right:12px;z-index:5;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:#fffE;color:var(--green);font:600 13px Inter,system-ui,sans-serif;box-shadow:0 1px 4px #0001;cursor:pointer}
+.app .more{padding:20px;display:flex;flex-direction:column;gap:10px;flex:1}
+.app .more .shut{flex:none;width:40px;height:40px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:#EEF2EC;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.app.open .art,.app.open .body,.app.open .info{display:none}
 .app .art{height:150px;display:flex;align-items:center;justify-content:center;gap:18px}
 .app .body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px}
 .app h3{margin:0;font:600 22px Fraunces,Georgia,serif}
@@ -193,23 +198,36 @@ window.APES_ME = {
   <section>
     <div class="apps">
       <a class="app who" href="here/">
+        <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Who's playing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#E9F0EA">
           <svg width="170" height="96" viewBox="0 0 170 96" aria-hidden="true"><rect x="2" y="4" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="16" cy="16" r="7" fill="#E3B04B"/><rect x="88" y="4" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="102" cy="16" r="7" fill="#E3B04B"/><rect x="2" y="36" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="16" cy="48" r="7" fill="#E5E0D3"/><rect x="88" y="36" width="80" height="24" rx="12" fill="#1F4D3A"/><circle cx="102" cy="48" r="7" fill="#E3B04B"/><rect x="2" y="68" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="16" cy="80" r="7" fill="#E5E0D3"/><rect x="88" y="68" width="80" height="24" rx="12" fill="#fff" stroke="#C9D6CC" stroke-width="1.5"/><circle cx="102" cy="80" r="7" fill="#E5E0D3"/><path d="M58 13l4 4 8-8M144 13l4 4 8-8M144 45l4 4 8-8" stroke="#E3B04B" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <div class="body">
           <div class="row"><h3>Who's playing</h3><span class="chip" id="whoChip" style="color:#4C5A52;background:#EEF2EC">Nobody yet</span></div>
-          <p id="whoTxt">Nobody has marked in today. First one at the court? Tap your name.</p>
+          <p id="whoTxt">Tap your name when you reach the court.</p>
           <div class="names" id="whoNames" hidden></div>
+          <span class="go" style="color:#1F4D3A">I'm at the court, mark me <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+        <div class="more" hidden>
+          <div class="row"><h3>Who's playing</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <p>Tap your name when you get to the court, so everyone can see who's playing today. Tap it again to undo.</p>
+          <p>Honour system: only mark yourself once you're actually there. The list clears at 9:30 AM each day.</p>
           <span class="go" style="color:#1F4D3A">I'm at the court, mark me <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
       <a class="app" href="shuttle/">
+        <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Shuttle Split"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#E9F0EA">
           <svg width="64" height="96" viewBox="0 0 64 96" aria-hidden="true"><path d="M8 6h48L44 62H20z" fill="#fff" stroke="#1F4D3A" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 6l5 56M32 6v56M44 6l-5 56M12 26h40M15 44h34" stroke="#1F4D3A" stroke-width="1.5"/><path d="M18 64h28a14 14 0 0 1-28 0z" fill="#E3B04B" stroke="#1F4D3A" stroke-width="2.5"/></svg>
           <svg width="96" height="60" viewBox="0 0 96 60" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#1F4D3A"/><circle cx="36" cy="12" r="9" fill="#1F4D3A"/><circle cx="60" cy="12" r="9" fill="#1F4D3A"/><circle cx="84" cy="12" r="9" fill="#1F4D3A"/><text x="48" y="52" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-size="22" fill="#1F4D3A">÷ 4</text></svg>
         </div>
         <div class="body">
           <div class="row"><h3>Shuttle Split</h3><span class="chip" style="color:#1F4D3A;background:#E9F0EA">Live</span></div>
+          <p>Log shuttles and split the cost four ways.</p>
+          <span class="go" style="color:#1F4D3A">Open Shuttle Split <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+        <div class="more" hidden>
+          <div class="row"><h3>Shuttle Split</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
           <p>Log each shuttle with the four who played. Everyone pays a quarter, and the buyer of the box gets paid back.</p>
           <ol class="howto" aria-label="How to use Shuttle Split">
             <li><b>Setup:</b> add players, the box price, who bought it and their UPI ID.</li>
@@ -222,11 +240,17 @@ window.APES_ME = {
         </div>
       </a>
       <a class="app" href="live/">
+        <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Live courts"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#16271F">
           <svg width="150" height="100" viewBox="0 0 150 100" aria-hidden="true"><rect x="3" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="79" y="3" width="68" height="44" rx="5" fill="#0E1A15" stroke="#2C4236" stroke-width="2"/><rect x="3" y="53" width="144" height="44" rx="5" fill="#0E1A15" stroke="#E3B04B" stroke-width="2"/><g stroke="#F7F4EC" stroke-opacity=".5" stroke-width="1.2" fill="none"><rect x="13" y="12" width="48" height="28"/><path d="M37 12v28"/><rect x="89" y="12" width="48" height="28"/><path d="M113 12v28"/><rect x="25" y="61" width="100" height="30"/><path d="M75 61v30"/></g><circle cx="12" cy="61" r="3.5" fill="#E5484D"/><circle cx="104" cy="72" r="4" fill="#E3B04B"/></svg>
         </div>
         <div class="body">
           <div class="row"><h3>Live courts</h3><span class="chip" id="liveChip" style="color:#4C5A52;background:#EEF2EC">Off air</span></div>
+          <p>Watch the courts live from anywhere.</p>
+          <span class="go" style="color:#1F4D3A">Watch the courts <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+        <div class="more" hidden>
+          <div class="row"><h3>Live courts</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
           <p>Watch every court at once, like a CCTV screen. Double-tap one to watch it full screen.</p>
           <ol class="howto" aria-label="How to stream a court">
             <li><b>Stream:</b> prop a phone up facing a court, open Live courts, tap <b>Stream a court</b> and pick the court.</li>
@@ -250,12 +274,19 @@ window.APES_ME = {
         </div>
       </div>
       <a class="app" href="canteen/">
+        <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Canteen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" style="background:#F6ECD8">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><path d="M20 88h80" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M28 84a32 32 0 0 1 64 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="48" r="5" fill="#F7F4EC" stroke="#7A5A1E" stroke-width="3"/><path d="M44 70a16 16 0 0 1 10-12" fill="none" stroke="#F7F4EC" stroke-width="3" stroke-linecap="round"/><path d="M14 100h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg>
         </div>
         <div class="body">
           <div class="row"><h3>Canteen</h3><span class="chip" style="color:#7A5A1E;background:#F6ECD8">New</span></div>
+          <p>Order breakfast after the game.</p>
+          <span class="go" style="color:#7A5A1E">Order from the canteen <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+        <div class="more" hidden>
+          <div class="row"><h3>Canteen</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
           <p>See the canteen menu, pick your breakfast, and the cook gets one tidy order on WhatsApp.</p>
+          <p>Everyone's picks are gathered into one order, so nobody has to type it out.</p>
           <span class="go" style="color:#7A5A1E">Order from the canteen <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
@@ -421,19 +452,30 @@ window.APES_ME = {
           .filter(function (x) { return x.name && win(x.at) === w; }).sort(function (a, b) { return a.at - b.at; });
         if (!on.length) {
           chip.className = "chip"; chip.style.color = "#4C5A52"; chip.style.background = "#EEF2EC"; chip.textContent = "Nobody yet";
-          txt.textContent = "Nobody has marked in today. First one at the court? Tap your name."; box.hidden = true; return;
+          txt.textContent = "Tap your name when you reach the court."; txt.hidden = false; box.hidden = true; return;
         }
         chip.className = "chip on"; chip.style.color = "#1F4D3A"; chip.style.background = "#E9F0EA";
         chip.innerHTML = "<i></i>" + on.length + " playing";
         var n = on.map(function (x) { return x.name; });
         txt.textContent = (n.length <= 3 ? n.slice(0, -1).join(", ") + (n.length > 1 ? " and " : "") + n[n.length - 1] : n.slice(0, 3).join(", ") + " and " + (n.length - 3) + " more") + (n.length === 1 ? " is" : " are") + " at the court today.";
         box.innerHTML = ""; n.forEach(function (x) { var s = document.createElement("span"); s.className = "nm"; s.textContent = x; box.appendChild(s); });
-        box.hidden = false;
+        box.hidden = false; txt.hidden = true;
       }).catch(function () {});
   };
   check(); setInterval(check, 30000);
   document.addEventListener("visibilitychange", check);
 })();
+// App cards: "Learn more" flips the card to its description in place; tapping the card opens the app.
+document.querySelectorAll(".app .info").forEach(function (b) {
+  var card = b.closest(".app"), more = card.querySelector(".more");
+  var set = function (on) {
+    if (on) card.style.minHeight = card.offsetHeight + "px"; else card.style.minHeight = "";
+    card.classList.toggle("open", on); more.hidden = !on; b.setAttribute("aria-expanded", on);
+    (on ? more.querySelector(".shut") : b).focus({ preventScroll: true });
+  };
+  b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); set(true); });
+  more.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); set(false); });
+});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
