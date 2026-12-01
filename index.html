@@ -45,7 +45,9 @@ section{margin-top:32px}
 .apps{display:grid;gap:16px;margin-top:14px}
 @media (min-width:520px){.apps{grid-template-columns:1fr 1fr}}
 .app{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .15s}
-.app:active{transform:scale(.99)}
+.app{box-shadow:0 1px 2px #1C24200A,0 10px 26px -8px #1C24201C;transition:transform .14s ease,box-shadow .14s ease}
+a.app:active:not(:has(button:active)){transform:translateY(1px) scale(.985);box-shadow:0 1px 1px #1C24200A,0 3px 10px -4px #1C242012}
+@media (prefers-reduced-motion:reduce){a.app:active{transform:none}}
 .app{position:relative}
 .app .info{position:absolute;top:12px;right:12px;z-index:5;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:#fffE;color:var(--green);font:600 13px Inter,system-ui,sans-serif;box-shadow:0 1px 4px #0001;cursor:pointer}
 .app .more{padding:20px;display:flex;flex-direction:column;gap:10px;flex:1}
@@ -476,6 +478,7 @@ document.querySelectorAll(".app .info").forEach(function (b) {
   b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); set(true); });
   more.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); set(false); });
 });
+document.addEventListener("touchstart", function () {}, { passive: true }); // lets iPhone show the :active press
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
