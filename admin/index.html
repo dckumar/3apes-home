@@ -54,6 +54,17 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
 .tag.on{background:#E9F0EA;color:var(--green)}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:14px;padding:12px;background:#FCFBF7}
+.stat b{display:block;font:500 30px/1.1 Fraunces,Georgia,serif;color:var(--green)}
+.stat span{font-size:14px;font-weight:600}.stat small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.stat.warn b{color:var(--red)}
+.seen{display:flex;gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid #F0ECE1}
+.seen:first-child{border-top:0}
+.seen .who{flex:1 1 auto;min-width:0;font-weight:600}.seen .who small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.seen .when{flex:none;text-align:right;font-size:14px;color:var(--muted)}.seen .when.fresh{color:var(--green);font-weight:600}
+.headrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media (min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 <script>window.APES_GATE_OPTS = { admin: true };</script>
 <script src="../gate.js"></script>
@@ -72,7 +83,8 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 
   <div id="panel" hidden>
     <nav class="tabs" aria-label="Admin sections">
-      <button type="button" data-tab="players" aria-pressed="true">Players</button>
+      <button type="button" data-tab="dash" aria-pressed="true">Dashboard</button>
+      <button type="button" data-tab="players" aria-pressed="false">Players</button>
       <button type="button" data-tab="waiters" aria-pressed="false">Waiters</button>
       <button type="button" data-tab="menu" aria-pressed="false">Canteen menu</button>
       <button type="button" data-tab="shuttle" aria-pressed="false">Shuttle</button>
@@ -84,7 +96,7 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, writeBatch, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const ME = await window.APES_GATE; // signed in (see gate.js); admins are flagged on the club list
 
 const app = initializeApp({
@@ -101,7 +113,7 @@ const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.lengt
 let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600); };
 const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
 
-const S = { tab: "players", roster: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+const S = { tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
 const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: ME.name || "Admin", byId: ME.pid || "admin",
   device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
 
@@ -130,6 +142,7 @@ function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
   if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
+  if (S.tab === "dash") { v.innerHTML = dashView(); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. Only players with an email here can sign in to 3apes.club, Shuttle Split and Canteen, with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
@@ -154,12 +167,73 @@ function render() {
       <div class="split"><label>Price of a box of 10<input id="boxCost" type="number" inputmode="decimal" min="0" step="1" value="${esc(cost)}"></label><label>Currency symbol<input id="cur" maxlength="4" value="${esc(sh.cur || "₹")}"></label></div>
       <button type="button" class="go" id="saveShuttle">Save</button><p class="note">The buyer's UPI ID is set on each player, under Players.</p></section>`; }
 }
+// ---------- dashboard: players ----------
+// Activity comes from what players already do in the club apps (nothing new is collected):
+//   at the court  = a tap on 3apes.club/here (here/{date}.p[playerId].at)
+//   Shuttle game  = a shuttle logged with them among the 4 players (games.p, games.at)
+//   app use       = anything they did in Shuttle, Canteen, Gallery, Live courts or Who's playing (audit.byId, audit.at),
+//                   which covers Canteen orders and gallery uploads. Admin actions don't count.
+const DAY = 864e5, LOOKBACK = 180, QUIET = 14;
+const istDay = ms => new Date(ms + 330 * 6e4).toISOString().slice(0, 10);
+const WHAT = { here: "at the court", game: "played a Shuttle game", shuttle: "used Shuttle", canteen: "ordered in Canteen", gallery: "used the Gallery", live: "on Live courts" };
+async function loadStats() {
+  S.statsBusy = true; S.statsErr = "";
+  try {
+    const since = Date.now() - LOOKBACK * DAY;
+    const [hs, gs, as] = await Promise.all([getDocs(collection(db, "here")), getDocs(query(collection(db, "games"), where("at", ">=", since))), getDocs(query(collection(db, "audit"), where("at", ">=", since)))]);
+    const ev = [];
+    hs.forEach(d => { const p = (d.data() || {}).p || {}; Object.entries(p).forEach(([pid, x]) => { if (x && x.at) ev.push({ pid, at: Number(x.at), kind: "here" }); }); });
+    gs.forEach(d => { const g = d.data() || {}; (g.p || []).forEach(pid => ev.push({ pid, at: Number(g.at), kind: "game" })); });
+    as.forEach(d => { const x = d.data() || {}; if (!x.app || x.app === "admin" || !(x.byId || x.by)) return; ev.push({ pid: x.byId || "", name: x.by || "", at: Number(x.at), kind: x.app === "here" ? "here" : x.app }); });
+    S.stats = { ev: ev.filter(e => e.at > 0), at: Date.now() };
+  } catch (e) { console.error(e); S.statsErr = "Couldn't load activity. Check your connection and try Refresh."; }
+  S.statsBusy = false; if (S.tab === "dash") render();
+}
+function playerStats() {
+  const list = players(), byId = {}, named = {};
+  list.forEach(p => { byId[p.id] = { ...p, last: 0, kind: "", days: new Set() }; named[p.name.trim().toLowerCase()] = byId[p.id]; });
+  const now = Date.now(), month = now - 30 * DAY;
+  (S.stats ? S.stats.ev : []).forEach(e => {
+    const r = byId[e.pid] || (e.name && named[String(e.name).trim().toLowerCase()]); // older Canteen phones used their own ids, so fall back to the name
+    if (!r) return;
+    if (e.at > r.last) { r.last = e.at; r.kind = e.kind; }
+    if (e.at >= month) r.days.add(istDay(e.at));
+  });
+  return Object.values(byId);
+}
+const ago = ms => { if (!ms) return "Not seen yet"; const d = Math.floor((Date.parse(istDay(Date.now())) - Date.parse(istDay(ms))) / DAY);
+  return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`; };
+const dateText = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+function dashView() {
+  const head = `<section class="card"><div class="headrow"><h2>Players</h2><button type="button" class="sm" id="refreshStats"${S.statsBusy ? " disabled" : ""}>${S.statsBusy ? "Loading…" : "Refresh"}</button></div>`;
+  if (S.statsErr) return head + `<p class="err">${esc(S.statsErr)}</p></section>`;
+  if (!S.stats) return head + `<p class="note">Loading activity…</p></section>`;
+  const rows = playerStats(), now = Date.now(), all = rows.length;
+  const signedUp = rows.filter(r => { const a = accessOf(r.id); return a && !a.off; }).length;
+  const week = rows.filter(r => r.last >= now - 7 * DAY).length, month = rows.filter(r => r.last >= now - 30 * DAY).length;
+  const quiet = rows.filter(r => r.last < now - QUIET * DAY).sort((a, b) => (a.last - b.last) || byName(a, b));
+  const first = S.stats.ev.reduce((m, e) => Math.min(m, e.at), now);
+  const line = r => `<div class="seen"><div class="who">${esc(r.name)}<small>${r.last ? `${esc(WHAT[r.kind] || "used the apps")}, ${esc(dateText(r.last))}` : "No activity yet"}${r.days.size ? ` · ${r.days.size} ${r.days.size === 1 ? "day" : "days"} in the last 30` : ""}</small></div><div class="when${r.last >= now - 7 * DAY ? " fresh" : ""}">${esc(ago(r.last))}</div></div>`;
+  return head + `<div class="stats">
+      <div class="stat"><b>${signedUp}</b><span>Signed up</span><small>of ${all} on the club list have a sign-in email</small></div>
+      <div class="stat"><b>${week}</b><span>Active this week</span><small>seen in the last 7 days</small></div>
+      <div class="stat"><b>${month}</b><span>Active this month</span><small>seen in the last 30 days</small></div>
+      <div class="stat${quiet.length ? " warn" : ""}"><b>${quiet.length}</b><span>Gone quiet</span><small>not seen for ${QUIET}+ days</small></div>
+    </div>
+    <p class="note">"Seen" means they tapped in at the court, played a logged Shuttle game, or used Shuttle, Canteen, Gallery or Live courts. Activity is counted from ${esc(dateText(first))}.</p></section>
+  <section class="card"><h2>Haven't come in a while</h2><p class="note">Not seen for ${QUIET} days or more, longest first.</p>
+    <div>${quiet.map(line).join("") || `<p class="note">Everyone has been seen in the last ${QUIET} days.</p>`}</div></section>
+  <section class="card"><h2>Last seen</h2><p class="note">Every player, most recent first.</p>
+    <div>${rows.slice().sort((a, b) => (b.last - a.last) || byName(a, b)).map(line).join("") || `<p class="note">No players yet.</p>`}</div></section>`;
+}
+
 const picWatch = {};
 function loadPic(id) { if (picWatch[id]) return; picWatch[id] = onSnapshot(doc(db, "dishpics", id), s => { const img = s.exists() && s.data().img; if (img && S.pics[id] !== img) { S.pics[id] = img; render(); } }, () => {}); S.unsubs.push(picWatch[id]); }
 
 document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
   try {
+    if (t.id === "refreshStats") { S.stats = null; render(); return; }
     if (d.tab) { S.tab = d.tab; S.menu = null; document.activeElement.blur(); render(); return; }
     if (d.savePlayer) { const pid = d.savePlayer, r = t.closest("[data-pid]"), name = r.querySelector('[data-f="name"]').value.trim(), upi = r.querySelector('[data-f="upi"]').value.trim(), was = S.roster.players[pid];
       const email = r.querySelector('[data-f="email"]').value.trim().toLowerCase(), old = accessOf(pid);
