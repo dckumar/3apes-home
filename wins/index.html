@@ -38,6 +38,7 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .adm button{min-height:44px;border-radius:10px;border:1px solid var(--green);background:var(--green);color:var(--ivory);font:600 14px Inter,sans-serif;padding:0 14px;cursor:pointer}
 .adm button.cl{background:#fff;color:#9B2C1F;border-color:#E2C3BC}
 .adm button.cl.sure{background:#9B2C1F;color:#fff;border-color:#9B2C1F}
+.adm hr{border:0;border-top:1px solid #E6D3AE;margin:2px 0}
 .adm small{font-weight:500;color:#8A6A2E}
 .list{display:flex;flex-direction:column;gap:8px}
 .r{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 10px 8px 8px;min-height:58px}
@@ -92,14 +93,19 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
     <a class="back" href="../">‹ Home</a>
   </header>
   <h1>Wins</h1>
-  <p class="sub" id="lead">One point for every game won. The admin opens a month, keeps score, and closes it whenever it's done.</p>
+  <p class="sub" id="lead">One point for every game won. The admin opens and closes each month and year whenever it suits the club.</p>
   <div class="adm" id="adm" hidden></div>
-  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
+  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="year" aria-pressed="false">This year</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
   <div class="past" id="pastBar" hidden><span id="pastT"></span><button type="button" id="backNow">Back</button></div>
   <div class="count"><span id="tot"></span><span id="cnt"></span></div>
   <div class="key" id="key" hidden><span><i style="background:#1F4D3A"></i>Before today</span><span><i style="background:#E3B04B"></i>Today</span></div>
   <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
   <section id="hist" hidden>
+    <div id="yrBlock" hidden>
+      <h2>Past years</h2>
+      <p class="sub">Each closed year's champion. Tap one to see its final table.</p>
+      <div class="weeks" id="years"></div>
+    </div>
     <div id="moBlock" hidden>
       <h2>Past months</h2>
       <p class="sub">Each closed month's champion. Tap one to see its final table.</p>
@@ -130,6 +136,7 @@ const db = getFirestore(initializeApp({
 //   cur: periodId or ""                           the month that's open now ("" = none open)
 //   per: { periodId: { name, start, end?, w: { playerId: count } } }
 //        a "month" is opened and closed by the admin whenever they like, not by the calendar
+//   ycur, yr: the same for years (a win counts in the open month, and in the open year if there is one)
 //   wk:  { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }   for the week-by-week chart
 //   dy:  { "YYYY-MM-DD" (India time): { playerId: count } }                       today's wins, shown on top of each bar
 const $ = s => document.querySelector(s);
@@ -137,20 +144,28 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = (ME && ME.pid) || APES_ME.get();
 const BY = (ME && ME.name) || "Admin";
-let people = [], wins = {}, weeks = {}, days = {}, per = {}, cur = "", loaded = false, view = "cur", closing = false;
+let people = [], wins = {}, weeks = {}, days = {}, loaded = false, view = "cur", closing = "";
+// Months and years work the same way: the admin opens one with a name and closes it whenever they like.
+const K = {
+  month: { cur: "", all: {}, curKey: "cur", allKey: "per", id: "p", word: "month", view: "cur",
+    def: () => new Date(Date.now() + 5.5 * 3600e3).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) },
+  year: { cur: "", all: {}, curKey: "ycur", allKey: "yr", id: "y", word: "year", view: "year",
+    def: () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4) }
+};
 // Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
 // Today (India time) as YYYY-MM-DD; today's wins sit on top of each bar, and merge into it tomorrow.
 const dayOf = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);
 const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-const dateOf = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const dateOf = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" });
 const sumOf = o => Object.values(o || {}).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
 const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
-const open = () => (cur && per[cur]) || null;
-// Default name for a new month: the calendar month it starts in, e.g. "December 2026" (editable before opening).
-const defaultName = () => { const n = new Date(Date.now() + 5.5 * 3600e3).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
-  const used = Object.values(per).filter(p => p && (p.name === n || String(p.name).startsWith(n + " ("))).length; return used ? n + " (" + (used + 1) + ")" : n; };
+const openOf = k => (K[k].cur && K[k].all[K[k].cur]) || null;
+const open = () => openOf("month");
+const pastOf = id => K.month.all[id] || K.year.all[id] || null;
+// Default name: the calendar month or year it starts in, e.g. "December 2026" or "2026" (editable before opening).
+const defaultName = k => { const n = K[k].def(), used = Object.values(K[k].all).filter(p => p && (p.name === n || String(p.name).startsWith(n + " ("))).length; return used ? n + " (" + (used + 1) + ")" : n; };
 const span = p => dateOf(p.start) + " – " + (p.end ? dateOf(p.end) : "now");
 const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: BY, byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
 
@@ -162,39 +177,40 @@ const toast = (t, undo) => {
 };
 const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "Only the admin can change the scoreboard." : "Can't reach the database. Check your connection."); };
 
-// The admin's bar: open a month (with a name), or close the one that's open.
+// The admin's bar: open or close a month, and open or close a year, at any time.
 const adminBar = () => {
   if (!ADMIN) return;
-  const a = $("#adm"), o = open(); a.hidden = false;
+  const a = $("#adm"); a.hidden = false;
   if (document.activeElement && a.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe what's being typed
-  a.innerHTML = o
-    ? '<div class="ln"><span>' + esc(o.name) + ' is open <small>since ' + dateOf(o.start) + '</small></span><button type="button" class="cl' + (closing ? " sure" : "") + '" id="closeP">' + (closing ? "Tap again to close" : "Close month") + "</button></div>" +
-      "<small>Tap + when someone wins a game, − to fix a mistake. Closing freezes the table and names the champion.</small>"
-    : '<div class="ln"><span>No month is open, so wins can\'t be added.</span></div><div class="ln"><input id="pName" maxlength="40" value="' + esc(defaultName()) + '" aria-label="Name for the new month"><button type="button" id="openP">Open month</button></div>' +
-      "<small>Everyone starts from 0. Close it whenever you like.</small>";
+  const row = k => { const o = openOf(k), w = K[k].word;
+    return o
+      ? '<div class="ln"><span>' + esc(o.name) + ' is open <small>since ' + dateOf(o.start) + '</small></span><button type="button" class="cl' + (closing === k ? " sure" : "") + '" data-close="' + k + '">' + (closing === k ? "Tap again to close" : "Close " + w) + "</button></div>"
+      : '<div class="ln"><span>No ' + w + " is open.</span></div>" + '<div class="ln"><input data-name="' + k + '" maxlength="40" value="' + esc(defaultName(k)) + '" aria-label="Name for the new ' + w + '"><button type="button" data-open="' + k + '">Open ' + w + "</button></div>"; };
+  a.innerHTML = row("month") + '<hr>' + row("year") +
+    "<small>" + (open() ? "Tap + when someone wins a game, − to fix a mistake. Wins count in the open month" + (openOf("year") ? " and year" : "") + "." : "Open a month to add wins.") + " Closing freezes the table and names the champion.</small>";
 };
 
 const render = () => {
   adminBar();
   if (!people.length || !loaded) return;
-  const o = open(), past = view !== "cur" && view !== "week" && view !== "all";
-  const shown = view === "cur" ? o : past ? per[view] : null;
-  const src = view === "all" ? wins : view === "week" ? (weeks[weekOf(Date.now())] || {}) : (shown && shown.w) || {};
+  const live = view === "cur" ? open() : view === "year" ? openOf("year") : null, past = view !== "cur" && view !== "year" && view !== "all" ? pastOf(view) : null;
+  const shown = live || past, src = view === "all" ? wins : (shown && shown.w) || {};
   const rows = people.map(p => ({ ...p, n: Math.max(0, Number(src[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0);
+  const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0), today = days[dayOf(Date.now())] || {}, stack = !!live || view === "all";
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
-  $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = per[view].name + " · closed " + dateOf(per[view].end);
-  const games = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> ";
-  $("#tot").innerHTML = view === "all" ? games + "since we started" : shown ? games + "in " + esc(shown.name) + (past ? "" : (sumOf(days[dayOf(Date.now())]) ? " · <b>" + sumOf(days[dayOf(Date.now())]) + " today</b>" : " · since " + dateOf(shown.start))) : "No month is open right now";
+  $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = past.name + " · closed " + dateOf(past.end);
+  const games = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> ", tn = sumOf(today);
+  $("#tot").innerHTML = view === "all" ? games + "since we started" + (tn ? " · <b>" + tn + " today</b>" : "") : shown ? games + "in " + esc(shown.name) + (past ? "" : tn ? " · <b>" + tn + " today</b>" : " · since " + dateOf(shown.start)) : "No " + (view === "year" ? "year" : "month") + " is open right now";
   $("#cnt").textContent = people.length + " players";
-  if (view === "cur" && !o) { $("#key").hidden = true; $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a month above to start keeping score." : "The admin hasn't opened a new month yet. Past months are below.") + "</div>"; history(); return; }
-  const edit = ADMIN && view === "cur" && o, live = view === "cur" && o, today = days[dayOf(Date.now())] || {};
-  $("#key").hidden = !(live && sumOf(today) > 0);
+  if (!shown && view !== "all") { const w = view === "year" ? "year" : "month"; $("#key").hidden = true;
+    $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a " + w + " above to start keeping score." : "The admin hasn't opened a new " + w + " yet. Past " + w + "s are below.") + "</div>"; history(); return; }
+  const edit = ADMIN && view === "cur" && open();
+  $("#key").hidden = !(stack && tn > 0);
   let rank = 0, prev = null;
   $("#list").innerHTML = rows.map((r, i) => {
     if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
     const medal = r.n > 0 && rank <= 3 ? " g" + rank : "";
-    const t = live ? Math.min(r.n, Math.max(0, Number(today[r.id]) || 0)) : 0, pc = v => (top ? v / top * 100 : 0).toFixed(1) + "%";
+    const t = stack ? Math.min(r.n, Math.max(0, Number(today[r.id]) || 0)) : 0, pc = v => (top ? v / top * 100 : 0).toFixed(1) + "%";
     return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
       '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar">' + (r.n - t ? '<i style="width:' + pc(r.n - t) + '"></i>' : "") + (t ? '<i class="td" style="width:' + pc(t) + '"></i>' : "") + "</span></span>" +
       '<span class="n">' + r.n + (t ? '<small class="td">+' + t + " today</small>" : "<small>win" + (r.n === 1 ? "" : "s") + "</small>") + "</span>" +
@@ -205,14 +221,15 @@ const render = () => {
 };
 
 const topOf = o => { const best = Math.max(0, ...Object.values(o || {}).map(n => Number(n) || 0)); return { best, names: best ? Object.keys(o).filter(id => (Number(o[id]) || 0) === best && nameOf(id)).map(nameOf).sort() : [] }; };
-// Every closed month with its champion (tap for its table), and the last 8 weeks as bars.
+const closedList = k => Object.keys(K[k].all).filter(id => K[k].all[id] && K[k].all[id].end).sort((a, b) => K[k].all[b].start - K[k].all[a].start);
+const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w);
+  return '<button type="button" data-m="' + esc(id) + '"' + (view === id ? ' aria-current="true"' : "") + '><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " ›</span></button>"; }).join("");
+// Every closed year and month with its champion (tap for its table), and the last 8 weeks as bars.
 const history = () => {
-  const now = weekOf(Date.now());
-  const wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), closed = Object.keys(per).filter(id => per[id] && per[id].end).sort((a, b) => per[b].start - per[a].start);
-  $("#hist").hidden = !wkeys.length && !closed.length;
-  $("#moBlock").hidden = !closed.length;
-  $("#months").innerHTML = closed.map(id => { const p = per[id], t = topOf(p.w);
-    return '<button type="button" data-m="' + esc(id) + '"' + (view === id ? ' aria-current="true"' : "") + '><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " ›</span></button>"; }).join("");
+  const now = weekOf(Date.now()), wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), ny = closedList("year").length, nm = closedList("month").length;
+  $("#hist").hidden = !wkeys.length && !ny && !nm;
+  $("#yrBlock").hidden = !ny; $("#years").innerHTML = pastRows("year");
+  $("#moBlock").hidden = !nm; $("#months").innerHTML = pastRows("month");
   $("#wkBlock").hidden = !wkeys.length;
   if (!wkeys.length) return;
   const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
@@ -225,53 +242,58 @@ const history = () => {
   }).join("") + '<line x1="0" x2="' + W + '" y1="' + H + '" y2="' + H + '" stroke="#E5E0D3"/></svg>';
 };
 
-// +1 / −1 for a player in the open month (and all time, and this week). −1 never goes below 0 in the open month.
+// +1 / −1 for a player: needs an open month; also counts in the open year (if any), all time, this week and today.
+// A count never goes below 0.
 const bump = async (id, d) => {
   const o = open(); if (!o) return;
-  const pid = cur, name = nameOf(id), was = Number((o.w || {})[id]) || 0, all = Number(wins[id]) || 0;
+  const pid = cur(), name = nameOf(id), was = Number((o.w || {})[id]) || 0, all = Number(wins[id]) || 0;
   if (d < 0 && was <= 0) return;
+  const y = openOf("year"), yid = K.year.cur, yWas = y ? Number((y.w || {})[id]) || 0 : 0, yd = !y || (d < 0 && yWas <= 0) ? 0 : d;
   const wk = weekOf(Date.now()), wkWas = Number((weeks[wk] || {})[id]) || 0, wd = d < 0 && wkWas <= 0 ? 0 : d;
   const dy = dayOf(Date.now()), dyWas = Number((days[dy] || {})[id]) || 0, dd = d < 0 && dyWas <= 0 ? 0 : d;
-  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; days[dy] = { ...(days[dy] || {}), [id]: dyWas + dd }; render();
+  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; if (yd) y.w = { ...(y.w || {}), [id]: yWas + yd };
+  weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; days[dy] = { ...(days[dy] || {}), [id]: dyWas + dd }; render();
   try {
-    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), ...(dd ? { dy: { [dy]: { [id]: increment(dd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
-    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, period: pid });
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(yd ? { yr: { [yid]: { w: { [id]: increment(yd) } } } } : {}),
+      ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), ...(dd ? { dy: { [dy]: { [id]: increment(dd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
+    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, period: pid, year: yd ? yid : "" });
     toast(name + (d > 0 ? " +1 · " : " −1 · ") + (was + d) + " in " + o.name, () => bump(id, -d));
-  } catch (e) { o.w[id] = was; wins[id] = all; weeks[wk][id] = wkWas; days[dy][id] = dyWas; render(); dbErr(e); }
+  } catch (e) { o.w[id] = was; wins[id] = all; if (yd) y.w[id] = yWas; weeks[wk][id] = wkWas; days[dy][id] = dyWas; render(); dbErr(e); }
 };
+const cur = () => K.month.cur;
 
-const openPeriod = async () => {
-  if (open()) return;
-  const name = ($("#pName").value || "").trim().slice(0, 40) || defaultName(), id = "p" + Date.now().toString(36), start = Date.now();
-  $("#pName").blur();
+const openPeriod = async k => {
+  if (openOf(k)) return;
+  const inp = document.querySelector('[data-name="' + k + '"]'), name = ((inp && inp.value) || "").trim().slice(0, 40) || defaultName(k), id = K[k].id + Date.now().toString(36), start = Date.now();
+  if (inp) inp.blur();
   try {
-    await setDoc(doc(db, "wins", "board"), { cur: id, per: { [id]: { name, start, w: {} } }, at: start, by: BY }, { merge: true });
-    audit("wins.open", "Opened " + name, { period: id }); view = "cur"; toast(name + " is open. Everyone starts from 0.");
+    await setDoc(doc(db, "wins", "board"), { [K[k].curKey]: id, [K[k].allKey]: { [id]: { name, start, w: {} } }, at: start, by: BY }, { merge: true });
+    audit("wins.open", "Opened " + name, { [k]: id }); view = K[k].view; toast(name + " is open. Everyone starts from 0.");
   } catch (e) { dbErr(e); }
 };
-const closePeriod = async () => {
-  const o = open(); if (!o) return;
-  if (!closing) { closing = true; render(); setTimeout(() => { if (closing) { closing = false; render(); } }, 4000); return; }
-  closing = false;
-  const id = cur, t = topOf(o.w);
+const closePeriod = async k => {
+  const o = openOf(k); if (!o) return;
+  if (closing !== k) { closing = k; render(); setTimeout(() => { if (closing === k) { closing = ""; render(); } }, 4000); return; }
+  closing = "";
+  const id = K[k].cur, t = topOf(o.w);
   try {
-    await setDoc(doc(db, "wins", "board"), { cur: "", per: { [id]: { end: Date.now() } }, at: Date.now(), by: BY }, { merge: true });
-    audit("wins.close", "Closed " + o.name + (t.names.length ? ", won by " + t.names.join(", ") + " with " + t.best : ""), { period: id });
+    await setDoc(doc(db, "wins", "board"), { [K[k].curKey]: "", [K[k].allKey]: { [id]: { end: Date.now() } }, at: Date.now(), by: BY }, { merge: true });
+    audit("wins.close", "Closed " + o.name + (t.names.length ? ", won by " + t.names.join(", ") + " with " + t.best : ""), { [k]: id });
     toast(o.name + " closed" + (t.names.length ? ". Champion: " + t.names.join(", ") : ""));
   } catch (e) { dbErr(e); }
 };
 
 if (ADMIN) {
   $("#list").addEventListener("click", e => { const b = e.target.closest(".ed button"); if (b && !b.disabled) bump(b.dataset.id, Number(b.dataset.d)); });
-  $("#adm").addEventListener("click", e => { if (e.target.id === "openP") openPeriod(); if (e.target.id === "closeP") closePeriod(); });
-  $("#adm").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pName") openPeriod(); });
+  $("#adm").addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; if (t.dataset.open) openPeriod(t.dataset.open); if (t.dataset.close) closePeriod(t.dataset.close); });
+  $("#adm").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.name) openPeriod(e.target.dataset.name); });
 }
 document.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
-$("#months").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) { view = b.dataset.m; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
-$("#backNow").addEventListener("click", () => { view = "cur"; render(); });
+$("#hist").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) { view = b.dataset.m; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
+$("#backNow").addEventListener("click", () => { view = K.year.all[view] ? "year" : "cur"; render(); });
 
 onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {};
-  wins = d.w || {}; weeks = d.wk || {}; days = d.dy || {}; per = d.per || {}; cur = d.cur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+  wins = d.w || {}; weeks = d.wk || {}; days = d.dy || {}; K.month.all = d.per || {}; K.month.cur = d.cur || ""; K.year.all = d.yr || {}; K.year.cur = d.ycur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
 
 fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
