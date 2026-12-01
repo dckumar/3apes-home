@@ -250,7 +250,7 @@ window.APES_ME = {
         </div>
         <div class="more" hidden>
           <div class="row"><h3>Wins</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-          <p>The club scoreboard. Every game you win is one point, no matter who you played against. The table closes at the end of each month, and past months are kept.</p>
+          <p>The club scoreboard. Every game you win is one point, no matter who you played against. The admin opens a month and closes it whenever it's done, and past months are kept with their champion.</p>
           <p>Only the admin keeps score, so if a win is missing, tell the admin.</p>
           <span class="go" style="color:#7A5A1E">See the scoreboard <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
@@ -505,26 +505,29 @@ window.APES_ME = {
   check(); setInterval(check, 30000);
   document.addEventListener("visibilitychange", check);
 })();
-// "Wins": this month's top three (wins/board.mo["YYYY-MM"] = { playerId: count }, kept by the admin on 3apes.club/wins; the table closes monthly).
+// "Wins": the open month's top three, or last month's champion when none is open.
+// wins/board = { w, cur: periodId, per: { periodId: { name, start, end?, w: { playerId: count } } } }, kept by the admin on 3apes.club/wins.
 (function () {
   var base = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/";
   var chip = document.getElementById("winsChip"), txt = document.getElementById("winsTxt"), box = document.getElementById("winsTop");
   var num = function (v) { return +((v || {}).integerValue || (v || {}).doubleValue || 0); };
+  var F = function (v) { return ((v || {}).mapValue || {}).fields || {}; };
   var check = function () {
     Promise.all([fetch(base + "club/roster").then(function (r) { return r.json(); }), fetch(base + "wins/board", { cache: "no-store" }).then(function (r) { return r.status === 404 ? {} : r.json(); })]).then(function (a) {
-      var mo = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7), month = new Date(mo + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", timeZone: "UTC" });
-      var ros = (((a[0].fields || {}).players || {}).mapValue || {}).fields || {}, w = ((((((a[1].fields || {}).mo || {}).mapValue || {}).fields || {})[mo] || {}).mapValue || {}).fields || {};
-      var rows = Object.keys(w).map(function (id) { var v = ((ros[id] || {}).mapValue || {}).fields || {}; return { name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue, n: num(w[id]) }; })
+      var ros = F((a[0].fields || {}).players), bf = a[1].fields || {}, per = F(bf.per), cur = (bf.cur || {}).stringValue || "";
+      var pick = per[cur] ? cur : Object.keys(per).filter(function (id) { return F(per[id]).end; }).sort(function (x, y) { return num(F(per[y]).start) - num(F(per[x]).start); })[0];
+      if (!pick) return;
+      var p = F(per[pick]), name = (p.name || {}).stringValue || "This month", w = F(p.w), live = pick === cur;
+      var rows = Object.keys(w).map(function (id) { var v = F(ros[id]); return { name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue, n: num(w[id]) }; })
         .filter(function (r) { return r.name && !r.removed && r.n > 0; }).sort(function (x, y) { return y.n - x.n || x.name.localeCompare(y.name); });
-      if (!rows.length) { txt.textContent = "One point for every game won. " + month + "'s table is open."; return; }
       var total = rows.reduce(function (s, r) { return s + r.n; }, 0);
-      chip.textContent = total + " win" + (total === 1 ? "" : "s") + " in " + month.slice(0, 3); chip.style.color = "#1F4D3A"; chip.style.background = "#E9F0EA";
-      txt.textContent = rows[0].name + " leads " + month + ".";
+      chip.textContent = live ? name + " · open" : name + " · closed"; chip.style.color = live ? "#1F4D3A" : "#7A5A1E"; chip.style.background = live ? "#E9F0EA" : "#F6ECD8";
+      txt.textContent = !rows.length ? (live ? name + " is open. No wins yet." : "") : live ? rows[0].name + " leads with " + rows[0].n + " of " + total + " wins." : "🏆 " + rows[0].name + " won " + name + ".";
       box.innerHTML = ""; var rank = 0, prev = null;
       rows.slice(0, 3).forEach(function (r, i) { if (r.n !== prev) { rank = i + 1; prev = r.n; }
         var li = document.createElement("li"), m = document.createElement("i"), s = document.createElement("span"), b = document.createElement("b");
         m.textContent = rank; s.textContent = r.name; b.textContent = r.n; li.appendChild(m); li.appendChild(s); li.appendChild(b); box.appendChild(li); });
-      box.hidden = false;
+      box.hidden = !rows.length;
     }).catch(function () {});
   };
   check();

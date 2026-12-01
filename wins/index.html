@@ -31,8 +31,14 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .sub{margin:0 0 14px;color:var(--muted);font-size:15px}
 .count{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;font-size:14px;color:var(--muted)}
 .count b{color:var(--green)}
-.adm{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#F6ECD8;color:var(--brown);font-size:14px;font-weight:600}
-.adm a{color:inherit}
+.adm{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px;border-radius:14px;background:#F6ECD8;color:var(--brown);font-size:14px;font-weight:600}
+.adm .ln{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.adm .ln span{flex:1 1 180px}
+.adm input{flex:1 1 160px;min-height:44px;border:1px solid #D9C8A4;border-radius:10px;padding:0 12px;font:500 15px Inter,sans-serif;color:var(--ink);background:#fff}
+.adm button{min-height:44px;border-radius:10px;border:1px solid var(--green);background:var(--green);color:var(--ivory);font:600 14px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.adm button.cl{background:#fff;color:#9B2C1F;border-color:#E2C3BC}
+.adm button.cl.sure{background:#9B2C1F;color:#fff;border-color:#9B2C1F}
+.adm small{font-weight:500;color:#8A6A2E}
 .list{display:flex;flex-direction:column;gap:8px}
 .r{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 10px 8px 8px;min-height:58px}
 .r .rk{flex:none;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;background:#F0ECE2;color:#8C958F}
@@ -63,7 +69,7 @@ h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
 .weeks button[aria-current]{background:#FFFBF0}
 .past{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 8px 8px 12px;border-radius:12px;background:#F6ECD8;color:var(--brown);font-weight:600;font-size:14px}
 .past button{border:0;background:#fff;color:var(--green);border-radius:9px;min-height:36px;padding:0 10px;font:600 13px Inter,sans-serif;cursor:pointer}
-.weeks .d{flex:none;width:118px;color:var(--muted);white-space:nowrap}.weeks .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weeks .t b{color:var(--ink)}
+.weeks .d{flex:none;width:128px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weeks .d small{display:block;font-weight:400;font-size:12px;color:var(--muted)}.weeks .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weeks .t b{color:var(--ink)}
 .weeks .g{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
@@ -82,16 +88,16 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
     <a class="back" href="../">‹ Home</a>
   </header>
   <h1>Wins</h1>
-  <p class="sub">One point for every game won. The table closes at the end of each month. Only the admin keeps score.</p>
-  <div class="adm" id="adm" hidden>You're the admin: tap + when someone wins a game, − to fix a mistake. Wins go into this month.</div>
-  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="month" aria-pressed="true">This month</button><button type="button" data-v="week" aria-pressed="false">This week</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
-  <div class="past" id="pastBar" hidden><span id="pastT"></span><button type="button" id="backNow">Back to this month</button></div>
+  <p class="sub" id="lead">One point for every game won. The admin opens a month, keeps score, and closes it whenever it's done.</p>
+  <div class="adm" id="adm" hidden></div>
+  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="week" aria-pressed="false">This week</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
+  <div class="past" id="pastBar" hidden><span id="pastT"></span><button type="button" id="backNow">Back</button></div>
   <div class="count"><span id="tot"></span><span id="cnt"></span></div>
   <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
   <section id="hist" hidden>
     <div id="moBlock" hidden>
       <h2>Past months</h2>
-      <p class="sub">Each month's champion. Tap a month to see its final table.</p>
+      <p class="sub">Each closed month's champion. Tap one to see its final table.</p>
       <div class="weeks" id="months"></div>
     </div>
     <div id="wkBlock" hidden>
@@ -114,22 +120,31 @@ const db = getFirestore(initializeApp({
   storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
 }));
 
-// The whole scoreboard is one doc: wins/board = { w: { playerId: count }, wk: { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }, at, by }.
-// mo: { "YYYY-MM": { playerId: count } } is each month's table (the club closes monthly).
-// w is the all-time total; wk keeps each week's wins for the week-by-week chart. Only an admin can write it (firestore.rules).
+// The whole scoreboard is one doc, wins/board (only an admin can write it, see firestore.rules):
+//   w:   { playerId: count }                      all-time wins
+//   cur: periodId or ""                           the month that's open now ("" = none open)
+//   per: { periodId: { name, start, end?, w: { playerId: count } } }
+//        a "month" is opened and closed by the admin whenever they like, not by the calendar
+//   wk:  { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }   for the week-by-week chart
 const $ = s => document.querySelector(s);
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = (ME && ME.pid) || APES_ME.get();
-let people = [], wins = {}, weeks = {}, months = {}, loaded = false, view = "month";
+const BY = (ME && ME.name) || "Admin";
+let people = [], wins = {}, weeks = {}, per = {}, cur = "", loaded = false, view = "cur", closing = false;
 // Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
 const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-const range = k => { const e = addDays(k, 6); return k.slice(5, 7) === e.slice(5, 7) ? +k.slice(8) + "–" + short(e) : short(k) + " – " + short(e); };
+const dateOf = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const sumOf = o => Object.values(o || {}).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
 const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
-const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: (ME && ME.name) || "Admin", byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
+const open = () => (cur && per[cur]) || null;
+// Default name for a new month: the calendar month it starts in, e.g. "December 2026" (editable before opening).
+const defaultName = () => { const n = new Date(Date.now() + 5.5 * 3600e3).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  const used = Object.values(per).filter(p => p && (p.name === n || String(p.name).startsWith(n + " ("))).length; return used ? n + " (" + (used + 1) + ")" : n; };
+const span = p => dateOf(p.start) + " – " + (p.end ? dateOf(p.end) : "now");
+const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: BY, byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
 
 let toastT;
 const toast = (t, undo) => {
@@ -139,20 +154,33 @@ const toast = (t, undo) => {
 };
 const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "Only the admin can change the scoreboard." : "Can't reach the database. Check your connection."); };
 
-// The scoreboard closes each calendar month: "This month" is the live table; past months stay as a record.
-const monthOf = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 7);
-const monthName = (k, yr) => new Date(k + "-01T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: yr === false ? undefined : "numeric", timeZone: "UTC" });
-const sourceOf = v => v === "all" ? wins : v === "week" ? (weeks[weekOf(Date.now())] || {}) : v === "month" ? (months[monthOf(Date.now())] || {}) : (months[v] || {});
+// The admin's bar: open a month (with a name), or close the one that's open.
+const adminBar = () => {
+  if (!ADMIN) return;
+  const a = $("#adm"), o = open(); a.hidden = false;
+  if (document.activeElement && a.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe what's being typed
+  a.innerHTML = o
+    ? '<div class="ln"><span>' + esc(o.name) + ' is open <small>since ' + dateOf(o.start) + '</small></span><button type="button" class="cl' + (closing ? " sure" : "") + '" id="closeP">' + (closing ? "Tap again to close" : "Close month") + "</button></div>" +
+      "<small>Tap + when someone wins a game, − to fix a mistake. Closing freezes the table and names the champion.</small>"
+    : '<div class="ln"><span>No month is open, so wins can\'t be added.</span></div><div class="ln"><input id="pName" maxlength="40" value="' + esc(defaultName()) + '" aria-label="Name for the new month"><button type="button" id="openP">Open month</button></div>' +
+      "<small>Everyone starts from 0. Close it whenever you like.</small>";
+};
+
 const render = () => {
+  adminBar();
   if (!people.length || !loaded) return;
-  const src = sourceOf(view), past = /^\d{4}-\d{2}$/.test(view);
+  const o = open(), past = view !== "cur" && view !== "week" && view !== "all";
+  const shown = view === "cur" ? o : past ? per[view] : null;
+  const src = view === "all" ? wins : view === "week" ? (weeks[weekOf(Date.now())] || {}) : (shown && shown.w) || {};
   const rows = people.map(p => ({ ...p, n: Math.max(0, Number(src[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0);
-  $("#tot").innerHTML = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> " + ({ all: "since we started", week: "since Monday", month: "in " + monthName(monthOf(Date.now()), false) }[view] || "in " + esc(monthName(view)));
-  $("#cnt").textContent = people.length + " players";
-  $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = monthName(view) + " (closed)";
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
-  const edit = ADMIN && !past;
+  $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = per[view].name + " · closed " + dateOf(per[view].end);
+  const games = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> ";
+  $("#tot").innerHTML = view === "all" ? games + "since we started" : view === "week" ? games + "since Monday" : shown ? games + "in " + esc(shown.name) + (past ? "" : " · since " + dateOf(shown.start)) : "No month is open right now";
+  $("#cnt").textContent = people.length + " players";
+  if (view === "cur" && !o) { $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a month above to start keeping score." : "The admin hasn't opened a new month yet. Past months are below.") + "</div>"; history(); return; }
+  const edit = ADMIN && view === "cur" && o;
   let rank = 0, prev = null;
   $("#list").innerHTML = rows.map((r, i) => {
     if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
@@ -160,58 +188,79 @@ const render = () => {
     return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
       '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar"><i style="width:' + (top ? Math.round(r.n / top * 100) : 0) + '%"></i></span></span>' +
       '<span class="n">' + r.n + "<small>win" + (r.n === 1 ? "" : "s") + "</small></span>" +
-      (edit ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + ((Number((months[monthOf(Date.now())] || {})[r.id]) || 0) > 0 ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
+      (edit ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + (r.n > 0 ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
       "</div>";
   }).join("");
   history();
 };
 
 const topOf = o => { const best = Math.max(0, ...Object.values(o || {}).map(n => Number(n) || 0)); return { best, names: best ? Object.keys(o).filter(id => (Number(o[id]) || 0) === best && nameOf(id)).map(nameOf).sort() : [] }; };
-// Last 8 weeks as bars (games won that week), and every closed month with its champion. Tap a month to see its table.
+// Every closed month with its champion (tap for its table), and the last 8 weeks as bars.
 const history = () => {
-  const now = weekOf(Date.now()), cur = monthOf(Date.now());
-  const wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), mkeys = Object.keys(months).filter(k => k < cur && sumOf(months[k]) > 0).sort().reverse();
-  $("#hist").hidden = !wkeys.length && !mkeys.length;
+  const now = weekOf(Date.now());
+  const wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), closed = Object.keys(per).filter(id => per[id] && per[id].end).sort((a, b) => per[b].start - per[a].start);
+  $("#hist").hidden = !wkeys.length && !closed.length;
+  $("#moBlock").hidden = !closed.length;
+  $("#months").innerHTML = closed.map(id => { const p = per[id], t = topOf(p.w);
+    return '<button type="button" data-m="' + esc(id) + '"' + (view === id ? ' aria-current="true"' : "") + '><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " ›</span></button>"; }).join("");
   $("#wkBlock").hidden = !wkeys.length;
-  if (wkeys.length) {
-    const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
-    const tot = last.map(k => sumOf(weeks[k])), max = Math.max(1, ...tot), W = 340, H = 150, bw = 30, gap = (W - bw * 8) / 8;
-    $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" role="img" aria-label="Games won in each of the last 8 weeks">' + last.map((k, i) => {
-      const h = Math.round(tot[i] / max * (H - 20)), x = gap / 2 + i * (bw + gap), y = H - h, c = k === now;
-      return (tot[i] ? '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="5" fill="' + (c ? "#E3B04B" : "#1F4D3A") + '"/>' +
-        '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#1C2420">' + tot[i] + "</text>" : '<rect x="' + x + '" y="' + (H - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#E5E0D3"/>') +
-        '<text x="' + (x + bw / 2) + '" y="' + (H + 18) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="' + (c ? "#7A5A1E" : "#4C5A52") + '"' + (c ? ' font-weight="600"' : "") + ">" + (c ? "This wk" : short(k)) + "</text>";
-    }).join("") + '<line x1="0" x2="' + W + '" y1="' + H + '" y2="' + H + '" stroke="#E5E0D3"/></svg>';
-  }
-  $("#moBlock").hidden = !mkeys.length;
-  $("#months").innerHTML = mkeys.map(k => { const t = topOf(months[k]);
-    return '<button type="button" data-m="' + k + '"' + (view === k ? ' aria-current="true"' : "") + '><span class="d">' + esc(monthName(k)) + '</span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "") + '</span><span class="g">' + sumOf(months[k]) + " won ›</span></button>"; }).join("");
+  if (!wkeys.length) return;
+  const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
+  const tot = last.map(k => sumOf(weeks[k])), max = Math.max(1, ...tot), W = 340, H = 150, bw = 30, gap = (W - bw * 8) / 8;
+  $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" role="img" aria-label="Games won in each of the last 8 weeks">' + last.map((k, i) => {
+    const h = Math.round(tot[i] / max * (H - 20)), x = gap / 2 + i * (bw + gap), y = H - h, c = k === now;
+    return (tot[i] ? '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="5" fill="' + (c ? "#E3B04B" : "#1F4D3A") + '"/>' +
+      '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#1C2420">' + tot[i] + "</text>" : '<rect x="' + x + '" y="' + (H - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#E5E0D3"/>') +
+      '<text x="' + (x + bw / 2) + '" y="' + (H + 18) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="' + (c ? "#7A5A1E" : "#4C5A52") + '"' + (c ? ' font-weight="600"' : "") + ">" + (c ? "This wk" : short(k)) + "</text>";
+  }).join("") + '<line x1="0" x2="' + W + '" y1="' + H + '" y2="' + H + '" stroke="#E5E0D3"/></svg>';
 };
 
+// +1 / −1 for a player in the open month (and all time, and this week). −1 never goes below 0 in the open month.
 const bump = async (id, d) => {
-  const name = nameOf(id), was = Number(wins[id]) || 0;
-  // A win counts in this month and this week (India time). −1 only takes back a win from this month, never below 0.
-  const mo = monthOf(Date.now()), moWas = Number((months[mo] || {})[id]) || 0;
-  if (d < 0 && (was <= 0 || moWas <= 0)) return;
+  const o = open(); if (!o) return;
+  const pid = cur, name = nameOf(id), was = Number((o.w || {})[id]) || 0, all = Number(wins[id]) || 0;
+  if (d < 0 && was <= 0) return;
   const wk = weekOf(Date.now()), wkWas = Number((weeks[wk] || {})[id]) || 0, wd = d < 0 && wkWas <= 0 ? 0 : d;
-  wins[id] = was + d; months[mo] = { ...(months[mo] || {}), [id]: moWas + d }; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; render();
+  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; render();
   try {
-    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, mo: { [mo]: { [id]: increment(d) } }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), at: Date.now(), by: (ME && ME.name) || "Admin" }, { merge: true });
-    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, month: mo });
-    toast(name + (d > 0 ? " +1 · " : " −1 · ") + (moWas + d) + " this month", () => bump(id, -d));
-  } catch (e) { wins[id] = was; months[mo][id] = moWas; weeks[wk][id] = wkWas; render(); dbErr(e); }
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
+    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, period: pid });
+    toast(name + (d > 0 ? " +1 · " : " −1 · ") + (was + d) + " in " + o.name, () => bump(id, -d));
+  } catch (e) { o.w[id] = was; wins[id] = all; weeks[wk][id] = wkWas; render(); dbErr(e); }
+};
+
+const openPeriod = async () => {
+  if (open()) return;
+  const name = ($("#pName").value || "").trim().slice(0, 40) || defaultName(), id = "p" + Date.now().toString(36), start = Date.now();
+  $("#pName").blur();
+  try {
+    await setDoc(doc(db, "wins", "board"), { cur: id, per: { [id]: { name, start, w: {} } }, at: start, by: BY }, { merge: true });
+    audit("wins.open", "Opened " + name, { period: id }); view = "cur"; toast(name + " is open. Everyone starts from 0.");
+  } catch (e) { dbErr(e); }
+};
+const closePeriod = async () => {
+  const o = open(); if (!o) return;
+  if (!closing) { closing = true; render(); setTimeout(() => { if (closing) { closing = false; render(); } }, 4000); return; }
+  closing = false;
+  const id = cur, t = topOf(o.w);
+  try {
+    await setDoc(doc(db, "wins", "board"), { cur: "", per: { [id]: { end: Date.now() } }, at: Date.now(), by: BY }, { merge: true });
+    audit("wins.close", "Closed " + o.name + (t.names.length ? ", won by " + t.names.join(", ") + " with " + t.best : ""), { period: id });
+    toast(o.name + " closed" + (t.names.length ? ". Champion: " + t.names.join(", ") : ""));
+  } catch (e) { dbErr(e); }
 };
 
 if (ADMIN) {
-  $("#adm").hidden = false;
   $("#list").addEventListener("click", e => { const b = e.target.closest(".ed button"); if (b && !b.disabled) bump(b.dataset.id, Number(b.dataset.d)); });
+  $("#adm").addEventListener("click", e => { if (e.target.id === "openP") openPeriod(); if (e.target.id === "closeP") closePeriod(); });
+  $("#adm").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pName") openPeriod(); });
 }
-
 document.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
 $("#months").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) { view = b.dataset.m; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
-$("#backNow").addEventListener("click", () => { view = "month"; render(); });
+$("#backNow").addEventListener("click", () => { view = "cur"; render(); });
 
-onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {}; wins = d.w || {}; weeks = d.wk || {}; months = d.mo || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {};
+  wins = d.w || {}; weeks = d.wk || {}; per = d.per || {}; cur = d.cur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
 
 fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
