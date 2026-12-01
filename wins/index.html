@@ -34,7 +34,7 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .adm{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px;border-radius:14px;background:#F6ECD8;color:var(--brown);font-size:14px;font-weight:600}
 .adm .ln{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .adm .ln span{flex:1 1 180px}
-.adm input{flex:1 1 160px;min-height:44px;border:1px solid #D9C8A4;border-radius:10px;padding:0 12px;font:500 15px Inter,sans-serif;color:var(--ink);background:#fff}
+.adm select{flex:1 1 160px;appearance:auto;min-height:44px;border:1px solid #D9C8A4;border-radius:10px;padding:0 12px;font:500 15px Inter,sans-serif;color:var(--ink);background:#fff}
 .adm button{min-height:44px;border-radius:10px;border:1px solid var(--green);background:var(--green);color:var(--ivory);font:600 14px Inter,sans-serif;padding:0 14px;cursor:pointer}
 .adm button.cl{background:#fff;color:#9B2C1F;border-color:#E2C3BC}
 .adm button.cl.sure{background:#9B2C1F;color:#fff;border-color:#9B2C1F}
@@ -144,13 +144,15 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = (ME && ME.pid) || APES_ME.get();
 const BY = (ME && ME.name) || "Admin";
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 let people = [], wins = {}, weeks = {}, days = {}, loaded = false, view = "cur", closing = "";
 // Months and years work the same way: the admin opens one with a name and closes it whenever they like.
 const K = {
   month: { cur: "", all: {}, curKey: "cur", allKey: "per", id: "p", word: "month", view: "cur",
-    def: () => new Date(Date.now() + 5.5 * 3600e3).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) },
+    def: () => MONTHS[new Date(Date.now() + 5.5 * 3600e3).getUTCMonth()], choices: () => MONTHS },
   year: { cur: "", all: {}, curKey: "ycur", allKey: "yr", id: "y", word: "year", view: "year",
-    def: () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4) }
+    def: () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4),
+    choices: () => { const y = +new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4); return [y - 1, y, y + 1, y + 2].map(String); } }
 };
 // Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
 // Today (India time) as YYYY-MM-DD; today's wins sit on top of each bar, and merge into it tomorrow.
@@ -164,8 +166,8 @@ const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
 const openOf = k => (K[k].cur && K[k].all[K[k].cur]) || null;
 const open = () => openOf("month");
 const pastOf = id => K.month.all[id] || K.year.all[id] || null;
-// Default name: the calendar month or year it starts in, e.g. "December 2026" or "2026" (editable before opening).
-const defaultName = k => { const n = K[k].def(), used = Object.values(K[k].all).filter(p => p && (p.name === n || String(p.name).startsWith(n + " ("))).length; return used ? n + " (" + (used + 1) + ")" : n; };
+// A month is picked from a list (January to December), a year likewise (last year to two years ahead); the current one is pre-picked.
+const defaultName = k => K[k].def();
 const span = p => dateOf(p.start) + " – " + (p.end ? dateOf(p.end) : "now");
 const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: BY, byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
 
@@ -181,11 +183,11 @@ const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied"
 const adminBar = () => {
   if (!ADMIN) return;
   const a = $("#adm"); a.hidden = false;
-  if (document.activeElement && a.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe what's being typed
+  if (document.activeElement && a.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return; // don't reset a list someone is picking from
   const row = k => { const o = openOf(k), w = K[k].word;
     return o
       ? '<div class="ln"><span>' + esc(o.name) + ' is open <small>since ' + dateOf(o.start) + '</small></span><button type="button" class="cl' + (closing === k ? " sure" : "") + '" data-close="' + k + '">' + (closing === k ? "Tap again to close" : "Close " + w) + "</button></div>"
-      : '<div class="ln"><span>No ' + w + " is open.</span></div>" + '<div class="ln"><input data-name="' + k + '" maxlength="40" value="' + esc(defaultName(k)) + '" aria-label="Name for the new ' + w + '"><button type="button" data-open="' + k + '">Open ' + w + "</button></div>"; };
+      : '<div class="ln"><span>No ' + w + " is open.</span></div>" + '<div class="ln"><select data-name="' + k + '" aria-label="Which ' + w + ' to open">' + K[k].choices().map(c => '<option' + (c === defaultName(k) ? " selected" : "") + ">" + c + "</option>").join("") + '</select><button type="button" data-open="' + k + '">Open ' + w + "</button></div>"; };
   a.innerHTML = row("month") + '<hr>' + row("year") +
     "<small>" + (open() ? "Tap + when someone wins a game, − to fix a mistake. Wins count in the open month" + (openOf("year") ? " and year" : "") + "." : "Open a month to add wins.") + " Closing freezes the table and names the champion.</small>";
 };
@@ -264,7 +266,7 @@ const cur = () => K.month.cur;
 
 const openPeriod = async k => {
   if (openOf(k)) return;
-  const inp = document.querySelector('[data-name="' + k + '"]'), name = ((inp && inp.value) || "").trim().slice(0, 40) || defaultName(k), id = K[k].id + Date.now().toString(36), start = Date.now();
+  const inp = document.querySelector('[data-name="' + k + '"]'), name = (inp && K[k].choices().indexOf(inp.value) >= 0 && inp.value) || defaultName(k), id = K[k].id + Date.now().toString(36), start = Date.now();
   if (inp) inp.blur();
   try {
     await setDoc(doc(db, "wins", "board"), { [K[k].curKey]: id, [K[k].allKey]: { [id]: { name, start, w: {} } }, at: start, by: BY }, { merge: true });
