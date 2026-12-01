@@ -126,7 +126,7 @@ const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.lengt
 let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600); };
 const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
 
-const S = { tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, lock: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+const S = { tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, lock: {}, live: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
 const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: ME.name || "Admin", byId: ME.pid || "admin",
   device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
 
@@ -138,7 +138,7 @@ if (!ME.admin) { $("#login").hidden = false; $("#notAdmin").textContent = `You'r
 else {
   $("#panel").hidden = false;
   const watch = (path, key) => S.unsubs.push(onSnapshot(doc(db, path), s => { S[key] = s.exists() ? s.data() : {}; render(); }, failed));
-  watch("club/roster", "roster"); watch("club/lock", "lock"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
+  watch("club/roster", "roster"); watch("club/lock", "lock"); watch("club/live", "live"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
   S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
 }
@@ -150,6 +150,13 @@ const lockCard = () => { const on = !!S.lock.on, rows = players(), withEmail = r
   return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>Sign-in lock</h2><span class="tag ${on ? "on" : "none"}">${on ? "On" : "Off"}</span></div>
     <p class="note">${on ? `On: only players with an email below can open the club apps. ${rows.length - withEmail} of ${rows.length} players can't get in yet.` : `Off: anyone with the link can use the club apps, as before. Turn it on once everyone's email is in. ${withEmail} of ${rows.length} players have one now.`}</p>
     <button type="button" class="${on ? "x" : "go"}" id="lockBtn">${on ? "Turn the lock off" : "Turn the lock on"}</button></section>`; };
+// Live courts on/off: club/live = { on } (missing = on). Super Admin only (Chethan's own login); the rules check the same.
+const SUPER_UID = "tW5ulAmhJSXZt63CGYc5S1B2z8n2";
+const isSuper = () => ME && ME.uid === SUPER_UID;
+const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== false;
+  return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>Live courts</h2><span class="tag ${on ? "on" : "off"}">${on ? "On" : "Off"}</span></div>
+    <p class="note">${on ? "On: players can stream a court and watch at 3apes.club/live, and the home page shows the Live courts card." : "Off: 3apes.club/live shows \"Live streaming is off\", nobody can start a stream, and the Live courts card and Now live banner are hidden on the home page."} Only you (Super Admin) see this switch.</p>
+    <button type="button" class="${on ? "x" : "go"}" id="liveBtn">${on ? "Turn Live courts off" : "Turn Live courts on"}</button></section>`; };
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
 const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
 const emailsOf = pid => Object.keys(S.access).filter(k => S.access[k] && S.access[k].pid === pid);
@@ -162,7 +169,7 @@ function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
   if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
-  if (S.tab === "dash") { v.innerHTML = dashView(); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
+  if (S.tab === "dash") { v.innerHTML = liveCard() + dashView(); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
@@ -347,6 +354,10 @@ document.addEventListener("click", async e => {
       b.set(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true });
       emailsOf(d.rmPlayer).forEach(e => b.delete(doc(db, "access", e)));
       await b.commit(); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
+    if (t.id === "liveBtn") { if (!isSuper()) return; const on = S.live.on === false;
+      if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
+      await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.email });
+      audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
     if (t.id === "lockBtn") { const on = !S.lock.on;
       if (on) {
         const mine = S.access[ME.email];

@@ -71,6 +71,10 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 #cam .wl{top:calc(60px + env(safe-area-inset-top));left:14px;right:auto}
 .hint{flex:none;text-align:center;color:var(--soft);font-size:13px;padding:0 16px 8px}
 /* empty state */
+#off{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
+#off h1{margin:0;font:500 28px/1.2 Fraunces,Georgia,serif}
+#off p{margin:0;color:var(--soft);max-width:340px}
+#off a{color:var(--gold);font-weight:600}
 #empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
 #empty h1{margin:0;font:500 28px/1.2 Fraunces,Georgia,serif}
 #empty p{margin:0;color:var(--soft);max-width:340px}
@@ -178,6 +182,13 @@ window.APES_ME = {
     <span class="sp"></span>
     <button class="btn gold" id="goStream" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Stream a court</button>
   </header>
+  <div id="off" hidden>
+    <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect x="4" y="4" width="112" height="72" rx="6" fill="none" stroke="#2C4236" stroke-width="3"/><path d="M4 40h112M60 4v72M32 4v72M88 4v72" stroke="#2C4236" stroke-width="2"/><circle cx="60" cy="40" r="13" fill="#0E1A15" stroke="#B9C8BF" stroke-width="2.5"/><path d="M60 32v8" stroke="#B9C8BF" stroke-width="2.5" stroke-linecap="round"/><path d="M53.5 35.5a9 9 0 1 0 13 0" fill="none" stroke="#B9C8BF" stroke-width="2.5" stroke-linecap="round"/></svg>
+    <h1>Live streaming is off</h1>
+    <p>The club has switched Live courts off for now, so nobody can stream or watch. Check back later.</p>
+    <p id="offAdmin" hidden>You can turn it back on in <a href="../admin/">Admin</a>.</p>
+    <a class="btn" href="../" style="text-decoration:none;color:var(--ivory)">Back to 3apes.club</a>
+  </div>
   <div id="empty">
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect x="4" y="4" width="112" height="72" rx="6" fill="none" stroke="#2C4236" stroke-width="3"/><path d="M4 40h112M60 4v72M32 4v72M88 4v72" stroke="#2C4236" stroke-width="2"/><circle cx="60" cy="40" r="7" fill="#E3B04B"/></svg>
     <h1>No courts are live</h1>
@@ -222,7 +233,7 @@ window.APES_ME = {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-await window.APES_GATE; // signed in as an approved club player (see gate.js)
+const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js)
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
@@ -317,8 +328,21 @@ function whoChanged() {
 const tiles = new Map();             // court -> tile
 const grid = $("#grid");
 
+// The Super Admin can switch the whole app off in Admin: club/live = { on } (missing = on).
+let liveOff = false;
+onSnapshot(doc(db, "club", "live"), s => {
+  const off = s.exists() && s.data().on === false;
+  if (off === liveOff) return;
+  liveOff = off;
+  if (off && S) { stopStream(true); toast("Live courts was switched off, so this phone stopped streaming.", 7000); }
+  if (off) $("#sheet").hidden = true;
+  render();
+}, () => {});
+
 function render() {
-  const on = COURTS.filter(c => isLive(c) && !(S && S.court === c));   // don't watch your own phone
+  $("#off").hidden = !liveOff; $("#goStream").hidden = liveOff;
+  $("#offAdmin").hidden = !(ME && ME.uid === "tW5ulAmhJSXZt63CGYc5S1B2z8n2");
+  const on = liveOff ? [] : COURTS.filter(c => isLive(c) && !(S && S.court === c));   // don't watch your own phone
   for (const [c, t] of tiles) if (!on.includes(c)) dropTile(t);
   on.forEach(c => {
     let t = tiles.get(c);
@@ -334,7 +358,7 @@ function render() {
   });
   const n = on.length;
   grid.className = "n" + Math.min(n, 4);
-  grid.hidden = !n; $("#empty").hidden = !!n; $("#hint").hidden = !n;
+  grid.hidden = !n; $("#empty").hidden = !!n || liveOff; $("#hint").hidden = !n;
   holdWake(!!n || !!S);
 }
 setInterval(render, 5000);
@@ -470,6 +494,7 @@ async function getCam(facing) {
 }
 
 async function startStream(court) {
+  if (liveOff) { $("#sheet").hidden = true; toast("Live courts is switched off."); return; }
   if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startStream(court), { canClose: true, note: "Your name shows on the court's screen." }); return; }
   if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("This browser can't stream. Try Chrome on Android or Safari on iPhone."); return; }
   if (S) await stopStream(true);
