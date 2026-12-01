@@ -145,14 +145,17 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const me = (ME && ME.pid) || APES_ME.get();
 const BY = (ME && ME.name) || "Admin";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const clubYearStart = () => { const d = new Date(Date.now() + 5.5 * 3600e3); return d.getUTCFullYear() - (d.getUTCMonth() < 10 ? 1 : 0); };
+const clubYear = y => y + "–" + String(y + 1).slice(2);
 let people = [], wins = {}, weeks = {}, days = {}, loaded = false, view = "cur", closing = "";
 // Months and years work the same way: the admin opens one with a name and closes it whenever they like.
 const K = {
   month: { cur: "", all: {}, curKey: "cur", allKey: "per", id: "p", word: "month", view: "cur",
     def: () => MONTHS[new Date(Date.now() + 5.5 * 3600e3).getUTCMonth()], choices: () => MONTHS },
   year: { cur: "", all: {}, curKey: "ycur", allKey: "yr", id: "y", word: "year", view: "year",
-    def: () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4),
-    choices: () => { const y = +new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4); return [y - 1, y, y + 1, y + 2].map(String); } }
+    // The club year runs 1 November to 31 October, named like "2026–27".
+    def: () => clubYear(clubYearStart()),
+    choices: () => { const y = clubYearStart(); return [y - 1, y, y + 1, y + 2].map(clubYear); } }
 };
 // Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
 // Today (India time) as YYYY-MM-DD; today's wins sit on top of each bar, and merge into it tomorrow.
@@ -161,7 +164,8 @@ const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.get
 const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const dateOf = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" });
-const sumOf = o => Object.values(o || {}).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
+// Scores can be negative (old records carried a −4), so totals add them as they are.
+const sumOf = o => Object.values(o || {}).reduce((s, n) => s + (Number(n) || 0), 0);
 const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
 const openOf = k => (K[k].cur && K[k].all[K[k].cur]) || null;
 const open = () => openOf("month");
@@ -198,7 +202,7 @@ const render = () => {
   const live = view === "cur" ? open() : view === "year" ? openOf("year") : null, past = view !== "cur" && view !== "year" && view !== "all" ? pastOf(view) : null;
   const shown = live || past, src = view === "all" ? wins : (shown && shown.w) || {};
   // Highest score first. Ties (and a fresh month where everyone is on 0) go by this year's wins, then all-time wins, then name.
-  const yw = (openOf("year") || {}).w || {}, num = (o, id) => Math.max(0, Number((o || {})[id]) || 0);
+  const yw = (openOf("year") || {}).w || {}, num = (o, id) => Number((o || {})[id]) || 0;
   const rows = people.map(p => ({ ...p, n: num(src, p.id) })).sort((a, b) => b.n - a.n || num(yw, b.id) - num(yw, a.id) || num(wins, b.id) - num(wins, a.id) || a.name.localeCompare(b.name));
   const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0), today = days[dayOf(Date.now())] || {}, stack = !!live || view === "all";
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
@@ -214,7 +218,7 @@ const render = () => {
   $("#list").innerHTML = rows.map((r, i) => {
     if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
     const medal = r.n > 0 && rank <= 3 ? " g" + rank : "";
-    const t = stack ? Math.min(r.n, Math.max(0, Number(today[r.id]) || 0)) : 0, pc = v => (top ? v / top * 100 : 0).toFixed(1) + "%";
+    const t = stack ? Math.max(0, Math.min(r.n, Number(today[r.id]) || 0)) : 0, pc = v => (top > 0 ? Math.max(0, v) / top * 100 : 0).toFixed(1) + "%";
     return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
       '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar">' + (r.n - t ? '<i style="width:' + pc(r.n - t) + '"></i>' : "") + (t ? '<i class="td" style="width:' + pc(t) + '"></i>' : "") + "</span></span>" +
       '<span class="n">' + r.n + (t ? '<small class="td">+' + t + " today</small>" : "<small>win" + (r.n === 1 ? "" : "s") + "</small>") + "</span>" +
