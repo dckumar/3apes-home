@@ -127,9 +127,13 @@ input[type=text],input[type=number],input[type=time],select{min-height:48px;padd
 .amts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
 .amts button{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;color:var(--ink)}
 .amts button.on{background:#1F4D3A;border-color:#1F4D3A;color:#F7F4EC}
-.tipgo{display:flex;flex-direction:column;gap:10px;margin-top:16px}
-.tipgo .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.tipgo details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--green);padding:6px 0}
+.tipgo{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.upibox{display:flex;flex-direction:column;gap:2px;margin:14px 0 12px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.upibox small{color:var(--muted);font-size:13px}
+.upiid{font-size:20px;font-weight:600;word-break:break-all;user-select:all;-webkit-user-select:all}
+.steps{margin:14px 0 4px;padding-left:22px;color:var(--muted);font-size:15px;line-height:1.6}
+.qrbox{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.qrbox summary{cursor:pointer;font-size:15px;font-weight:600;color:var(--green);padding:8px 0}
 .qr{display:flex;justify-content:center;align-items:center;min-height:216px;margin-top:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:14px}
 .qr svg{width:200px;height:200px;display:block}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
@@ -495,38 +499,45 @@ const TIPS = [20, 50, 100, 200], TIP_MAX = 5000;
 const tipQuery = (w, amt) => new URLSearchParams({ pa: w.upi.trim(), pn: w.name, am: amt.toFixed(2), cu: "INR", tn: "Tip from 3 Apes" }).toString().replace(/\+/g, "%20");
 function tipCard() {
   const ws = tippable(); if (!ws.length) return "";
-  return `<section class="sec"><h2>Tip a waiter</h2><p class="note" style="margin:4px 0 0">Pick who to thank. It opens your UPI app with their UPI ID filled in.</p>
+  return `<section class="sec"><h2>Tip a waiter</h2><p class="note" style="margin:4px 0 0">Pick who to thank. Copy their UPI ID, then pay in your UPI app.</p>
     <div class="pick">${ws.map(w => `<button type="button" data-tip="${esc(w.id)}" aria-label="Tip ${esc(w.name)}">${esc(w.name)}</button>`).join("")}</div></section>`;
 }
+// UPI apps decline pay links from websites to personal UPI IDs ("declined for security reasons"),
+// so the tip is: copy the UPI ID and pay it in the app, or scan a QR code.
 function renderTipSheet() {
   const T = S.tip, w = T && tippable().find(x => x.id === T.wid);
   if (!w) { S.tip = null; $("#layer").innerHTML = ""; return; }
+  const phone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent || "");
   $("#layer").innerHTML = `<div class="sheet" id="tipSheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="tipt"><h2 id="tipt">Tip ${esc(w.name)}</h2>
-    <p class="note" style="margin:6px 0 0">Goes straight to ${esc(w.name)}'s UPI ID, <b>${esc(w.upi.trim())}</b>. You check and confirm it in your UPI app.</p>
-    <div class="amts">${TIPS.map(a => `<button type="button" data-tipamt="${a}"${a === T.amt ? ` class="on" aria-pressed="true"` : ` aria-pressed="false"`}>₹${a}</button>`).join("")}</div>
-    <label class="f">Other amount<input type="number" id="tipOther" inputmode="numeric" min="1" max="${TIP_MAX}" step="1" placeholder="₹" value="${T.amt && !TIPS.includes(T.amt) ? T.amt : ""}"></label>
-    <div class="tipgo" id="tipGo"></div>
+    <div class="upibox"><small>${esc(w.name)}'s UPI ID</small><span class="upiid">${esc(w.upi.trim())}</span></div>
+    <button class="cta center gold" id="tipCopy" type="button">Copy UPI ID</button>
+    <ol class="steps"><li>Open GPay, PhonePe, Paytm or any UPI app.</li><li>Tap <b>Pay to UPI ID</b> (or Pay anyone) and paste.</li><li>Enter the tip and pay.</li></ol>
+    <details class="qrbox"${phone ? "" : " open"}><summary>Or show a QR code with the amount</summary>
+      <div class="amts">${TIPS.map(a => `<button type="button" data-tipamt="${a}"${a === T.amt ? ` class="on" aria-pressed="true"` : ` aria-pressed="false"`}>₹${a}</button>`).join("")}</div>
+      <label class="f">Other amount<input type="number" id="tipOther" inputmode="numeric" min="1" max="${TIP_MAX}" step="1" placeholder="₹" value="${T.amt && !TIPS.includes(T.amt) ? T.amt : ""}"></label>
+      <div class="tipgo" id="tipGo"></div></details>
     <button class="btn" id="tipClose" type="button" style="width:100%;margin-top:12px">Close</button></div></div>`;
   renderTipGo();
 }
-// The pay buttons and QR for the amount picked. Redrawn on their own so typing an amount keeps the keyboard up.
+// The QR for the amount picked. Redrawn on its own so typing an amount keeps the keyboard up.
 function renderTipGo() {
   const T = S.tip, w = T && tippable().find(x => x.id === T.wid), box = $("#tipGo"); if (!w || !box) return;
   const amt = Math.round(Number(T.amt) || 0);
   if (!(amt >= 1 && amt <= TIP_MAX)) { T.link = ""; box.innerHTML = `<p class="note">${amt > TIP_MAX ? `Tips go up to ₹${TIP_MAX}.` : "Pick an amount."}</p>`; return; }
-  const q = tipQuery(w, amt), ua = navigator.userAgent || "", ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua);
-  const go = ios ? `<p class="note" style="text-align:center">Pay ₹${amt} with</p><div class="apps">
-      <a class="btn green" href="gpay://upi/pay?${q}">GPay</a><a class="btn green" href="phonepe://pay?${q}">PhonePe</a><a class="btn green" href="paytmmp://pay?${q}">Paytm</a></div>`
-    : `<a class="cta center gold" href="upi://pay?${q}" style="text-decoration:none">Pay ₹${amt} by UPI</a>`;
-  box.innerHTML = go + `<details${ios || android ? "" : " open"}><summary>Show QR code</summary><div class="qr" id="tipQr">Drawing…</div><p class="note" style="margin-top:6px;text-align:center">Scan with any UPI app to pay ${esc(w.name)} ₹${amt}.</p></details>`;
-  T.link = "upi://pay?" + q; drawTipQr(T.link);
+  box.innerHTML = `<div class="qr" id="tipQr">Drawing…</div><p class="note" style="text-align:center">Scan from another phone with any UPI app to pay ${esc(w.name)} ₹${amt}.</p>`;
+  T.link = "upi://pay?" + tipQuery(w, amt); drawTipQr(T.link);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;opacity:0";
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand("copy"); } catch (x) {} ta.remove(); return ok; }
 }
 let qrLib = null;
 const loadQr = () => qrLib || (qrLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "qr.js"; s.onload = () => res(window.qrcode); s.onerror = () => { qrLib = null; rej(new Error("qr.js")); }; document.head.appendChild(s); }));
 async function drawTipQr(text) {
   try { const qrcode = await loadQr(), qr = qrcode(0, "M"); qr.addData(text); qr.make();
     if (S.tip && S.tip.link === text && $("#tipQr")) $("#tipQr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
-  catch (e) { console.error(e); if ($("#tipQr")) $("#tipQr").textContent = "Couldn't draw the QR code. Use the pay button instead."; }
+  catch (e) { console.error(e); if ($("#tipQr")) $("#tipQr").textContent = "Couldn't draw the QR code. Copy the UPI ID instead."; }
 }
 
 function renderShareSheet() {
@@ -650,6 +661,9 @@ document.addEventListener("click", async e => {
   if (d.unshare) { const g = sharesOf(myOrder()).find(x => x.gid === d.unshare); if (g && window.confirm(`Stop sharing this ${(menuItem(g.dish) || {}).name || "cup"}? It comes off everyone's order.`)) { await dropShare(g); toast("Removed"); } return; }
   if (d.tip) { S.tip = { wid: d.tip, amt: Number(store.get("canteen.tip")) || 50 }; renderTipSheet(); return; }
   if (d.tipamt) { S.tip.amt = Number(d.tipamt); store.set("canteen.tip", d.tipamt); document.querySelectorAll("[data-tipamt]").forEach(b => { const on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); $("#tipOther").value = ""; renderTipGo(); return; }
+  if (t.id === "tipCopy") { const w = S.tip && tippable().find(x => x.id === S.tip.wid); if (!w) return;
+    const ok = await copyText(w.upi.trim()); t.textContent = ok ? "Copied ✓ Now open your UPI app" : "Couldn't copy. Press and hold the UPI ID";
+    if (!ok) { const r = document.createRange(); r.selectNodeContents($("#tipSheet .upiid")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } return; }
   if (t.id === "tipClose") { S.tip = null; renderTipSheet(); return; }
   if (d.reopen) { const n = Number(d.reopen); if (window.confirm(`Reopen KOT #${n}? Its items become editable again and go out with the next KOT.`)) { await reopenKot(n); toast(`KOT #${n} reopened`); } return; }
   if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
