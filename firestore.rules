@@ -51,7 +51,7 @@ service cloud.firestore {
     // Wins scoreboard (3apes.club/wins): one doc, wins/board = { w, cur, per, ycur, yr, wk, dy }. One point per game won; the admin opens and closes each month and year.
     // Everyone can see it; only an admin can change the score.
     match /wins/{id} { allow read: if player(); allow delete: if false;
-      allow create, update: if isAdmin() && id == "board" && request.resource.data.w is map; }
+      allow create, update: if isAdmin() && id == "board" && request.resource.data.get('w', {}) is map; }
 
     // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
     match /dishpics/{id} { allow read: if player(); allow delete: if false;
