@@ -468,19 +468,9 @@ window.APES_ME = {
   const fmtQ = q => { const s = Math.floor(q / 4), r = q % 4; const fr = ["", "¼", "½", "¾"][r]; return (s ? s : (fr ? "" : "0")) + fr; };
   const upiOf = id => { const v = allPlayers()[id]; return v && typeof v.upi === "string" ? v.upi.trim() : ""; };
   const validUpi = v => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(v);
-  // Opens Google Pay with the buyer's UPI ID, name and the amount filled in. The payer still confirms in the app.
-  function payLink(buyerId, amount, b) {
-    const vpa = upiOf(buyerId); if (!validUpi(vpa) || !(amount > 0)) return null;
-    const q = new URLSearchParams({ pa: vpa, pn: nameOf(buyerId), am: amount.toFixed(2), cu: "INR", tn: `Shuttles box ${b}` }).toString().replace(/\+/g, "%20");
-    const ua = navigator.userAgent || "";
-    if (/iPhone|iPad|iPod/.test(ua)) return "gpay://upi/pay?" + q;
-    if (/Android/.test(ua)) return "intent://pay?" + q + "#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end";
-    return "upi://pay?" + q;
-  }
-  function payBtn(buyerId, payerName, amount, b) {
-    const href = payLink(buyerId, amount, b); if (!href) return null;
-    return el("a", { class: "paybtn", href, text: "Pay", "aria-label": `${payerName}: pay ${nameOf(buyerId)} ${money(amount)} with Google Pay` });
-  }
+  // No Pay button for now: UPI apps decline pay links from a website to a personal UPI ID.
+  // Players pay the buyer in their own UPI app, then tap Paid.
+  const payBtn = () => null;
   const when = t => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
 
   // Everything money-related for one box.
@@ -681,7 +671,7 @@ window.APES_ME = {
       $("dOweHint").textContent = "";
       ow.append(el("li", {}, [el("span", { class: "empty", text: ps.length ? "Set the box cost and buyer in Setup." : "Go to Setup to add players and the box." })]));
     } else {
-      $("dOweHint").textContent = (validUpi(upiOf(c.buyer)) ? "Tap Pay to open Google Pay, then tap Paid once the money has gone. " : `Add ${buyerName}'s UPI ID in Setup to get Pay buttons. `) + `Everyone pays ${buyerName}. ${buyerName}'s own share (${money((c.rows.find(r => r.isBuyer) || { q: 0 }).q * c.per / 4)}) is left out.`;
+      $("dOweHint").textContent = (validUpi(upiOf(c.buyer)) ? `Pay ${buyerName} in your UPI app (UPI ID ${upiOf(c.buyer)}), then tap Paid once the money has gone. ` : "Pay in your UPI app, then tap Paid once the money has gone. ") + `Everyone pays ${buyerName}. ${buyerName}'s own share (${money((c.rows.find(r => r.isBuyer) || { q: 0 }).q * c.per / 4)}) is left out.`;
       const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0)).sort((a, b) => b.due - a.due);
       if (!rows.length) ow.append(el("li", {}, [el("span", { class: "empty", text: "Nobody owes anything yet. Log a shuttle to start." })]));
       rows.forEach(r => ow.append(el("li", {}, [
@@ -871,7 +861,7 @@ window.APES_ME = {
       $("upiLabel").firstChild.textContent = `${nameOf(c.buyer)}'s UPI ID for Google Pay`;
       if (document.activeElement !== $("upi") && !upiDirty) $("upi").value = upiOf(c.buyer);
       const v = $("upi").value.trim();
-      $("upiHint").textContent = upiOf(c.buyer) ? `Pay buttons open Google Pay with ${upiOf(c.buyer)}. The admin changes UPI IDs in Admin.` : `No UPI ID saved for ${nameOf(c.buyer)} yet. Ask the admin to add it in Admin.`;
+      $("upiHint").textContent = upiOf(c.buyer) ? `Shown on the Dashboard so players can pay ${upiOf(c.buyer)} in their UPI app. The admin changes UPI IDs in Admin.` : `No UPI ID saved for ${nameOf(c.buyer)} yet. Ask the admin to add it in Admin.`;
       if (0) $("upiHint").textContent = upiSaved && v === upiOf(c.buyer) ? "Saved. Pay buttons now open Google Pay with this UPI ID." : !v ? "Find it in Google Pay: tap your photo, then look under your name for the UPI ID. It looks like 9876543210@okaxis. A phone number on its own won't work."
         : validUpi(v) ? (v === upiOf(c.buyer) ? "Pay buttons open Google Pay with this UPI ID and the amount filled in." : "Tap Save to use this UPI ID.")
         : /^\+?\d[\d\s-]{8,}$/.test(v) ? "That's a phone number. Google Pay needs the full UPI ID, for example 9876543210@okaxis."
