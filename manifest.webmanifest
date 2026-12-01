@@ -14,8 +14,8 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Shuttle Split", "url": "https://shuttle.3apes.club/" },
-    { "name": "Canteen", "url": "https://canteen.3apes.club/" },
+    { "name": "Shuttle Split", "url": "shuttle/" },
+    { "name": "Canteen", "url": "canteen/" },
     { "name": "Live courts", "url": "live/" }
   ]
 }

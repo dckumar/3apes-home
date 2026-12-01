@@ -163,7 +163,7 @@ function render() {
     if (!S.menu) S.menu = menuNow();
     v.innerHTML = `<section class="card"><h2>Canteen menu</h2><p class="note">The same menu every day. Tap a photo to take or choose a new one; it saves straight away.</p>
       <div>${S.menu.map((m, i) => { const own = S.pics[m.id], f = PHOTOS[String(m.name || "").trim().toLowerCase()], saved = !!(S.tiffin.usual || {})[m.id];
-        const src = own || (f ? `https://canteen.3apes.club/img/dishes/${f}.jpg` : "");
+        const src = own || (f ? `../canteen/img/dishes/${f}.jpg` : "");
         return `<div class="row dish">${saved ? `<label class="snap" aria-label="New photo for ${esc(m.name)}">${src ? `<img class="pic" src="${esc(src)}" alt="">` : `<div class="pic empty" aria-hidden="true">＋</div>`}<span class="badge">Photo</span><input type="file" accept="image/*" capture="environment" data-photo="${esc(m.id)}" hidden></label>` : `<div class="pic empty" title="Save the menu first to add a photo" aria-hidden="true">＋</div>`}
           <input class="grow" data-mi="${i}" value="${esc(m.name)}" maxlength="40" aria-label="Dish name"><button type="button" class="sm" data-up="${i}" aria-label="Move up" ${i ? "" : "disabled"}>↑</button><button type="button" class="sm" data-down="${i}" aria-label="Move down" ${i < S.menu.length - 1 ? "" : "disabled"}>↓</button><button type="button" class="sm x" data-rm-dish="${i}" aria-label="Remove ${esc(m.name)}">✕</button></div>`; }).join("")}</div>
       <div class="split"><button type="button" id="addDish">+ Add a dish</button><button type="button" class="go" id="saveMenu">Save menu</button></div></section>`;

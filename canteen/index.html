@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Canteen · 3apes.club</title>
+<meta name="description" content="Order from the club canteen together.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Canteen">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--green2:#24573F;--line2:#3D6E57;--ivory:#F7F4EC;--gold:#E3B04B;--sand:#F6ECD8;--brown:#7A5A1E;--brown2:#5A4214;--ink:#1C2420;--muted:#5E6B63;--line:#E5E0D3;--card:#fff;--soft:#F0ECE1;--due-bg:#FBEBD3;--due:#7A4A0E;--ok-bg:#E9F0EA}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px calc(260px + env(safe-area-inset-bottom))}
+.serif{font-family:Fraunces,Georgia,serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px}
+.back{display:flex;align-items:center;gap:2px;min-height:44px;text-decoration:none;color:var(--ink)}
+.back small{display:block;font-size:12px;color:var(--muted);letter-spacing:.4px;line-height:1.2}
+.back b{font:600 20px/1.2 Fraunces,Georgia,serif}
+.me{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600}
+#sync{font-size:13px;color:var(--brown2);min-height:0}
+#sync:empty{display:none}
+.demo{margin:8px 0 0;padding:10px 14px;border-radius:12px;background:var(--due-bg);color:var(--due);font-size:14px}
+h1{margin:6px 0 8px;font:500 28px/1.15 Fraunces,Georgia,serif}
+h2{margin:0;font:500 22px/1.25 Fraunces,Georgia,serif}
+.hero{margin-top:8px;border-radius:22px;background:var(--sand);display:flex;align-items:center;overflow:hidden}
+.hero .t{flex:1;padding:20px 0 20px 20px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--brown)}
+.when{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--brown2)}
+.days{display:flex;gap:8px;overflow-x:auto;margin:16px -16px 0;padding:0 16px 4px;scrollbar-width:none}
+.days::-webkit-scrollbar{display:none}
+.day{flex:none;min-width:58px;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.day small{font-size:12px;color:var(--muted)}
+.day.on{background:var(--ink);border-color:var(--ink);color:var(--ivory)}
+.day.on small{color:#C9CFCB}
+.day .dot{width:5px;height:5px;border-radius:3px;background:var(--gold);margin-top:2px}
+.list{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;gap:14px;align-items:center}
+.item svg{flex:none;border-radius:14px}
+.snap{position:relative;flex:none;display:block;cursor:pointer;border-radius:14px}
+.snap>svg{display:block;border-radius:14px}
+.edit .snap .pic,.edit .snap>svg{width:52px;height:52px}
+.sentbox{display:grid;gap:6px;margin:0 0 14px;background:#E9F0EA;color:#1F4D3A;border-radius:16px;padding:12px 14px;font-size:14px}.sentbox span{display:flex;gap:6px;align-items:baseline}.sentbox small{color:#4C5A52}
+details.kot{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px}details.kot summary{display:flex;justify-content:space-between;gap:8px;padding:14px 16px;cursor:pointer;list-style:none;font-size:15px}details.kot summary::-webkit-details-marker{display:none}
+.kotbody{padding:0 16px 14px;display:grid;gap:4px;font-size:14px}.kotbody hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}.kotbody small{color:var(--muted)}
+.sharebox{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #F0ECE1}
+.splitq{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#4C5A52}
+.seg{display:flex;gap:6px}.seg button{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font-weight:600;font-size:14px;color:#1C2420;cursor:pointer}
+.seg.big{display:grid;grid-template-columns:1fr 1fr;margin-top:14px}.seg.big button{min-height:48px;font-size:15px}.seg button.on{background:#1F4D3A;border-color:#1F4D3A;color:#F7F4EC}
+.shared{display:flex;align-items:center;justify-content:space-between;background:#E9F0EA;color:#1F4D3A;border-radius:12px;padding:4px 4px 4px 12px;font-size:14px;font-weight:600;min-height:40px}
+.pick .pchip.on{background:#1F4D3A;color:#F7F4EC;border-color:#1F4D3A}
+.rec{display:grid;gap:4px;margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}.rec b{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#7A5A1E}.rec small{color:#4C5A52}
+.chk{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;min-height:40px}.chk input{width:20px;height:20px;accent-color:#1F4D3A}
+.snap .cam{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:13px;background:#1F4D3A;color:#F7F4EC;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.item .pic{flex:none;width:72px;height:72px;border-radius:14px;object-fit:cover;background:var(--sand,#F6ECD8)}
+.item .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.item .name{font-size:16px;font-weight:600}
+.item .desc{font-size:13px;color:var(--muted);line-height:1.45}
+.item .foot{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.price{font-weight:600;color:var(--brown2)}
+.step{display:flex;align-items:center;background:var(--ivory);border-radius:12px}
+.step button{width:44px;height:44px;border:0;background:transparent;font-size:20px;font-weight:600}
+.step button:disabled{opacity:.35;cursor:default}
+.step span{min-width:18px;text-align:center;font-weight:600}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+input[type=text],input[type=number],input[type=time],select{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #D9D2C1;background:var(--card);font-size:16px;width:100%}
+.note{font-size:13px;color:var(--muted);margin:0}
+.empty{margin-top:20px;padding:28px 20px;text-align:center;background:var(--card);border:1px dashed #D9D2C1;border-radius:18px;color:var(--muted)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(247,244,236,.96);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+.bar .in{max-width:560px;margin:0 auto}
+.asme{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#4C5A52;margin:0 4px 8px}
+.asme b{color:#1C2420}
+.asme button{border:0;background:none;color:#7A5A1E;font:600 14px Inter,system-ui,sans-serif;text-decoration:underline;min-height:36px;padding:0 4px}
+.unplaced{background:#F6ECD8;color:#5A4214;border:1px solid #E3C27E;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin-bottom:8px}
+.unplaced[hidden]{display:none}
+.wsel{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#D9E4DC}
+.wsel select{color:var(--ink)}
+.cta{width:100%;min-height:54px;border:0;border-radius:16px;background:var(--green);color:var(--ivory);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+.cta.center{justify-content:center}
+.cta:disabled{background:#9FB2A7}
+.cta.gold{background:var(--gold);color:var(--ink)}
+.btn{min-height:48px;padding:0 16px;border-radius:14px;border:1px solid #D9D2C1;background:var(--card);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+.btn.green{border-color:var(--green);color:var(--green)}
+.btn.danger{color:#9B2C1F;border-color:#E8C9C2}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);max-width:560px;margin:8px auto 0}
+.tabs a{min-height:50px;text-decoration:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500}
+.tabs a.on{color:var(--green);font-weight:600}
+.dark{margin-top:8px;padding:20px;border-radius:22px;background:var(--green);color:var(--ivory);display:flex;flex-direction:column;gap:14px}
+.dark .eyebrow{color:#E3C27E}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--green2);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font:500 30px/1.1 Fraunces,Georgia,serif}
+.tile span{font-size:14px;color:#D9E4DC}
+.sum{display:flex;justify-content:space-between;border-top:1px solid var(--line2);padding-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--soft);width:100%;text-align:left;background:transparent;border-left:0;border-right:0;border-top:0}
+.row:last-child{border-bottom:0}
+.av{flex:none;width:40px;height:40px;border-radius:20px;background:var(--sand);color:var(--brown2);font-weight:600;display:flex;align-items:center;justify-content:center}
+.grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.grow small{font-size:13px;color:var(--muted)}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
+.chip.due{background:var(--due-bg);color:var(--due)}
+.chip.ok{background:var(--ok-bg);color:var(--green)}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.sec{margin-top:28px;display:flex;flex-direction:column;gap:12px}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+.sechead span{font-size:14px;color:var(--muted)}
+.edit{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px}
+.edit .two{display:grid;grid-template-columns:1fr 110px;gap:10px}
+.x{width:44px;height:44px;border:0;background:transparent;color:#9B2C1F;border-radius:12px;flex:none}
+.sheet{position:fixed;inset:0;background:rgba(28,36,32,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet .p{width:100%;max-width:560px;background:var(--ivory);border-radius:22px 22px 0 0;padding:22px 16px calc(22px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.pick button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.amts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.amts button{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;color:var(--ink)}
+.amts button.on{background:#1F4D3A;border-color:#1F4D3A;color:#F7F4EC}
+.tipgo{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.tipgo .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tipgo details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--green);padding:6px 0}
+.qr{display:flex;justify-content:center;align-items:center;min-height:216px;margin-top:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:14px}
+.qr svg{width:200px;height:200px;display:block}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
+.pay{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--ok-bg);color:var(--green);display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+</style>
+<style>
+#apesWho{position:fixed;inset:0;z-index:9000;background:rgba(28,36,32,.55);display:flex;align-items:flex-end;justify-content:center}
+#apesWho .aw-p{box-sizing:border-box;background:#F7F4EC;color:#1C2420;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:24px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:left}
+#apesWho h2{margin:0;font:500 26px/1.2 Fraunces,Georgia,serif;color:#1C2420}
+#apesWho p{margin:0;color:#4C5A52;font-size:15px;line-height:1.45}
+#apesWho select,#apesWho input{box-sizing:border-box;width:100%;min-height:52px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:400 17px Inter,system-ui,sans-serif;padding:0 14px;color:#1C2420}
+#apesWho .aw-go{min-height:54px;border:0;border-radius:16px;background:#1F4D3A;color:#F7F4EC;font:600 17px Inter,system-ui,sans-serif;cursor:pointer}
+#apesWho .aw-go:disabled{opacity:.45;cursor:default}
+#apesWho .aw-row{display:flex;gap:10px}
+#apesWho .aw-add{flex:none;min-height:52px;padding:0 18px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho .aw-x{min-height:48px;border:1px solid #D9D2C1;border-radius:14px;background:transparent;font:600 15px Inter,system-ui,sans-serif;color:#1C2420;cursor:pointer}
+#apesWho small{color:#4C5A52;font-size:13px}
+</style>
+<script>
+// One name per phone for every 3apes.club app. It lives in a cookie on 3apes.club,
+// so Home, Shuttle Split and Canteen all read the same pick.
+window.APES_ME = {
+  get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; },
+  set: function (id) {
+    var dom = /(^|\.)3apes\.club$/.test(location.hostname) ? "; domain=3apes.club" : "";
+    document.cookie = "apes_me=" + encodeURIComponent(id || "") + "; path=/; max-age=" + (id ? 63072000 : 0) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") + dom;
+  },
+  // people: [{id, name}] sorted. onPick(id). opts: {current, canClose, onAdd(name) -> id or "", note}
+  ask: function (people, onPick, opts) {
+    opts = opts || {};
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var old = document.getElementById("apesWho"); if (old) old.remove();
+    var w = document.createElement("div"); w.id = "apesWho";
+    w.innerHTML = '<div class="aw-p" role="dialog" aria-modal="true" aria-labelledby="awT"><h2 id="awT">Who are you?</h2>' +
+      '<p>Pick your name once. Every 3apes.club app on this phone will use it.</p>' +
+      '<select id="awSel" aria-label="Your name"><option value="">Choose your name…</option>' +
+      people.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.current ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select>" +
+      '<button type="button" class="aw-go" id="awGo"' + (opts.current ? "" : " disabled") + ">Continue</button>" +
+      (opts.onAdd ? '<div class="aw-row"><input type="text" id="awNew" placeholder="Not listed? Type your name" maxlength="30" aria-label="Your name, if it isn\'t listed"><button type="button" class="aw-add" id="awAdd">Add</button></div>' : "") +
+      (opts.note ? "<small>" + esc(opts.note) + "</small>" : "") +
+      (opts.canClose ? '<button type="button" class="aw-x" id="awX">Cancel</button>' : "") + "</div>";
+    document.body.appendChild(w);
+    var sel = w.querySelector("#awSel"), go = w.querySelector("#awGo");
+    var done = function (id) { if (!id) return; APES_ME.set(id); w.remove(); onPick(id); };
+    sel.addEventListener("change", function () { go.disabled = !sel.value; });
+    go.addEventListener("click", function () { done(sel.value); });
+    if (opts.onAdd) w.querySelector("#awAdd").addEventListener("click", function () {
+      var n = w.querySelector("#awNew").value.trim(); if (!n) return;
+      var same = people.filter(function (p) { return p.name.trim().toLowerCase() === n.toLowerCase(); })[0];
+      done(same ? same.id : opts.onAdd(n));
+    });
+    if (opts.canClose) w.querySelector("#awX").addEventListener("click", function () { w.remove(); });
+  }
+};
+</script>
+<script src="../gate.js"></script>
+</head>
+<body>
+<div id="splash" aria-hidden="true"><img src="icons/splash.png" alt="" width="640" height="323"><span id="splashN">3</span></div>
+<style>#splash{position:fixed;inset:0;z-index:9999;background:#1F4D3A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px;transition:opacity .35s ease}#splash img{width:min(72vw,340px);height:auto;animation:splashFade 3s linear forwards}#splash span{font:600 104px/1 Fraunces,Georgia,serif;color:#F7F4EC;font-variant-numeric:tabular-nums;animation:splashTick 1s ease-out}#splash.gone{opacity:0;pointer-events:none}@keyframes splashFade{from{opacity:1}to{opacity:0}}@keyframes splashTick{0%{opacity:0;transform:scale(1.3)}30%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}</style>
+<script>
+// Opening splash: 3, 2, 1 while the logo fades, once per launch. Skipped when coming from another 3apes.club page.
+(function () {
+  var s = document.getElementById("splash"), seen = null, from = "";
+  try { seen = sessionStorage.getItem("3apes.splash"); sessionStorage.setItem("3apes.splash", "1"); } catch (e) {}
+  try { from = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
+  if (seen || /(^|\.)3apes\.club$/.test(from)) { s.remove(); return; }
+  var n = 3, el = document.getElementById("splashN");
+  var t = setInterval(function () {
+    n--;
+    if (n > 0) { el.textContent = n; el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; return; }
+    clearInterval(t); s.classList.add("gone"); setTimeout(function () { s.remove(); }, 400);
+  }, 1000);
+})();
+</script>
+
+<div class="wrap">
+  <header>
+    <a class="back" href="https://3apes.club" aria-label="Back to 3apes.club">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      <span><small>3apes.club</small><b>Canteen</b></span>
+    </a>
+    <button class="me" id="meBtn" type="button"></button>
+  </header>
+  <div id="sync" role="status"></div>
+  <div id="demo"></div>
+  <main id="view"></main>
+</div>
+<div class="bar"><div class="in"><div id="action"></div>
+  <nav class="tabs" aria-label="Canteen sections">
+    <a href="#order" data-tab="order"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10h14l-1 9H6z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg>Order</a>
+    <a href="#orders" data-tab="orders"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Orders</a>
+    <a href="#menu" data-tab="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Menu</a>
+    <a href="#setup" data-tab="setup"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Setup</a>
+  </nav>
+</div></div>
+<div id="layer"></div>
+
+<script type="module">
+import { openDb, setStatus } from "./db.js";
+await window.APES_GATE; // signed in as an approved club player (see 3apes.club/gate.js)
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const pad = n => String(n).padStart(2, "0");
+const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WDL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const nice = k => { const d = dateOf(k); return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const sorted = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
+function t12(hm) { if (!hm) return ""; let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; }
+const TINTS = [["#F6ECD8", "#E3B04B", "#4E8A5E"], ["#EEF0E4", "#D9A441", "#7A5A1E"], ["#EEF2F0", "#F3EEDF", "#C0392B"], ["#FBEBD3", "#E07B39", "#FFFFFF"], ["#E9F0EA", "#8DB580", "#1F4D3A"]];
+// Real photos for the usual dishes (Wikimedia Commons, see img/dishes/CREDITS.md); other dishes get the drawn bowl.
+const PHOTOS = { "idli (2)": "idli", "idli": "idli", "vada (1)": "vada", "vada": "vada", "medu vada": "vada", "idli vada": "idli-vada", "masala dosa": "masala-dosa", "plain dosa": "plain-dosa", "set dosa": "set-dosa", "upma": "upma", "kesari bath": "kesari-bath", "bisi bele bath": "bisi-bele-bath", "filter coffee": "filter-coffee", "black coffee": "black-coffee" };
+// A photo someone took in the app (dishpics/{dishId}) wins, then the stock photo, then the drawn bowl.
+// The picture is a button: tapping it opens the camera, and the shot is saved for everyone straight away.
+const dishPic = (it, i, edit) => { const own = S.pics[it.id] && S.pics[it.id].img, f = PHOTOS[String(it.name || "").trim().toLowerCase()];
+  const inner = own ? `<img class="pic" src="${esc(own)}" alt="" width="72" height="72" decoding="async">` : f ? `<img class="pic" src="img/dishes/${f}.jpg" alt="" width="72" height="72" loading="lazy" decoding="async">` : bowl(i);
+  if (!edit) return `<span class="snap">${inner}</span>`;
+  return `<label class="snap" aria-label="Take a new photo of ${esc(it.name)}">${inner}<span class="cam" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><input type="file" accept="image/*" capture="environment" data-snap="${esc(it.id)}" hidden></label>`; };
+async function savePhoto(id, file) {
+  const it = menuItem(id); if (!it || !file) return;
+  toast("Saving photo…");
+  try {
+    let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bmp = await createImageBitmap(file); }
+    const side = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 320;
+    c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 320, 320);
+    const img = c.toDataURL("image/jpeg", 0.72);
+    audit("photo.change", `New photo for ${it.name}`, { dish: id, name: it.name });
+    await db.doc(`dishpics/${id}`).set({ img, name: it.name, at: Date.now(), by: S.me ? personName(S.me) : "" });
+    toast("Photo updated");
+  } catch (e) { console.error(e); toast("Couldn't use that photo. Try again."); }
+}
+const bowl = i => { const [bg, food, dot] = TINTS[i % TINTS.length]; return `<svg width="72" height="72" viewBox="0 0 84 84" aria-hidden="true" style="background:${bg}"><ellipse cx="42" cy="50" rx="30" ry="12" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><path d="M12 46c2 16 58 16 60 0" fill="#fff" stroke="#7A5A1E" stroke-width="2"/><ellipse cx="42" cy="46" rx="24" ry="8" fill="${food}"/><circle cx="34" cy="44" r="3" fill="${dot}"/><circle cx="46" cy="47" r="2.5" fill="${dot}"/><circle cx="52" cy="43" r="2" fill="${dot}"/></svg>`; };
+
+// ---------- demo data (only used before the database is connected) ----------
+const today = keyOf(new Date());
+const SEED = {
+  "tiffin/settings": { cur: "₹", upi: "", waiters: { w1: { name: "Ravi", phone: "919845012345", upi: "ravi@okaxis" }, w2: { name: "Manju", phone: "919845054321" } }, usual: {
+    i1: { name: "Idli (2)", order: 1 },
+    i2: { name: "Masala dosa", order: 2 },
+    i3: { name: "Filter coffee", order: 3 },
+    i4: { name: "Kesari bath", order: 4 } } },
+  "club/roster": { players: { a: { name: "Arjun", order: 1 }, p: { name: "Priya", order: 2 }, r: { name: "Rahul", order: 3 }, m: { name: "Meera", order: 4 }, k: { name: "Kiran", order: 5 }, v: { name: "Vikram", order: 6 } } },
+  [`days/${today}/orders/a`]: { person: "a", items: { i1: 1, i4: 1 }, note: "No onion", paid: false, at: Date.now() },
+  [`days/${today}/orders/p`]: { person: "p", items: { i3: 1 }, note: "", paid: true, at: Date.now() },
+  [`days/${today}/orders/r`]: { person: "r", items: { i1: 1, i3: 1 }, note: "", paid: true, at: Date.now() },
+};
+
+// ---------- state ----------
+const S = { tab: "order", date: today, settings: null, roster: null, pics: {}, audit: null, auditErr: "", showAudit: 30, day: null, orders: [], me: APES_ME.get() || store.get("tiffin.me"), draft: {}, note: "", dirty: false, menu: null, pending: false };
+let db, unsubDay = () => {}, unsubOrders = () => {};
+const cur = () => (S.settings && S.settings.cur) || "₹";
+const money = n => cur() + Number(n || 0).toLocaleString("en-IN");
+// Names come from the club-wide list (club/roster) shared with Shuttle Split and any future app.
+// Until that list exists, fall back to the old Canteen-only list in tiffin/settings.
+const roster = () => (S.roster && S.roster.players) || (S.settings && S.settings.people) || {};
+const byName = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
+// Waiters get the KOT on WhatsApp. Kept in tiffin/settings.waiters; removed ones are flagged, not deleted.
+const waiters = () => Object.entries((S.settings && S.settings.waiters) || {}).filter(([, w]) => w && !w.removed && w.name).map(([id, w]) => ({ id, ...w })).sort((a, b) => byName(a.name, b.name));
+const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d; };
+const pickedWaiter = () => { const id = ($("#waiter") && $("#waiter").value) || ""; return waiters().find(w => w.id === id) || null; };
+const people = () => sorted(roster()).filter(p => !p.removed).sort((a, b) => byName(a.name, b.name));
+const byPerson = (a, b) => byName(personName(a.id), personName(b.id));
+const personName = id => (roster()[id] && roster()[id].name) || (S.settings && S.settings.people && S.settings.people[id] && S.settings.people[id].name) || "Someone";
+const addPlayer = (id, name) => { audit("player.add", `Added player ${name}`, { player: id, name }); return db.doc("club/roster").update({ players: { [id]: { name, order: Date.now() } } }); };
+
+// ---------- audit log (shared, add-only "audit" collection for every 3apes.club app) ----------
+const deviceId = store.get("deviceId") || (() => { const d = uid(); store.set("deviceId", d); return d; })();
+const deviceLabel = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; })();
+function audit(action, text, data) {
+  const e = { app: "canteen", action, text, at: Date.now(), by: S.me ? personName(S.me) : "", byId: S.me || "", device: deviceLabel, deviceId };
+  if (data !== undefined) e.data = JSON.parse(JSON.stringify(data));
+  if (db) db.collection("audit").doc(uid()).set(e);
+}
+const itemsText = its => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const it = menuItem(id); return (it ? it.name : "Removed dish") + (q > 1 ? ` × ${q}` : ""); }).join(", ") || "nothing";
+const hasPrice = p => p !== "" && p !== null && p !== undefined && !isNaN(p);
+const priceText = p => hasPrice(p) ? money(p) : "price not set";
+const menuText = its => sorted(its).map(i => i.name).join(", ") || "no dishes";
+// The club's usual South Indian menu (names only), used until someone saves the Menu tab.
+const CLUB_MENU = ["Idli (2)", "Vada (1)", "Idli vada", "Masala dosa", "Plain dosa", "Set dosa", "Upma", "Kesari bath", "Bisi bele bath", "Filter coffee", "Black coffee"];
+const usualMenu = () => { const u = S.settings && S.settings.usual; return u && Object.keys(u).length ? sorted(u).map(i => ({ ...i, price: hasPrice(i.price) ? i.price : "" }))
+  : CLUB_MENU.map((name, n) => ({ id: "m" + (n + 1), name, desc: "", price: "" })); };
+const APP_NAMES = { shuttle: "Shuttle", canteen: "Canteen" };
+const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+// One standing menu, the same every day (tiffin/settings.usual). Orders keep the dish names they were placed with.
+const items = () => usualMenu().filter(i => String(i.name || "").trim());
+const menuItem = id => items().find(i => i.id === id);
+const lineOf = (o, id) => { const l = o.lines && o.lines[id], m = menuItem(id); return { name: (m && m.name) || (l && l.name) || "Removed dish", price: l && hasPrice(l.price) ? l.price : m && hasPrice(m.price) ? m.price : 0 }; };
+const linesFor = its => Object.fromEntries(Object.keys(its).map(id => { const m = menuItem(id); return [id, { name: m ? m.name : "Removed dish", price: m && hasPrice(m.price) ? Number(m.price) : null }]; }));
+const myOrder = () => S.orders.find(o => o.id === S.me);
+// No cut-off time: a day is open for orders until someone closes it.
+const isOpen = () => !(S.day && S.day.closed);
+const orderTotal = o => Object.entries(o.items || {}).reduce((t, [id, q]) => t + q * lineOf(o, id).price, 0);
+// Shared cups ("1 by 2", "1 by 3"): one cup split between 2 or 3 people. Each person's order holds the same
+// group under shared.{gid} = { dish, name, of, people, by }, and off: true once someone removes it.
+const FRAC = { 2: "½", 3: "⅓" };
+const sharesOf = o => Object.entries((o && o.shared) || {}).filter(([, g]) => g && !g.off && g.people).map(([gid, g]) => ({ ...g, gid }));
+const withText = (g, me) => (g.people || []).filter(p => p !== me).map(personName).join(" & ");
+const shareText = (g, me) => `${FRAC[g.of] || "Part of a"} ${(menuItem(g.dish) || {}).name || g.name || "drink"} (with ${withText(g, me)})`;
+const orderText = o => [...Object.entries(o.items || {}).filter(([, q]) => q > 0).map(([id, q]) => lineOf(o, id).name + (q > 1 ? ` × ${q}` : "")), ...sharesOf(o).map(g => shareText(g, o.id))].join(", ");
+// Every shared cup for this day, once each.
+const allShares = () => { const m = {}; S.orders.forEach(o => sharesOf(o).forEach(g => { m[g.gid] = g; })); return Object.values(m); };
+// ---------- KOTs: once an order is sent on WhatsApp it is locked as KOT #n; anything after goes into the next KOT ----------
+// day.kots.{n} = { at, by }. On each person's order, sent.{n} = { items, lines, note, at } and shared cups get kot: n.
+const curShares = o => sharesOf(o).filter(g => !g.kot);
+const hasCurrent = o => !!o && (Object.values(o.items || {}).some(q => q > 0) || curShares(o).length > 0);
+const sentNos = () => Object.keys((S.day && S.day.kots) || {}).map(Number).sort((a, b) => a - b);
+const kotNo = () => (sentNos().slice(-1)[0] || 0) + 1;
+const timeText = ms => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const itemsLine = (o, its, lines) => Object.entries(its || {}).filter(([, q]) => q > 0).map(([id, q]) => { const l = lines && lines[id], m = menuItem(id); return ((m && m.name) || (l && l.name) || "Removed dish") + (q > 1 ? ` × ${q}` : ""); });
+const curText = o => [...itemsLine(o, o.items, o.lines), ...curShares(o).map(g => shareText(g, o.id))].join(", ");
+const kotText = (o, k) => { const b = (o.sent || {})[k]; return [...(b ? itemsLine(o, b.items, b.lines) : []), ...sharesOf(o).filter(g => g.kot === k).map(g => shareText(g, o.id))].join(", "); };
+const dayText = o => [...sentNos().map(k => kotText(o, k)).filter(Boolean), curText(o)].filter(Boolean).join(", ");
+const keepOf = had => had ? { paid: had.paid || false, ...(had.shared ? { shared: had.shared } : {}), ...(had.sent ? { sent: had.sent } : {}) } : { paid: false };
+const docOf = o => { const { id, ...d } = o; return d; };
+// Tally for one KOT: k = a sent number, or 0 for the one not sent yet.
+function tally(k) {
+  const counts = {}, sc = {}, rows = []; let n = 0;
+  S.orders.forEach(o => {
+    const its = k ? ((o.sent || {})[k] || {}).items || {} : o.items || {};
+    Object.entries(its).forEach(([id, q]) => { if (q > 0) { counts[id] = (counts[id] || 0) + q; n += q; } });
+    const text = k ? kotText(o, k) : curText(o), note = k ? ((o.sent || {})[k] || {}).note : o.note;
+    if (text) rows.push({ id: o.id, text, note });
+  });
+  const seen = {}; S.orders.forEach(o => sharesOf(o).filter(g => k ? g.kot === k : !g.kot).forEach(g => { if (seen[g.gid]) return; seen[g.gid] = 1; counts[g.dish] = (counts[g.dish] || 0) + 1; n += 1; (sc[g.dish] = sc[g.dish] || []).push(g.of === 2 ? "1 by 2" : "1 by 3"); }));
+  rows.sort(byPerson);
+  return { counts, sc, rows, n };
+}
+const dishName = id => { const m = menuItem(id); if (m) return m.name; for (const o of S.orders) { if (o.lines && o.lines[id]) return o.lines[id].name; for (const b of Object.values(o.sent || {})) if (b.lines && b.lines[id]) return b.lines[id].name; } return "Removed dish"; };
+const dishOrder = counts => [...items().map(i => i.id), ...Object.keys(counts).filter(id => !menuItem(id))].filter(id => counts[id]);
+function kotMessage(k, at) {
+  const t = tally(0), d = dateOf(S.date), ids = dishOrder(t.counts), HR = "━━━━━━━━━━━━━━━";
+  const w = Math.max(...ids.map(id => String(t.counts[id]).length), 1);
+  const table = ids.map(id => `${String(t.counts[id]).padStart(w)} × ${dishName(id)}`).join("\n");
+  const shared = ids.filter(id => t.sc[id]).map(id => `${t.sc[id].length} ${dishName(id)} (${t.sc[id].join(", ")})`).join("; ");
+  return [`*KOT #${k}* · ${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} · ${timeText(at)}`, HR, "```QTY  ITEM\n" + table + "```", shared ? `_Shared: ${shared}_` : "", HR, "*Who ordered*",
+    ...t.rows.map(r => `• ${personName(r.id)}: ${r.text}${r.note ? ` _(${r.note})_` : ""}`), HR, `*Total:* ${t.n} ${t.n === 1 ? "item" : "items"} · ${t.rows.length} ${t.rows.length === 1 ? "person" : "people"}`, "Thank you! 🏸"].filter(x => x !== "").join("\n");
+}
+// What goes in a KOT, frozen at the moment the message is made.
+const kotSnap = () => S.orders.filter(hasCurrent).map(o => { const its = Object.fromEntries(Object.entries(o.items || {}).filter(([, q]) => q > 0));
+  return { id: o.id, items: its, lines: { ...linesFor(its), ...Object.fromEntries(Object.entries(o.lines || {}).filter(([id]) => its[id] && !menuItem(id))) }, note: o.note || "", gids: curShares(o).map(g => g.gid) }; });
+const dayPath = () => `days/${S.date}`;
+// Only one phone at a time can send a KOT. Returns a reason when this phone can't.
+async function claimKot(k, at) {
+  return db.tx(async t => {
+    const day = (await t.get(dayPath())) || {}, s = day.sending;
+    if (day.kots && day.kots[k]) return `KOT #${k} was already sent by ${personName(day.kots[k].by) || "someone"}. Check the Orders tab.`;
+    if (s && s.by !== (S.me || "") && at - s.at < 180000) return `${personName(s.by) || "Someone"} is sending KOT #${k} right now.`;
+    t.update(dayPath(), { items: {}, sending: { k, by: S.me || "", at } });
+    return "";
+  });
+}
+const releaseKot = () => db.doc(dayPath()).update({ items: {}, sending: null });
+async function markSent(k, at, snap, to) {
+  await db.tx(async t => {
+    const day = (await t.get(dayPath())) || {};
+    if (day.kots && day.kots[k]) throw new Error("already sent");
+    const cur = {}; for (const x of snap) cur[x.id] = await t.get(`days/${S.date}/orders/${x.id}`);
+    for (const x of snap) {
+      const d = cur[x.id] || { person: x.id, items: {}, lines: {}, note: "", paid: false }, left = {};
+      Object.entries(d.items || {}).forEach(([id, q]) => { const r = q - (x.items[id] || 0); if (r > 0) left[id] = r; });
+      const shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { shared[gid] = g && x.gids.includes(gid) ? { ...g, kot: k } : g; });
+      const lines = Object.fromEntries(Object.entries({ ...(d.lines || {}), ...linesFor(left) }).filter(([id]) => left[id]));
+      t.set(`days/${S.date}/orders/${x.id}`, { ...d, items: left, lines, note: (d.note || "") === x.note ? "" : d.note || "", shared, sent: { ...(d.sent || {}), [k]: { items: x.items, lines: x.lines, note: x.note, at } } });
+    }
+    t.update(dayPath(), { items: {}, sending: null, kots: { [k]: { at, by: S.me || "", ...(to ? { to } : {}) } } });
+  });
+  const c = {}; snap.forEach(x => Object.entries(x.items).forEach(([id, q]) => { c[id] = (c[id] || 0) + q; }));
+  audit("kot.send", `Sent KOT #${k}${to ? ` to ${to}` : ""} for ${nice(S.date)}: ${dishOrder(c).map(id => `${dishName(id)} × ${c[id]}`).join(", ") || "shared cups"}`, { date: S.date, kot: k, people: snap.map(x => x.id) });
+}
+async function reopenKot(k) {
+  for (const o of S.orders) {
+    const d = docOf(o), b = (d.sent || {})[k], locked = Object.values(d.shared || {}).some(g => g && g.kot === k);
+    if (!b && !locked) continue;
+    const its = { ...(d.items || {}) }; Object.entries((b && b.items) || {}).forEach(([id, q]) => { its[id] = (its[id] || 0) + q; });
+    const shared = {}; Object.entries(d.shared || {}).forEach(([gid, g]) => { if (g && g.kot === k) { const { kot, ...rest } = g; shared[gid] = rest; } else shared[gid] = g; });
+    const sent = { ...(d.sent || {}) }; delete sent[k];
+    await db.doc(`days/${S.date}/orders/${o.id}`).set({ ...d, items: its, lines: { ...((b && b.lines) || {}), ...(d.lines || {}) }, note: d.note || (b && b.note) || "", shared, sent });
+  }
+  const kots = { ...((S.day && S.day.kots) || {}) }; delete kots[k];
+  await db.doc(`days/${S.date}`).set({ ...(S.day || {}), items: (S.day && S.day.items) || {}, kots });
+  audit("kot.reopen", `Reopened KOT #${k} for ${nice(S.date)}`, { date: S.date, kot: k });
+}
+async function saveShare(g) {
+  for (const pid of g.people) await db.doc(`days/${S.date}/orders/${pid}`).update({ person: pid, items: {}, shared: { [g.gid]: g }, at: Date.now() });
+}
+async function dropShare(g) {
+  audit("share.remove", `Removed the shared ${(menuItem(g.dish) || {}).name || g.name} (${FRAC[g.of]} each) for ${g.people.map(personName).join(", ")} on ${nice(S.date)}`, { date: S.date, group: g.gid, people: g.people });
+  for (const pid of g.people) await db.doc(`days/${S.date}/orders/${pid}`).update({ items: {}, shared: { [g.gid]: { off: true } } });
+}
+
+// ---------- data ----------
+// The draft is the full set of my items not sent yet. It's kept on this phone until placed,
+// and loses whatever a KOT locks in the meantime so nothing gets ordered twice.
+const sentKeys = o => Object.keys((o && o.sent) || {});
+const posOf = d => Object.fromEntries(Object.entries(d || {}).filter(([, q]) => q > 0));
+function keepDraft() { store.set("tiffin.draft", S.dirty && S.me ? JSON.stringify({ date: S.date, me: S.me, draft: posOf(S.draft), note: S.note || "", base: sentKeys(myOrder()) }) : ""); }
+function minusLocked(d, o, base) { sentKeys(o).filter(k => !base.includes(k)).forEach(k => Object.entries(o.sent[k].items || {}).forEach(([id, q]) => { d[id] = Math.max(0, (d[id] || 0) - q); })); return posOf(d); }
+function syncDraft() {
+  const o = myOrder();
+  if (S.dirty) { const base = S.draftBase || [], had = JSON.stringify(posOf(S.draft)); S.draft = minusLocked({ ...S.draft }, o, base); S.draftBase = sentKeys(o); if (JSON.stringify(S.draft) !== had) toast("Some of your items just went to the cook. Your list is updated."); keepDraft(); return; }
+  S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; S.draftBase = sentKeys(o);
+  let sd = null; try { sd = JSON.parse(store.get("tiffin.draft") || "null"); } catch (e) {}
+  if (sd && sd.date === S.date && sd.me === S.me) {
+    const d = minusLocked({ ...sd.draft }, o, sd.base || []);
+    if (JSON.stringify(d) !== JSON.stringify(posOf(S.draft)) || (sd.note || "") !== S.note) { S.draft = d; S.note = sd.note || ""; S.dirty = true; S.draftBase = sentKeys(o); }
+    else store.set("tiffin.draft", "");
+  }
+}
+function watchDay() {
+  unsubDay(); unsubOrders();
+  S.day = undefined; S.orders = []; S.dirty = false; S.menu = null;
+  unsubDay = db.doc(`days/${S.date}`).onSnapshot(s => { S.day = s.exists ? s.data() : null; render(); }, e => setStatus("Could not load the menu."));
+  unsubOrders = db.collection(`days/${S.date}/orders`).onSnapshot(s => {
+    S.orders = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => Object.values(o.items || {}).some(q => q > 0) || sharesOf(o).length || Object.keys(o.sent || {}).length);
+    syncDraft();
+    render();
+  }, e => setStatus("Could not load orders."));
+}
+
+// ---------- rendering ----------
+function render() {
+  const a = document.activeElement;
+  if (a && a.matches && a.matches("input,textarea") && $("#view").contains(a)) { S.pending = true; return; }
+  S.pending = false;
+  document.querySelectorAll(".tabs a").forEach(el => el.classList.toggle("on", el.dataset.tab === S.tab));
+  $("#meBtn").textContent = S.me && S.settings ? personName(S.me) : "Pick your name";
+  $("#demo").innerHTML = db && db.demo ? `<p class="demo">Demo mode: the database isn't connected yet, so this shows sample data and changes vanish when you reload.</p>` : "";
+  if (!S.settings) { $("#view").innerHTML = `<p class="empty">Loading…</p>`; $("#action").innerHTML = ""; return; }
+  ({ order: renderOrder, orders: renderOrders, menu: renderMenu, setup: renderSetup })[S.tab]();
+}
+document.addEventListener("focusout", () => setTimeout(() => { if (S.pending) render(); }, 0));
+
+function dayChips() {
+  const out = [], base = new Date();
+  for (let i = 0; i < 7; i++) { const d = new Date(base); d.setDate(base.getDate() + i); out.push(keyOf(d)); }
+  if (!out.includes(S.date)) out.unshift(S.date);
+  return `<div class="days" aria-label="Choose a day">${out.map(k => { const d = dateOf(k); return `<button class="day${k === S.date ? " on" : ""}" data-date="${k}" aria-pressed="${k === S.date}"><span style="font-weight:600">${k === today ? "Today" : WD[d.getDay()]}</span><small>${d.getDate()} ${MON[d.getMonth()]}</small></button>`; }).join("")}</div>`;
+}
+function hero(title) {
+  const when = isOpen() ? "Open for orders" : "Orders closed";
+  return `<section class="hero"><div class="t"><div class="eyebrow">${esc(nice(S.date))}</div><h1>${title}</h1><span class="when"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(when)}</span></div>
+  <svg width="110" height="130" viewBox="0 0 120 140" aria-hidden="true" style="flex:none"><path d="M18 104h84" stroke="#7A5A1E" stroke-width="4" stroke-linecap="round"/><path d="M24 100a36 36 0 0 1 72 0z" fill="#E3B04B" stroke="#7A5A1E" stroke-width="3" stroke-linejoin="round"/><circle cx="60" cy="60" r="6" fill="#fff" stroke="#7A5A1E" stroke-width="3"/><path d="M40 86a18 18 0 0 1 11-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M14 118h92" stroke="#7A5A1E" stroke-width="2" stroke-dasharray="3 5"/></svg></section>`;
+}
+
+function shareRow(it, q, open, mine) {
+  const mineShares = curShares(mine).filter(g => g.dish === it.id);
+  const lines = mineShares.map(g => `<div class="shared"><span>${esc(FRAC[g.of])} cup with ${esc(withText(g, S.me))}</span>${open ? `<button class="x" data-unshare="${esc(g.gid)}" aria-label="Stop sharing this cup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}</div>`).join("");
+  const offer = "";
+  return lines || offer ? `<div class="sharebox">${lines}${offer}</div>` : "";
+}
+// ---------- tips ----------
+// A tip goes straight from the player's UPI app to the waiter's UPI ID. Canteen never touches the money.
+const validUpi = v => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(String(v || "").trim());
+const tippable = () => waiters().filter(w => validUpi(w.upi));
+const TIPS = [20, 50, 100, 200], TIP_MAX = 5000;
+const tipQuery = (w, amt) => new URLSearchParams({ pa: w.upi.trim(), pn: w.name, am: amt.toFixed(2), cu: "INR", tn: "Tip from 3 Apes" }).toString().replace(/\+/g, "%20");
+function tipCard() {
+  const ws = tippable(); if (!ws.length) return "";
+  return `<section class="sec"><h2>Tip a waiter</h2><p class="note" style="margin:4px 0 0">Pick who to thank. It opens your UPI app with their UPI ID filled in.</p>
+    <div class="pick">${ws.map(w => `<button type="button" data-tip="${esc(w.id)}" aria-label="Tip ${esc(w.name)}">${esc(w.name)}</button>`).join("")}</div></section>`;
+}
+function renderTipSheet() {
+  const T = S.tip, w = T && tippable().find(x => x.id === T.wid);
+  if (!w) { S.tip = null; $("#layer").innerHTML = ""; return; }
+  $("#layer").innerHTML = `<div class="sheet" id="tipSheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="tipt"><h2 id="tipt">Tip ${esc(w.name)}</h2>
+    <p class="note" style="margin:6px 0 0">Goes straight to ${esc(w.name)}'s UPI ID, <b>${esc(w.upi.trim())}</b>. You check and confirm it in your UPI app.</p>
+    <div class="amts">${TIPS.map(a => `<button type="button" data-tipamt="${a}"${a === T.amt ? ` class="on" aria-pressed="true"` : ` aria-pressed="false"`}>₹${a}</button>`).join("")}</div>
+    <label class="f">Other amount<input type="number" id="tipOther" inputmode="numeric" min="1" max="${TIP_MAX}" step="1" placeholder="₹" value="${T.amt && !TIPS.includes(T.amt) ? T.amt : ""}"></label>
+    <div class="tipgo" id="tipGo"></div>
+    <button class="btn" id="tipClose" type="button" style="width:100%;margin-top:12px">Close</button></div></div>`;
+  renderTipGo();
+}
+// The pay buttons and QR for the amount picked. Redrawn on their own so typing an amount keeps the keyboard up.
+function renderTipGo() {
+  const T = S.tip, w = T && tippable().find(x => x.id === T.wid), box = $("#tipGo"); if (!w || !box) return;
+  const amt = Math.round(Number(T.amt) || 0);
+  if (!(amt >= 1 && amt <= TIP_MAX)) { T.link = ""; box.innerHTML = `<p class="note">${amt > TIP_MAX ? `Tips go up to ₹${TIP_MAX}.` : "Pick an amount."}</p>`; return; }
+  const q = tipQuery(w, amt), ua = navigator.userAgent || "", ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua);
+  const go = ios ? `<p class="note" style="text-align:center">Pay ₹${amt} with</p><div class="apps">
+      <a class="btn green" href="gpay://upi/pay?${q}">GPay</a><a class="btn green" href="phonepe://pay?${q}">PhonePe</a><a class="btn green" href="paytmmp://pay?${q}">Paytm</a></div>`
+    : `<a class="cta center gold" href="upi://pay?${q}" style="text-decoration:none">Pay ₹${amt} by UPI</a>`;
+  box.innerHTML = go + `<details${ios || android ? "" : " open"}><summary>Show QR code</summary><div class="qr" id="tipQr">Drawing…</div><p class="note" style="margin-top:6px;text-align:center">Scan with any UPI app to pay ${esc(w.name)} ₹${amt}.</p></details>`;
+  T.link = "upi://pay?" + q; drawTipQr(T.link);
+}
+let qrLib = null;
+const loadQr = () => qrLib || (qrLib = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "qr.js"; s.onload = () => res(window.qrcode); s.onerror = () => { qrLib = null; rej(new Error("qr.js")); }; document.head.appendChild(s); }));
+async function drawTipQr(text) {
+  try { const qrcode = await loadQr(), qr = qrcode(0, "M"); qr.addData(text); qr.make();
+    if (S.tip && S.tip.link === text && $("#tipQr")) $("#tipQr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+  catch (e) { console.error(e); if ($("#tipQr")) $("#tipQr").textContent = "Couldn't draw the QR code. Use the pay button instead."; }
+}
+
+function renderShareSheet() {
+  const sh = S.sharing; if (!sh) { $("#layer").innerHTML = ""; return; }
+  const it = menuItem(sh.dish) || { name: "drink" }, need = sh.of - 1;
+  const chips = people().filter(p => p.id !== S.me).map(p => { const on = sh.with.includes(p.id); return `<button class="pchip${on ? " on" : ""}" data-shwith="${esc(p.id)}" aria-pressed="${on}">${esc(p.name)}</button>`; }).join("");
+  const rec = sh.with.length === need ? [S.me, ...sh.with].map(id => `<span>${esc(personName(id))} · ${FRAC[sh.of]} ${esc(it.name)}</span>`).join("") : "";
+  $("#layer").innerHTML = `<div class="sheet" id="sheet"><div class="p" role="dialog" aria-modal="true" aria-labelledby="sht"><h2 id="sht">Share your ${esc(it.name)}</h2><p class="note" style="margin-top:4px">One cup, split between you.</p>
+    <div class="seg big"><button data-shof="2" aria-pressed="${sh.of === 2}" class="${sh.of === 2 ? "on" : ""}">1 by 2</button><button data-shof="3" aria-pressed="${sh.of === 3}" class="${sh.of === 3 ? "on" : ""}">1 by 3</button></div>
+    <p style="margin:14px 0 8px;font-weight:600">Who are you sharing with? Pick ${need}</p>
+    <div class="pick">${chips}</div>
+    ${rec ? `<div class="rec"><b>What gets recorded</b>${rec}<small>The cook gets 1 cup. It shows on their orders too, and anyone sharing can remove it.</small></div>` : ""}
+    <button class="cta center" id="shareDone" ${sh.with.length === need ? "" : "disabled"} style="width:100%;margin-top:12px">Done</button>
+    <button class="btn" id="shareClose" style="width:100%;margin-top:10px">Cancel</button></div></div>`;
+}
+function renderOrder() {
+  const v = $("#view"), act = $("#action");
+  if (S.day === undefined) { v.innerHTML = hero("Loading…") + dayChips(); act.innerHTML = ""; return; }
+  if (!items().length) {
+    v.innerHTML = hero("No menu yet") + dayChips() + `<div class="empty">The menu is empty.<br><br>The admin adds dishes in <a href="https://3apes.club/admin/">Admin</a>.</div>`;
+    act.innerHTML = ""; return;
+  }
+  const open = isOpen(), mine = myOrder();
+  let count = 0, total = 0;
+  const list = items().map((it, i) => {
+    const q = S.draft[it.id] || 0; count += q; total += q * (hasPrice(it.price) ? it.price : 0);
+    return `<div class="item">${dishPic(it, i, false)}<div class="info"><span class="name">${esc(it.name)}</span>
+      <div class="foot"><span></span>
+      ${open ? `<div class="step"><button data-dec="${it.id}" aria-label="Remove one ${esc(it.name)}" ${q ? "" : "disabled"}>−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one ${esc(it.name)}">+</button></div>` : (q ? `<span class="chip ok">× ${q}</span>` : "")}
+      </div>${shareRow(it, q, open, mine)}</div></div>`;
+  }).join("");
+  const s = S.settings;
+  const pay = mine && mine.paid ? `<div class="pay"><span>Marked paid. Thank you!</span></div>` : "";
+  const sentMine = mine ? sentNos().map(k => ({ k, text: kotText(mine, k) })).filter(x => x.text) : [];
+  const sentBox = sentMine.length ? `<div class="sentbox"><b>Already sent to the cook</b>${sentMine.map(x => `<span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>KOT #${x.k} · ${esc(timeText(S.day.kots[x.k].at))}: ${esc(x.text)}</span>`).join("")}<small>Anything you add now goes in KOT #${kotNo()}.</small></div>` : "";
+  v.innerHTML = hero(open ? "What's on the menu" : "Your order") + dayChips() + sentBox + `<div class="list">${list}
+    ${open ? `<label class="f">Note for the cook<input type="text" id="note" value="${esc(S.note)}" placeholder="Less spicy, no onion…" maxlength="120"></label>` : S.note ? `<p class="note">Your note: ${esc(S.note)}</p>` : ""}
+    ${hasCurrent(mine) && open ? `<button class="btn danger" id="cancel" type="button">Cancel my ${sentMine.length ? "new items" : "order"}</button>` : ""}
+    ${pay}</div>` + tipCard();
+  if (!open) act.innerHTML = mine ? `<button class="cta center" disabled>Your order: ${count} ${count === 1 ? "item" : "items"}</button>` : `<button class="cta center" disabled>Orders are closed for this day</button>`;
+  else if (!S.me) act.innerHTML = `<button class="cta center gold" id="pickMe">Pick your name to order</button>`;
+  else act.innerHTML = `<div class="asme"><span>Ordering as <b>${esc(personName(S.me))}</b></span><button type="button" id="switchMe">Not you?</button></div>
+    <div class="unplaced" id="unplaced" ${S.dirty ? "" : "hidden"}>Not placed yet. Tap the button below to send it in.</div>
+    <button class="cta" id="place" ${count ? "" : "disabled"}><span>${count} ${count === 1 ? "item" : "items"}</span><span>${hasCurrent(mine) ? (S.dirty ? "Update order" : "Order placed ✓") : sentMine.length ? `Add to KOT #${kotNo()}` : "Place order"}</span></button>`;
+}
+
+function renderOrders() {
+  const v = $("#view"), act = $("#action");
+  act.innerHTML = "";
+  if (S.day === undefined) { v.innerHTML = dayChips(); return; }
+  if (!items().length && !S.orders.length) { v.innerHTML = `<h1>Orders</h1>` + dayChips() + `<div class="empty">The menu is empty. The admin adds dishes in <a href="https://3apes.club/admin/">Admin</a>.</div>`; return; }
+  const k = kotNo(), t = tally(0), sent = sentNos().slice().reverse();
+  const tilesOf = tt => dishOrder(tt.counts).map(id => `<div class="tile"><b>${tt.counts[id]}</b><span>${esc(dishName(id))}</span>${tt.sc[id] ? `<small style="color:#BFD1C4">${esc(tt.sc[id].join(" · "))}</small>` : ""}</div>`).join("");
+  const rows = S.orders.slice().sort(byPerson).map(o => `<button class="row" data-paid="${esc(o.id)}" aria-label="${esc(personName(o.id))}, ${o.paid ? "paid. Tap to mark not paid" : "not paid. Tap to mark paid"}">
+      <span class="av">${esc(personName(o.id).charAt(0).toUpperCase())}</span>
+      <span class="grow"><span style="font-weight:500">${esc(personName(o.id))}</span><small>${esc(dayText(o))}</small></span>
+      <span class="right"><span class="chip ${o.paid ? "ok" : "due"}">${o.paid ? "Paid" : "Due"}</span></span></button>`).join("");
+  const sentHtml = sent.map((n, i) => { const st = tally(n), info = S.day.kots[n];
+    return `<details class="kot"${i === 0 && !t.n ? " open" : ""}><summary><span><b>KOT #${n}</b> · sent ${esc(timeText(info.at))}${info.by ? ` by ${esc(personName(info.by))}` : ""}${info.to ? ` to ${esc(info.to)}` : ""}</span><span>${st.n} ${st.n === 1 ? "item" : "items"}</span></summary>
+      <div class="kotbody">${dishOrder(st.counts).map(id => `<div><b>${st.counts[id]} ×</b> ${esc(dishName(id))}${st.sc[id] ? ` <small>(${esc(st.sc[id].join(", "))})</small>` : ""}</div>`).join("")}
+      <hr>${st.rows.map(r => `<div>${esc(personName(r.id))}: ${esc(r.text)}${r.note ? ` · “${esc(r.note)}”` : ""}</div>`).join("")}
+      ${i === 0 ? `<button class="btn" data-reopen="${n}" type="button" style="margin-top:10px">Reopen KOT #${n}</button>` : ""}</div></details>`; }).join("");
+  v.innerHTML = `<h1>Orders for ${esc(nice(S.date))}</h1>` + dayChips() + `
+    <section class="dark"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="eyebrow">KOT #${k} · not sent yet</span><span style="font-size:13px;color:#BFD1C4">${isOpen() ? "Open" : "Closed"}</span></div>
+      <div class="tiles">${tilesOf(t) || `<p style="margin:0;color:#D9E4DC">${sent.length ? "Nothing new since the last KOT." : "No orders yet."}</p>`}</div>
+      <div class="sum"><span>${t.rows.length} ${t.rows.length === 1 ? "person" : "people"} · ${t.n} ${t.n === 1 ? "item" : "items"}</span></div>
+      ${waiters().length ? `<label class="wsel">Send to<select id="waiter">${waiters().map(w => `<option value="${esc(w.id)}"${w.id === store.get("canteen.waiter") ? " selected" : ""}>${esc(w.name)}</option>`).join("")}<option value=""${store.get("canteen.waiter") === "" ? " selected" : ""}>Someone else (pick in WhatsApp)</option></select></label>` : `<p style="margin:0;font-size:14px;color:#D9E4DC">Add waiters in <a href="#setup" style="color:#E3C27E">Setup</a> to send KOTs straight to them.</p>`}
+      <button class="cta gold center" id="share" ${t.n ? "" : "disabled"}>Send KOT #${k} on WhatsApp</button></section>
+    ${sent.length ? `<section class="sec"><div class="sechead"><h2>Sent to the cook</h2><span>${sent.length} ${sent.length === 1 ? "KOT" : "KOTs"}</span></div>${sentHtml}</section>` : ""}
+    <section class="sec"><div class="sechead"><h2>Who ordered today</h2><span>${S.orders.filter(o => !o.paid).length} not paid yet</span></div>
+      ${S.orders.length ? `<div class="card">${rows}</div><p class="note" style="padding:0 4px">Tap a name to mark them paid. Paid covers the whole day.</p>` : `<div class="empty">Nobody has ordered yet.</div>`}</section>
+    <section class="sec"><button class="btn green" id="toggleClose" style="width:100%">${isOpen() ? "Close orders now" : "Reopen orders"}</button></section>`;
+}
+
+function renderMenu() {
+  $("#view").innerHTML = `<h1>Menu</h1><p class="note" style="margin:-4px 0 14px">The same menu every day. The admin changes dishes and photos in <a href="https://3apes.club/admin/">Admin</a>.</p>
+    <div class="list">${items().map((it, i) => `<div class="item">${dishPic(it, i, false)}<div class="info"><span class="name">${esc(it.name)}</span></div></div>`).join("") || `<div class="empty">No dishes yet.</div>`}</div>`;
+  $("#action").innerHTML = "";
+}
+
+function renderSetup() {
+  const s = S.settings;
+  $("#view").innerHTML = `<h1>Setup</h1>
+    <section class="sec"><h2>People</h2><p class="note" style="margin:4px 0 10px">One list for the whole club, shared with Shuttle Split. Names are added and removed in <a href="https://3apes.club/admin/">Admin</a>.</p><div class="card">${people().map(p => `<div class="row"><span class="av">${esc(p.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(p.name)}${p.id === S.me ? " (you)" : ""}</span></span></div>`).join("") || `<p class="note" style="padding:14px 16px">No one yet.</p>`}</div>
+</section>
+    <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Waiters are added and changed in <a href="https://3apes.club/admin/">Admin</a>.</p>
+      ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}${validUpi(w.upi) ? ` · UPI ${esc(w.upi.trim())}` : ""}</small></span></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}</section>
+    <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
+      <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      ${historyHtml()}</section>
+    <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p><p class="note">Dish photos from Wikimedia Commons, CC BY-SA / CC BY. <a href="https://github.com/dckumar/3apes-canteen/blob/main/img/dishes/CREDITS.md" target="_blank" rel="noopener">Photo credits</a></p></section>`;
+  $("#action").innerHTML = "";
+}
+
+function historyHtml() {
+  if (S.auditErr) return `<p class="note">${esc(S.auditErr)}</p>`;
+  if (!S.audit) return `<p class="note">Loading…</p>`;
+  if (!S.audit.length) return `<p class="note">No changes recorded yet.</p>`;
+  return `<div class="card">${S.audit.slice(0, S.showAudit).map(a => `<div class="row"><span class="grow"><span>${esc(a.text || a.action || "")}</span><span style="display:block;margin-top:4px;font-size:13px;color:#5E6B63">${esc([whenText(Number(a.at) || 0), APP_NAMES[a.app] || a.app, a.by, a.device].filter(Boolean).join(" · "))}</span></span></div>`).join("")}</div>
+    ${S.audit.length > S.showAudit ? `<button class="btn" id="auditMore" type="button" style="width:100%">Show more</button>` : ""}`;
+}
+
+// ---------- name picker ----------
+function pickMe() {
+  APES_ME.ask(people(), setMe, { current: S.me, canClose: !!S.me, note: "Not listed? Ask the admin to add you." });
+}
+// Picked in another 3apes.club app while this one was in the background? Follow it.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; const c = APES_ME.get(); if (c && c !== S.me && roster()[c] && !roster()[c].removed) setMe(c); });
+function setMe(id) { if (id !== S.me) store.set("tiffin.draft", ""); S.me = id; store.set("tiffin.me", id); APES_ME.set(id); S.dirty = false; const o = myOrder(); S.draft = o ? { ...o.items } : {}; S.note = o ? o.note || "" : ""; $("#layer").innerHTML = ""; render(); }
+
+// ---------- events ----------
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,a"); if (!t) return;
+  const d = t.dataset;
+  if (d.date) { S.date = d.date; watchDay(); render(); return; }
+  if (d.inc || d.dec) { const id = d.inc || d.dec; S.draft[id] = Math.max(0, (S.draft[id] || 0) + (d.inc ? 1 : -1)); S.dirty = true; keepDraft(); render(); return; }
+  if (d.me) { setMe(d.me); return; }
+  if (d.share) { S.sharing = { dish: d.share, of: Number(d.of) || 2, with: [] }; renderShareSheet(); return; }
+  if (d.shof) { S.sharing.of = Number(d.shof); S.sharing.with = S.sharing.with.slice(0, S.sharing.of - 1); renderShareSheet(); return; }
+  if (d.shwith) { const w = S.sharing.with, need = S.sharing.of - 1; if (w.includes(d.shwith)) w.splice(w.indexOf(d.shwith), 1); else { if (w.length >= need) w.shift(); w.push(d.shwith); } renderShareSheet(); return; }
+  if (d.unshare) { const g = sharesOf(myOrder()).find(x => x.gid === d.unshare); if (g && window.confirm(`Stop sharing this ${(menuItem(g.dish) || {}).name || "cup"}? It comes off everyone's order.`)) { await dropShare(g); toast("Removed"); } return; }
+  if (d.tip) { S.tip = { wid: d.tip, amt: Number(store.get("canteen.tip")) || 50 }; renderTipSheet(); return; }
+  if (d.tipamt) { S.tip.amt = Number(d.tipamt); store.set("canteen.tip", d.tipamt); document.querySelectorAll("[data-tipamt]").forEach(b => { const on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); $("#tipOther").value = ""; renderTipGo(); return; }
+  if (t.id === "tipClose") { S.tip = null; renderTipSheet(); return; }
+  if (d.reopen) { const n = Number(d.reopen); if (window.confirm(`Reopen KOT #${n}? Its items become editable again and go out with the next KOT.`)) { await reopenKot(n); toast(`KOT #${n} reopened`); } return; }
+  if (d.paid) { const o = S.orders.find(x => x.id === d.paid); audit(o.paid ? "order.unpaid" : "order.paid", `Marked ${personName(o.id)} ${o.paid ? "not paid" : "paid"} for ${nice(S.date)}`, { date: S.date, person: o.id, amount: orderTotal(o), paid: !o.paid }); db.doc(`days/${S.date}/orders/${o.id}`).update({ paid: !o.paid }); return; }
+  if (d.del) { S.menu.items.splice(Number(d.del), 1); render(); return; }
+  if (d.rm) { if (confirmRm(d.rm)) { audit("player.remove", `Removed player ${personName(d.rm)}`, { player: d.rm }); db.doc("club/roster").update({ players: { [d.rm]: { removed: true } } }); } return; }
+  if (d.rmwaiter) { const w = waiters().find(x => x.id === d.rmwaiter); if (w && window.confirm(`Remove waiter ${w.name}?`)) { audit("waiter.remove", `Removed waiter ${w.name} (+${waPhone(w.phone)})`, { waiter: w.id }); db.doc("tiffin/settings").update({ waiters: { [w.id]: { removed: true } } }); } return; }
+  if (t.id === "waiterSend" || t.id === "waiterCancel") { if (S.askWaiter) S.askWaiter(t.id === "waiterSend" ? $("#waiterPick").value : null); return; }
+  if (t.id === "auditMore") { S.showAudit += 50; render(); return; }
+  switch (t.id) {
+    case "meBtn": case "pickMe": case "switchMe": pickMe(); break;
+    case "meClose": $("#layer").innerHTML = ""; break;
+    case "shareClose": S.sharing = null; renderShareSheet(); break;
+    case "shareDone": {
+      const sh = S.sharing; if (!sh || sh.with.length !== sh.of - 1) return;
+      if (!isOpen()) { toast("Orders are closed for this day."); return; }
+      const it = menuItem(sh.dish), ppl = [S.me, ...sh.with], g = { gid: uid(), dish: sh.dish, name: it ? it.name : "drink", of: sh.of, people: ppl, by: S.me };
+      S.sharing = null; renderShareSheet();
+      // The shared cup takes the place of one of my full cups, and my order is saved with it.
+      S.draft[sh.dish] = Math.max(0, (S.draft[sh.dish] || 0) - 1);
+      const had = myOrder(), its = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0)), note = S.note || "";
+      audit("share.add", `${personName(S.me)} shared a ${g.name} ${sh.of === 2 ? "1 by 2" : "1 by 3"} with ${sh.with.map(personName).join(" & ")} for ${nice(S.date)}`, { date: S.date, group: g.gid, dish: g.dish, of: g.of, people: ppl });
+      await db.doc(`days/${S.date}/orders/${S.me}`).set({ person: S.me, items: its, lines: linesFor(its), note, at: Date.now(), ...keepOf(had), shared: { ...((had && had.shared) || {}), [g.gid]: g } });
+      await saveShare(g); S.dirty = false; render(); toast(`Sharing with ${sh.with.map(personName).join(" & ")}`); break;
+    }
+    case "meAdd": { const n = $("#meNew").value.trim(); if (!n) return; const id = uid(); await addPlayer(id, n); setMe(id); break; }
+    case "place": {
+      const it = Object.fromEntries(Object.entries(S.draft).filter(([, q]) => q > 0));
+      if (!isOpen()) { toast("Orders are closed for this day."); return; }
+      const had = myOrder(), note = ($("#note") && $("#note").value.trim()) || "";
+      if ($("#note")) $("#note").blur();
+      const wid = await askWaiter(); if (wid === null) return;
+      S.dirty = false; S.note = note; keepDraft();
+      if (!hasCurrent(had)) audit("order.add", `${personName(S.me)} ordered for ${nice(S.date)}: ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, items: it, note });
+      else audit("order.edit", `${personName(S.me)} changed the order for ${nice(S.date)}: ${itemsText(had.items)}${had.note ? ` (${had.note})` : ""} → ${itemsText(it)}${note ? ` (${note})` : ""}`, { date: S.date, person: S.me, before: { items: had.items, note: had.note || "" }, after: { items: it, note } });
+      const doc = { person: S.me, items: it, lines: linesFor(it), note, at: Date.now(), ...keepOf(had) };
+      await db.doc(`days/${S.date}/orders/${S.me}`).set(doc);
+      S.orders = [...S.orders.filter(o => o.id !== S.me), { id: S.me, ...doc }]; // so the KOT includes it right away
+      await sendKot(waiters().find(w => w.id === wid) || null); render(); break;
+    }
+    case "cancel": if (!window.confirm("Cancel your " + (Object.keys((myOrder() || {}).sent || {}).length ? "new items" : "order") + " for " + nice(S.date) + "? Anything already sent to the cook stays.")) return; S.dirty = false; store.set("tiffin.draft", ""); { const had = myOrder(); if (had) audit("order.delete", `${personName(S.me)} cancelled the order for ${nice(S.date)}: ${itemsText(had.items)}`, { date: S.date, person: S.me, items: had.items, note: had.note || "", paid: !!had.paid }); } { const had = myOrder(); for (const g of curShares(had)) await dropShare(g); } S.dirty = false; S.draft = {}; S.note = "";
+      { const had = myOrder(); if (had && Object.keys(had.sent || {}).length) await db.doc(`days/${S.date}/orders/${S.me}`).set({ ...docOf(had), items: {}, lines: {}, note: "" }); else await db.doc(`days/${S.date}/orders/${S.me}`).delete(); } render(); toast("Order cancelled"); break;
+    case "share": share(); break;
+    case "toggleClose": audit(isOpen() ? "day.close" : "day.reopen", `${isOpen() ? "Closed" : "Reopened"} orders for ${nice(S.date)}`, { date: S.date }); db.doc(`days/${S.date}`).update({ items: {}, closed: isOpen() }); break;
+    case "addDish": S.menu.items.push({ id: uid(), name: "", desc: "", price: "" }); render(); break;
+    case "saveMenu": saveMenu(); break;
+    case "addWaiter": {
+      const n = $("#wName").value.trim(), ph = waPhone($("#wPhone").value);
+      if (!n) { toast("Type the waiter's name."); return; }
+      if (ph.length < 11) { toast("Type their WhatsApp number, like 98450 12345."); return; }
+      const same = waiters().find(w => w.name.trim().toLowerCase() === n.toLowerCase()), id = same ? same.id : uid();
+      if (same) audit("waiter.edit", `Changed waiter ${same.name}'s number +${waPhone(same.phone)} → +${ph}`, { waiter: id });
+      else audit("waiter.add", `Added waiter ${n} (+${ph})`, { waiter: id });
+      db.doc("tiffin/settings").update({ waiters: { [id]: { name: same ? same.name : n, phone: ph, removed: false } } });
+      $("#wName").value = ""; $("#wPhone").value = ""; document.activeElement.blur(); toast(same ? `Updated ${n}` : `Added ${n}`); break;
+    }
+    case "addPerson": { const n = $("#newName").value.trim(); if (!n) return; $("#newName").value = ""; $("#newName").blur(); addPlayer(uid(), n); toast(`Added ${n}`); break; }
+    case "saveSetup": { const upi = $("#upi").value.trim();
+      if (upi !== (S.settings.upi || "")) audit("settings.edit", `Changed organiser's UPI ID ${S.settings.upi || "none"} → ${upi || "none"}`, { before: S.settings.upi || "", after: upi });
+      db.doc("tiffin/settings").update({ upi }); } document.activeElement.blur(); toast("Saved"); break;
+  }
+});
+function confirmRm(id) { return window.confirm(`Remove ${personName(id)}? Their past orders stay.`); }
+document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.snap) { const f = e.target.files && e.target.files[0]; savePhoto(e.target.dataset.snap, f); e.target.value = ""; } });
+document.addEventListener("input", e => { if (e.target.id === "tipOther" && S.tip) { S.tip.amt = Number(e.target.value) || 0; document.querySelectorAll("[data-tipamt]").forEach(b => { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); }); renderTipGo(); } });
+document.addEventListener("change", e => { if (e.target.id === "waiter") store.set("canteen.waiter", e.target.value); });
+document.addEventListener("change", e => { if (e.target.id === "who") { e.target.blur(); if (e.target.value) setMe(e.target.value); else { S.me = null; store.set("tiffin.me", ""); APES_ME.set(""); render(); } } });
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.id === "note") { S.note = el.value; S.dirty = true; keepDraft(); const w = $("#unplaced"); if (w) w.hidden = false; const b = $("#place"); if (b && hasCurrent(myOrder())) b.lastElementChild.textContent = "Update order"; }
+  if (S.menu && el.dataset.m) S.menu[el.dataset.m] = el.value;
+  if (S.menu && el.dataset.i !== undefined) { const it = S.menu.items[Number(el.dataset.i)]; it[el.dataset.k] = el.dataset.k === "split" ? el.checked : el.dataset.k === "price" ? (el.value === "" ? "" : Number(el.value)) : el.value; }
+});
+function saveMenu() {
+  const m = S.menu, list = m.items.filter(i => String(i.name).trim());
+  if (!list.length) { toast("Add at least one dish."); return; }
+  const itemsObj = Object.fromEntries(list.map((i, n) => [i.id, { name: String(i.name).trim(), order: n + 1 }]));
+  const before = menuText(S.settings.usual || {}), after = menuText(itemsObj);
+  if (before !== after) audit("menu.edit", `Changed the menu: ${before} → ${after}`, { before: S.settings.usual || null, after: itemsObj });
+  db.doc("tiffin/settings").set({ ...S.settings, usual: itemsObj }); // replace, so removed dishes leave the menu
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  S.menu = null; toast("Menu saved"); render();
+}
+// "Send to which waiter?" popup. Resolves the waiter id ("" for someone else), or null when cancelled.
+function askWaiter() {
+  return new Promise(res => {
+    const ws = waiters(), last = store.get("canteen.waiter") || "";
+    S.askWaiter = v => { S.askWaiter = null; $("#layer").innerHTML = ""; res(v); };
+    $("#layer").innerHTML = `<div class="sheet" id="waiterAsk"><div class="p" role="dialog" aria-modal="true" aria-labelledby="wat"><h2 id="wat">Send your order</h2>
+      <p class="note" style="margin:6px 0 14px">It goes to the waiter on WhatsApp as KOT #${kotNo()}.</p>
+      <label class="f">Waiter<select id="waiterPick">${ws.map(w => `<option value="${esc(w.id)}"${w.id === last ? " selected" : ""}>${esc(w.name)}</option>`).join("")}<option value=""${!ws.length || last === "" && store.get("canteen.waiter") !== null ? " selected" : ""}>Someone else (pick in WhatsApp)</option></select></label>
+      <div class="grid2" style="margin-top:16px"><button class="btn" id="waiterCancel" type="button">Cancel</button><button class="btn" id="waiterSend" type="button" style="background:var(--green);color:var(--ivory);border-color:var(--green)">Send</button></div></div></div>`;
+  });
+}
+// Sends every item not yet sent as the next KOT to waiter w (or via the share sheet), then locks it.
+async function sendKot(w) {
+  if (!tally(0).n) return;
+  if (!navigator.onLine) { toast("You're offline. Send the KOT when you're back online."); return; }
+  const num = w && waPhone(w.phone);
+  store.set("canteen.waiter", w ? w.id : "");
+  const k = kotNo(), at = Date.now(), text = kotMessage(k, at), snap = kotSnap();
+  let why; try { why = await claimKot(k, at); } catch (e) { console.error(e); toast("Couldn't reach the database. Try again."); return; }
+  if (why) { toast(why); return; }
+  if (num) {
+    const url = `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+    if (!window.open(url, "_blank")) location.href = url;
+  } else {
+    let shared = false;
+    try { if (navigator.share) { await navigator.share({ text }); shared = true; } } catch (e) { if (e.name === "AbortError") { releaseKot(); toast("Not sent. Your order is saved."); return; } }
+    if (!shared) { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it in WhatsApp."); } catch (e) { window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank"); } }
+  }
+  try { await markSent(k, at, snap, w ? w.name : ""); toast(`KOT #${k} sent${w ? ` to ${w.name}` : ""}`); location.hash = "#orders"; }
+  catch (e) { console.error(e); releaseKot(); toast(`Couldn't lock KOT #${k}. Check your connection, then send it from Orders.`); }
+}
+const share = () => sendKot(pickedWaiter());
+document.addEventListener("click", e => { if (e.target.id === "sheet") $("#layer").innerHTML = ""; });
+
+function route() { const h = location.hash.slice(1); S.tab = ["order", "orders", "menu", "setup"].includes(h) ? h : "order"; if (S.tab !== "menu") S.menu = null; render(); }
+addEventListener("hashchange", route);
+setInterval(() => { if (S.tab === "order" && S.day) render(); }, 30000);
+
+// ---------- start ----------
+db = await openDb(SEED);
+// Keep this phone's pick when the shared list gives the same person a new id (matched by name).
+function checkMe() {
+  if (!S.me || !S.settings || !S.roster) return;
+  const r = roster()[S.me];
+  if (r && !r.removed) return;
+  const old = (r && r.name) || (S.settings.people && S.settings.people[S.me] && S.settings.people[S.me].name);
+  const match = old && people().find(p => p.name.trim().toLowerCase() === old.trim().toLowerCase());
+  if (match) setMe(match.id); else S.me = null;
+}
+if (S.me && !APES_ME.get()) APES_ME.set(S.me);
+let asked = false;
+const ready = () => { checkMe(); render(); if (!asked && S.settings && S.roster && !S.me && people().length) { asked = true; pickMe(); } };
+db.doc("tiffin/settings").onSnapshot(s => {
+  S.settings = s.exists ? s.data() : { cur: "₹" };
+  ready();
+}, e => setStatus("Could not load settings."));
+db.collection("dishpics").onSnapshot(s => { S.pics = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); }, e => console.warn("dish photos", e));
+db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
+  e => { S.auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; if (S.tab === "setup") render(); });
+db.doc("club/roster").onSnapshot(s => {
+  S.roster = s.exists ? s.data() : {};
+  ready();
+}, e => setStatus("Could not load the player list."));
+watchDay();
+route();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
