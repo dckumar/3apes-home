@@ -188,6 +188,20 @@
     ls.set("apes.gate", null);
     (auth ? A.signOut(auth) : Promise.resolve()).then(function () { location.reload(); });
   }
+  // Once a day per page, note that a signed-in player opened it (audit app "signin"), so the admin
+  // dashboard can show who has signed in and which app they used last. Only after the server confirmed them.
+  var PAGES = { "": "Home", here: "Who's playing", shuttle: "Shuttle", canteen: "Canteen", gallery: "Gallery", live: "Live courts", wins: "Wins" };
+  function visit(me, t) {
+    var seg = location.pathname.split("/")[1] || "", page = PAGES[seg] == null ? "" : seg;
+    if (!me.pid || (page === "" && seg !== "") || opts.admin) return;
+    var day = new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10), key = "apes.visit." + (page || "home");
+    if (ls.get(key) === day + me.pid) return;
+    var str = function (v) { return { stringValue: String(v) }; };
+    rawFetch(DOCS + "audit", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: { app: str("signin"), action: str("visit"), page: str(page || "home"), text: str((me.name || "A player") + " opened " + PAGES[page]),
+        at: { integerValue: String(Date.now()) }, by: str(me.name || ""), byId: str(me.pid) } }) })
+      .then(function (r) { if (r.ok) ls.set(key, day + me.pid); }).catch(function () {});
+  }
   // Lock off and this phone isn't signed in (or isn't on the list): carry on as before, quietly.
   function openDoor() { if (settled) return; settled = true; closeScreen(); resolve(null); }
   function check(user) {
@@ -209,6 +223,7 @@
           var name = (((pl.fields || {}).name || {}).stringValue) || (pid ? "" : "Admin");
           var me = { uid: user.uid, email: email, pid: pid, name: name, admin: adminUid || !!(f.admin && f.admin.booleanValue) };
           if (ME) { ME = me; ls.set("apes.gate", JSON.stringify(me)); } else done(me);
+          visit(me, t);
         });
       });
     }).catch(function (e) {
