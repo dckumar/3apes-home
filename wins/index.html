@@ -93,6 +93,17 @@ h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
 .lc svg{display:block;width:100%;height:auto;touch-action:pan-y}
 .tip{position:absolute;top:8px;pointer-events:none;background:#15201A;color:var(--ivory);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.45;min-width:120px;box-shadow:0 4px 14px #0003}
 .tip b{display:block;font-weight:600;margin-bottom:2px}.tip div{display:flex;align-items:center;gap:6px}.tip i{width:10px;height:3px;border-radius:2px;flex:none}.tip span{margin-left:auto;padding-left:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.yg{background:#fff;border:1.5px solid var(--line);border-radius:14px;margin:0 0 14px;overflow:hidden}
+.yh{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:10px 12px;border:0;background:#F3EEE2;text-align:left;font:inherit;color:inherit}
+button.yh{cursor:pointer}
+.yh .yn{flex:1;min-width:0;font:600 20px/1.15 Fraunces,Georgia,serif;color:var(--ink)}.yh .yn small{display:block;font:400 12px Inter,sans-serif;color:var(--muted);margin-top:2px}
+.yh .yn small.ch{font-size:14px;color:var(--muted);margin-top:4px}.yh .yn small.ch b{color:var(--ink)}
+.yh .st{display:inline-block;vertical-align:4px;margin-left:6px;font:600 11px Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 8px;background:#E7E1D2;color:var(--muted)}.yh .st.on{background:var(--gold);color:#2A1E05}
+.yh .t{flex:1;min-width:0;text-align:right;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yh .t b{color:var(--ink)}
+.yh .g{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}.yh .g i{display:inline-block;font-style:normal;transition:transform .2s}
+button.yh[aria-expanded="true"] .g i{transform:rotate(90deg)}
+.yg .weeks{margin:0;padding:0 10px}.yg .weeks>button:first-child{border-top:0}
+.yg .none{padding:12px 12px 14px;font-size:14px;color:var(--muted)}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
 #toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
@@ -124,15 +135,10 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
       <div class="cmp" id="cmp"></div>
       <div class="lc" id="lc"></div>
     </div>
-    <div id="yrBlock" hidden>
-      <h2>Past years</h2>
-      <p class="sub">Each closed year's champion. Tap one to open its final table, tap again to close it.</p>
-      <div class="weeks" id="years"></div>
-    </div>
-    <div id="moBlock" hidden>
-      <h2>Past months</h2>
-      <p class="sub">Each closed month's champion. Tap one to open its final table, tap again to close it.</p>
-      <div class="weeks" id="months"></div>
+    <div id="pastBlock" hidden>
+      <h2>History</h2>
+      <p class="sub">Closed months, grouped by club year (1 Nov to 31 Oct). Tap a month or a closed year to open its final table, tap again to close it.</p>
+      <div id="years"></div>
     </div>
     <div id="wkBlock" hidden>
       <h2>Week by week</h2>
@@ -264,7 +270,23 @@ const finalTable = p => {
     return '<div><span class="k' + (r.n > 0 && rank <= 3 ? " c" : "") + '">' + (r.n > 0 && rank <= 3 ? ["🥇", "🥈", "🥉"][rank - 1] : rank) + '</span><span class="p">' + esc(r.name) + '</span><span class="v' + (r.n < 0 ? " neg" : "") + '">' + r.n + "</span></div>"; }).join("") +
     (none.length ? "<p>No wins: " + none.map(esc).join(", ") + "</p>" : "") + "</div>";
 };
-const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w), x = expanded.has(id);
+// History: one card per club year (open year first), holding the closed months that started inside it.
+const inYear = (m, y) => m.start >= y.start && (!y.end || m.start <= y.end);
+const historyHTML = () => {
+  const yrs = Object.keys(K.year.all).filter(id => K.year.all[id] && K.year.all[id].start).sort((a, b) => K.year.all[b].start - K.year.all[a].start);
+  const months = closedList("month"), used = new Set();
+  const card = (head, ids) => { ids.forEach(id => used.add(id));
+    return '<div class="yg">' + head + (ids.length ? '<div class="weeks">' + pastRows("month", ids) + "</div>" : '<div class="none">No closed months yet.</div>') + "</div>"; };
+  let h = yrs.map(yid => { const y = K.year.all[yid], ids = months.filter(id => !used.has(id) && inYear(K.month.all[id], y));
+    if (!y.end) { if (!ids.length) return "";
+      return card('<div class="yh"><span class="yn">' + esc(y.name) + ' <span class="st on">Open</span><small>since ' + dateOf(y.start) + '</small></span><span class="g">' + sumOf(y.w) + " so far</span></div>", ids); }
+    const t = topOf(y.w), x = expanded.has(yid);
+    return card('<button type="button" class="yh" data-m="' + esc(yid) + '" aria-expanded="' + x + '"><span class="yn">' + esc(y.name) + ' <span class="st">Closed</span><small>' + span(y) + "</small>" + (t.names.length ? '<small class="ch">🏆 <b>' + esc(t.names.join(", ")) + "</b> · " + t.best + "</small>" : "") + '</span><span class="g">' + sumOf(y.w) + " <i>›</i></span></button>" + (x ? finalTable(y) : ""), ids); }).join("");
+  const rest = months.filter(id => !used.has(id));
+  if (rest.length) h += card('<div class="yh"><span class="yn">Other months</span></div>', rest);
+  return h;
+};
+const pastRows = (k, ids) => (ids || closedList(k)).map(id => { const p = K[k].all[id], t = topOf(p.w), x = expanded.has(id);
   return '<button type="button" data-m="' + esc(id) + '" aria-expanded="' + x + '"><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " <i>›</i></span></button>" + (x ? finalTable(p) : ""); }).join("");
 // Month-by-month line chart: you (and anyone you add) against each month's top score.
 // Colours stay with a player once picked, in a fixed order, so adding or removing someone never repaints the others.
@@ -318,8 +340,7 @@ const history = () => {
   const now = weekOf(Date.now()), wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), ny = closedList("year").length, nm = closedList("month").length;
   $("#hist").hidden = !wkeys.length && !ny && !nm && monthList().length < 2;
   progress();
-  $("#yrBlock").hidden = !ny; $("#years").innerHTML = pastRows("year");
-  $("#moBlock").hidden = !nm; $("#months").innerHTML = pastRows("month");
+  $("#pastBlock").hidden = !ny && !nm; $("#years").innerHTML = historyHTML();
   $("#wkBlock").hidden = !wkeys.length;
   if (!wkeys.length) return;
   const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
