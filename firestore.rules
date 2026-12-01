@@ -48,6 +48,11 @@ service cloud.firestore {
     match /here/{date} { allow read: if player(); allow delete: if false;
       allow create, update: if player() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
 
+    // Wins scoreboard (3apes.club/wins): one doc, wins/board = { w, cur, per, ycur, yr, wk, dy }. One point per game won; the admin opens and closes each month and year.
+    // Everyone can see it; only an admin can change the score.
+    match /wins/{id} { allow read: if player(); allow delete: if false;
+      allow create, update: if isAdmin() && id == "board" && request.resource.data.w is map; }
+
     // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
     match /dishpics/{id} { allow read: if player(); allow delete: if false;
       allow create, update: if isAdmin() && request.resource.data.img is string && request.resource.data.img.size() < 400000

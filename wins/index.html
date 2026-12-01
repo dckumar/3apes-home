@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wins · 3apes.club</title>
+<meta name="description" content="The club scoreboard: one point for every game won.">
+<meta name="theme-color" content="#1F4D3A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3apes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--green:#1F4D3A;--ivory:#F7F4EC;--gold:#E3B04B;--brown:#7A5A1E;--ink:#1C2420;--muted:#4C5A52;--line:#E5E0D3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 16px calc(96px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;padding:14px 2px 12px}
+.home{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;min-height:44px}
+.home img{width:34px;height:34px;border-radius:9px}
+.home b{font:600 19px Fraunces,Georgia,serif;letter-spacing:-.2px}.home b span{color:#B0802A}
+.back{margin-left:auto;color:var(--muted);text-decoration:none;font-size:15px;min-height:44px;display:flex;align-items:center}
+h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;letter-spacing:-.3px}
+.sub{margin:0 0 14px;color:var(--muted);font-size:15px}
+.count{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;font-size:14px;color:var(--muted)}
+.count b{color:var(--green)}
+.adm{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px;border-radius:14px;background:#F6ECD8;color:var(--brown);font-size:14px;font-weight:600}
+.adm .ln{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.adm .ln span{flex:1 1 180px}
+.adm input{flex:1 1 160px;min-height:44px;border:1px solid #D9C8A4;border-radius:10px;padding:0 12px;font:500 15px Inter,sans-serif;color:var(--ink);background:#fff}
+.adm button{min-height:44px;border-radius:10px;border:1px solid var(--green);background:var(--green);color:var(--ivory);font:600 14px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.adm button.cl{background:#fff;color:#9B2C1F;border-color:#E2C3BC}
+.adm button.cl.sure{background:#9B2C1F;color:#fff;border-color:#9B2C1F}
+.adm hr{border:0;border-top:1px solid #E6D3AE;margin:2px 0}
+.adm small{font-weight:500;color:#8A6A2E}
+.list{display:flex;flex-direction:column;gap:8px}
+.r{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 10px 8px 8px;min-height:58px}
+.r .rk{flex:none;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;background:#F0ECE2;color:#8C958F}
+.r.g1 .rk{background:var(--gold);color:#2A1E05}.r.g2 .rk{background:#D7DCD8;color:#2E3833}.r.g3 .rk{background:#E7C9A2;color:#5A3D12}
+.r.g1{border-color:#E8C77E;background:#FFFBF0}
+.r .who{flex:1 1 auto;min-width:0}
+.r .nm{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .bar{display:flex;height:12px;border-radius:6px;background:#EEF2EC;margin-top:6px;overflow:hidden}
+.r .bar i{display:block;height:100%;background:var(--green)}
+.r .bar i.td{background:var(--gold)}
+.r .bar i.td:not(:first-child){box-shadow:inset 2px 0 0 #fff}
+.r .n{flex:none;min-width:40px;text-align:right;font:500 24px/1 Fraunces,Georgia,serif;color:var(--green);font-variant-numeric:tabular-nums}
+.r .n small{display:block;font:500 11px Inter,sans-serif;color:var(--muted);margin-top:3px;white-space:nowrap}
+.r .n small.td{color:var(--brown);font-weight:700}
+.key{display:flex;gap:14px;margin:-4px 0 10px;font-size:13px;color:var(--muted)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.r.zero{opacity:.7}.r.zero .n{color:#9AA39D}
+.me{box-shadow:0 0 0 3px rgba(227,176,75,.55)}
+.ed{flex:none;display:flex;gap:6px}
+.ed button{width:44px;height:44px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;color:var(--ink);font:600 20px Inter,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ed button.plus{background:var(--green);border-color:var(--green);color:var(--ivory)}
+.ed button:disabled{opacity:.35}
+.seg{display:flex;gap:4px;padding:4px;margin:0 0 12px;background:#EDE8DC;border-radius:12px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font:600 14px Inter,sans-serif;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--green);box-shadow:0 1px 3px #0001}
+h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
+.chart{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px 10px 8px}
+.chart svg{display:block;width:100%;height:auto}
+.weeks{display:flex;flex-direction:column;margin-top:10px;font-size:14px}
+.weeks button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:9px 2px;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.weeks button:first-child{border-top:0}
+.weeks button[aria-current]{background:#FFFBF0}
+.past{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 8px 8px 12px;border-radius:12px;background:#F6ECD8;color:var(--brown);font-weight:600;font-size:14px}
+.past button{border:0;background:#fff;color:var(--green);border-radius:9px;min-height:36px;padding:0 10px;font:600 13px Inter,sans-serif;cursor:pointer}
+.weeks .d{flex:none;width:128px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weeks .d small{display:block;font-weight:400;font-size:12px;color:var(--muted)}.weeks .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weeks .t b{color:var(--ink)}
+.weeks .g{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}
+.state{padding:40px 10px;text-align:center;color:var(--muted)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
+#toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
+</style>
+<script>
+// Same one-name-per-phone cookie as the other 3apes.club pages (only read here, to highlight your row).
+window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )apes_me=([^;]*)/); return m ? decodeURIComponent(m[1]) : ""; } };
+</script>
+<script src="../gate.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="home" href="../"><img src="../icons/icon-192.png" alt=""><b>3apes<span>.club</span></b></a>
+    <a class="back" href="../">‹ Home</a>
+  </header>
+  <h1>Wins</h1>
+  <p class="sub" id="lead">One point for every game won. The admin opens and closes each month and year whenever it suits the club.</p>
+  <div class="adm" id="adm" hidden></div>
+  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="year" aria-pressed="false">This year</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
+  <div class="past" id="pastBar" hidden><span id="pastT"></span><button type="button" id="backNow">Back</button></div>
+  <div class="count"><span id="tot"></span><span id="cnt"></span></div>
+  <div class="key" id="key" hidden><span><i style="background:#1F4D3A"></i>Before today</span><span><i style="background:#E3B04B"></i>Today</span></div>
+  <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
+  <section id="hist" hidden>
+    <div id="yrBlock" hidden>
+      <h2>Past years</h2>
+      <p class="sub">Each closed year's champion. Tap one to see its final table.</p>
+      <div class="weeks" id="years"></div>
+    </div>
+    <div id="moBlock" hidden>
+      <h2>Past months</h2>
+      <p class="sub">Each closed month's champion. Tap one to see its final table.</p>
+      <div class="weeks" id="months"></div>
+    </div>
+    <div id="wkBlock" hidden>
+      <h2>Week by week</h2>
+      <p class="sub">Games won each week, Monday to Sunday.</p>
+      <div class="chart" id="chart"></div>
+    </div>
+  </section>
+</div>
+<div id="toast" hidden><span id="toastT"></span><button type="button" id="undo" hidden>Undo</button></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js); null while the lock is off and nobody is signed in
+const ADMIN = !!(ME && ME.admin);
+
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+}));
+
+// The whole scoreboard is one doc, wins/board (only an admin can write it, see firestore.rules):
+//   w:   { playerId: count }                      all-time wins
+//   cur: periodId or ""                           the month that's open now ("" = none open)
+//   per: { periodId: { name, start, end?, w: { playerId: count } } }
+//        a "month" is opened and closed by the admin whenever they like, not by the calendar
+//   ycur, yr: the same for years (a win counts in the open month, and in the open year if there is one)
+//   wk:  { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }   for the week-by-week chart
+//   dy:  { "YYYY-MM-DD" (India time): { playerId: count } }                       today's wins, shown on top of each bar
+const $ = s => document.querySelector(s);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const me = (ME && ME.pid) || APES_ME.get();
+const BY = (ME && ME.name) || "Admin";
+let people = [], wins = {}, weeks = {}, days = {}, loaded = false, view = "cur", closing = "";
+// Months and years work the same way: the admin opens one with a name and closes it whenever they like.
+const K = {
+  month: { cur: "", all: {}, curKey: "cur", allKey: "per", id: "p", word: "month", view: "cur",
+    def: () => new Date(Date.now() + 5.5 * 3600e3).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) },
+  year: { cur: "", all: {}, curKey: "ycur", allKey: "yr", id: "y", word: "year", view: "year",
+    def: () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 4) }
+};
+// Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
+// Today (India time) as YYYY-MM-DD; today's wins sit on top of each bar, and merge into it tomorrow.
+const dayOf = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);
+const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const dateOf = ms => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" });
+const sumOf = o => Object.values(o || {}).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
+const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
+const openOf = k => (K[k].cur && K[k].all[K[k].cur]) || null;
+const open = () => openOf("month");
+const pastOf = id => K.month.all[id] || K.year.all[id] || null;
+// Default name: the calendar month or year it starts in, e.g. "December 2026" or "2026" (editable before opening).
+const defaultName = k => { const n = K[k].def(), used = Object.values(K[k].all).filter(p => p && (p.name === n || String(p.name).startsWith(n + " ("))).length; return used ? n + " (" + (used + 1) + ")" : n; };
+const span = p => dateOf(p.start) + " – " + (p.end ? dateOf(p.end) : "now");
+const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: BY, byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
+
+let toastT;
+const toast = (t, undo) => {
+  $("#toastT").textContent = t; $("#toast").hidden = false;
+  const u = $("#undo"); u.hidden = !undo; u.onclick = () => { $("#toast").hidden = true; undo(); };
+  clearTimeout(toastT); toastT = setTimeout(() => $("#toast").hidden = true, 5000);
+};
+const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied" ? "Only the admin can change the scoreboard." : "Can't reach the database. Check your connection."); };
+
+// The admin's bar: open or close a month, and open or close a year, at any time.
+const adminBar = () => {
+  if (!ADMIN) return;
+  const a = $("#adm"); a.hidden = false;
+  if (document.activeElement && a.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe what's being typed
+  const row = k => { const o = openOf(k), w = K[k].word;
+    return o
+      ? '<div class="ln"><span>' + esc(o.name) + ' is open <small>since ' + dateOf(o.start) + '</small></span><button type="button" class="cl' + (closing === k ? " sure" : "") + '" data-close="' + k + '">' + (closing === k ? "Tap again to close" : "Close " + w) + "</button></div>"
+      : '<div class="ln"><span>No ' + w + " is open.</span></div>" + '<div class="ln"><input data-name="' + k + '" maxlength="40" value="' + esc(defaultName(k)) + '" aria-label="Name for the new ' + w + '"><button type="button" data-open="' + k + '">Open ' + w + "</button></div>"; };
+  a.innerHTML = row("month") + '<hr>' + row("year") +
+    "<small>" + (open() ? "Tap + when someone wins a game, − to fix a mistake. Wins count in the open month" + (openOf("year") ? " and year" : "") + "." : "Open a month to add wins.") + " Closing freezes the table and names the champion.</small>";
+};
+
+const render = () => {
+  adminBar();
+  if (!people.length || !loaded) return;
+  const live = view === "cur" ? open() : view === "year" ? openOf("year") : null, past = view !== "cur" && view !== "year" && view !== "all" ? pastOf(view) : null;
+  const shown = live || past, src = view === "all" ? wins : (shown && shown.w) || {};
+  const rows = people.map(p => ({ ...p, n: Math.max(0, Number(src[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0), today = days[dayOf(Date.now())] || {}, stack = !!live || view === "all";
+  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
+  $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = past.name + " · closed " + dateOf(past.end);
+  const games = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> ", tn = sumOf(today);
+  $("#tot").innerHTML = view === "all" ? games + "since we started" + (tn ? " · <b>" + tn + " today</b>" : "") : shown ? games + "in " + esc(shown.name) + (past ? "" : tn ? " · <b>" + tn + " today</b>" : " · since " + dateOf(shown.start)) : "No " + (view === "year" ? "year" : "month") + " is open right now";
+  $("#cnt").textContent = people.length + " players";
+  if (!shown && view !== "all") { const w = view === "year" ? "year" : "month"; $("#key").hidden = true;
+    $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a " + w + " above to start keeping score." : "The admin hasn't opened a new " + w + " yet. Past " + w + "s are below.") + "</div>"; history(); return; }
+  const edit = ADMIN && view === "cur" && open();
+  $("#key").hidden = !(stack && tn > 0);
+  let rank = 0, prev = null;
+  $("#list").innerHTML = rows.map((r, i) => {
+    if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
+    const medal = r.n > 0 && rank <= 3 ? " g" + rank : "";
+    const t = stack ? Math.min(r.n, Math.max(0, Number(today[r.id]) || 0)) : 0, pc = v => (top ? v / top * 100 : 0).toFixed(1) + "%";
+    return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
+      '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar">' + (r.n - t ? '<i style="width:' + pc(r.n - t) + '"></i>' : "") + (t ? '<i class="td" style="width:' + pc(t) + '"></i>' : "") + "</span></span>" +
+      '<span class="n">' + r.n + (t ? '<small class="td">+' + t + " today</small>" : "<small>win" + (r.n === 1 ? "" : "s") + "</small>") + "</span>" +
+      (edit ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + (r.n > 0 ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
+      "</div>";
+  }).join("");
+  history();
+};
+
+const topOf = o => { const best = Math.max(0, ...Object.values(o || {}).map(n => Number(n) || 0)); return { best, names: best ? Object.keys(o).filter(id => (Number(o[id]) || 0) === best && nameOf(id)).map(nameOf).sort() : [] }; };
+const closedList = k => Object.keys(K[k].all).filter(id => K[k].all[id] && K[k].all[id].end).sort((a, b) => K[k].all[b].start - K[k].all[a].start);
+const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w);
+  return '<button type="button" data-m="' + esc(id) + '"' + (view === id ? ' aria-current="true"' : "") + '><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " ›</span></button>"; }).join("");
+// Every closed year and month with its champion (tap for its table), and the last 8 weeks as bars.
+const history = () => {
+  const now = weekOf(Date.now()), wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), ny = closedList("year").length, nm = closedList("month").length;
+  $("#hist").hidden = !wkeys.length && !ny && !nm;
+  $("#yrBlock").hidden = !ny; $("#years").innerHTML = pastRows("year");
+  $("#moBlock").hidden = !nm; $("#months").innerHTML = pastRows("month");
+  $("#wkBlock").hidden = !wkeys.length;
+  if (!wkeys.length) return;
+  const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
+  const tot = last.map(k => sumOf(weeks[k])), max = Math.max(1, ...tot), W = 340, H = 150, bw = 30, gap = (W - bw * 8) / 8;
+  $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" role="img" aria-label="Games won in each of the last 8 weeks">' + last.map((k, i) => {
+    const h = Math.round(tot[i] / max * (H - 20)), x = gap / 2 + i * (bw + gap), y = H - h, c = k === now;
+    return (tot[i] ? '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="5" fill="' + (c ? "#E3B04B" : "#1F4D3A") + '"/>' +
+      '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#1C2420">' + tot[i] + "</text>" : '<rect x="' + x + '" y="' + (H - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#E5E0D3"/>') +
+      '<text x="' + (x + bw / 2) + '" y="' + (H + 18) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="' + (c ? "#7A5A1E" : "#4C5A52") + '"' + (c ? ' font-weight="600"' : "") + ">" + (c ? "This wk" : short(k)) + "</text>";
+  }).join("") + '<line x1="0" x2="' + W + '" y1="' + H + '" y2="' + H + '" stroke="#E5E0D3"/></svg>';
+};
+
+// +1 / −1 for a player: needs an open month; also counts in the open year (if any), all time, this week and today.
+// A count never goes below 0.
+const bump = async (id, d) => {
+  const o = open(); if (!o) return;
+  const pid = cur(), name = nameOf(id), was = Number((o.w || {})[id]) || 0, all = Number(wins[id]) || 0;
+  if (d < 0 && was <= 0) return;
+  const y = openOf("year"), yid = K.year.cur, yWas = y ? Number((y.w || {})[id]) || 0 : 0, yd = !y || (d < 0 && yWas <= 0) ? 0 : d;
+  const wk = weekOf(Date.now()), wkWas = Number((weeks[wk] || {})[id]) || 0, wd = d < 0 && wkWas <= 0 ? 0 : d;
+  const dy = dayOf(Date.now()), dyWas = Number((days[dy] || {})[id]) || 0, dd = d < 0 && dyWas <= 0 ? 0 : d;
+  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; if (yd) y.w = { ...(y.w || {}), [id]: yWas + yd };
+  weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; days[dy] = { ...(days[dy] || {}), [id]: dyWas + dd }; render();
+  try {
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(yd ? { yr: { [yid]: { w: { [id]: increment(yd) } } } } : {}),
+      ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), ...(dd ? { dy: { [dy]: { [id]: increment(dd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
+    audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, period: pid, year: yd ? yid : "" });
+    toast(name + (d > 0 ? " +1 · " : " −1 · ") + (was + d) + " in " + o.name, () => bump(id, -d));
+  } catch (e) { o.w[id] = was; wins[id] = all; if (yd) y.w[id] = yWas; weeks[wk][id] = wkWas; days[dy][id] = dyWas; render(); dbErr(e); }
+};
+const cur = () => K.month.cur;
+
+const openPeriod = async k => {
+  if (openOf(k)) return;
+  const inp = document.querySelector('[data-name="' + k + '"]'), name = ((inp && inp.value) || "").trim().slice(0, 40) || defaultName(k), id = K[k].id + Date.now().toString(36), start = Date.now();
+  if (inp) inp.blur();
+  try {
+    await setDoc(doc(db, "wins", "board"), { [K[k].curKey]: id, [K[k].allKey]: { [id]: { name, start, w: {} } }, at: start, by: BY }, { merge: true });
+    audit("wins.open", "Opened " + name, { [k]: id }); view = K[k].view; toast(name + " is open. Everyone starts from 0.");
+  } catch (e) { dbErr(e); }
+};
+const closePeriod = async k => {
+  const o = openOf(k); if (!o) return;
+  if (closing !== k) { closing = k; render(); setTimeout(() => { if (closing === k) { closing = ""; render(); } }, 4000); return; }
+  closing = "";
+  const id = K[k].cur, t = topOf(o.w);
+  try {
+    await setDoc(doc(db, "wins", "board"), { [K[k].curKey]: "", [K[k].allKey]: { [id]: { end: Date.now() } }, at: Date.now(), by: BY }, { merge: true });
+    audit("wins.close", "Closed " + o.name + (t.names.length ? ", won by " + t.names.join(", ") + " with " + t.best : ""), { [k]: id });
+    toast(o.name + " closed" + (t.names.length ? ". Champion: " + t.names.join(", ") : ""));
+  } catch (e) { dbErr(e); }
+};
+
+if (ADMIN) {
+  $("#list").addEventListener("click", e => { const b = e.target.closest(".ed button"); if (b && !b.disabled) bump(b.dataset.id, Number(b.dataset.d)); });
+  $("#adm").addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; if (t.dataset.open) openPeriod(t.dataset.open); if (t.dataset.close) closePeriod(t.dataset.close); });
+  $("#adm").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.name) openPeriod(e.target.dataset.name); });
+}
+document.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
+$("#hist").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) { view = b.dataset.m; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
+$("#backNow").addEventListener("click", () => { view = K.year.all[view] ? "year" : "cur"; render(); });
+
+onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {};
+  wins = d.w || {}; weeks = d.wk || {}; days = d.dy || {}; K.month.all = d.per || {}; K.month.cur = d.cur || ""; K.year.all = d.yr || {}; K.year.cur = d.ycur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+
+fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
+  const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
+  people = Object.keys(f).map(id => { const v = (f[id].mapValue || {}).fields || {}; return { id, name: (v.name || {}).stringValue || "", removed: !!(v.removed || {}).booleanValue }; })
+    .filter(p => p.name && !p.removed);
+  if (!people.length) $("#list").innerHTML = '<div class="state">No players yet. The admin adds them under Admin, Players.</div>';
+  render();
+}).catch(() => { $("#list").innerHTML = '<div class="state">Can\'t load the players. Check your connection.</div>'; });
+</script>
+</body>
+</html>
