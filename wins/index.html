@@ -197,7 +197,9 @@ const render = () => {
   if (!people.length || !loaded) return;
   const live = view === "cur" ? open() : view === "year" ? openOf("year") : null, past = view !== "cur" && view !== "year" && view !== "all" ? pastOf(view) : null;
   const shown = live || past, src = view === "all" ? wins : (shown && shown.w) || {};
-  const rows = people.map(p => ({ ...p, n: Math.max(0, Number(src[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  // Highest score first. Ties (and a fresh month where everyone is on 0) go by this year's wins, then all-time wins, then name.
+  const yw = (openOf("year") || {}).w || {}, num = (o, id) => Math.max(0, Number((o || {})[id]) || 0);
+  const rows = people.map(p => ({ ...p, n: num(src, p.id) })).sort((a, b) => b.n - a.n || num(yw, b.id) - num(yw, a.id) || num(wins, b.id) - num(wins, a.id) || a.name.localeCompare(b.name));
   const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0), today = days[dayOf(Date.now())] || {}, stack = !!live || view === "all";
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
   $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = past.name + " · closed " + dateOf(past.end);
