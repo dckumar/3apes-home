@@ -84,6 +84,15 @@ h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
 .ft .k{flex:none;width:22px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}.ft .k.c{color:inherit}
 .ft .p{flex:1;min-width:0;color:var(--ink)}.ft .v{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--green)}.ft .v.neg{color:#A6402D}
 .ft p{margin:8px 0 0;color:var(--muted);font-size:13px}
+.cmp{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.cmp button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font:500 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
+.cmp button i{width:14px;height:3px;border-radius:2px;flex:none}.cmp button i.dash{background:repeating-linear-gradient(90deg,#7C847F 0 4px,transparent 4px 7px)!important}
+.cmp button span{color:var(--muted);font-size:16px;line-height:1}
+.cmp select{min-height:36px;border:1px dashed #C9C1AE;border-radius:999px;padding:0 10px;font:500 14px Inter,sans-serif;color:var(--muted);background:#fff;max-width:180px}
+.lc{position:relative;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 6px 6px}
+.lc svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.tip{position:absolute;top:8px;pointer-events:none;background:#15201A;color:var(--ivory);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.45;min-width:120px;box-shadow:0 4px 14px #0003}
+.tip b{display:block;font-weight:600;margin-bottom:2px}.tip div{display:flex;align-items:center;gap:6px}.tip i{width:10px;height:3px;border-radius:2px;flex:none}.tip span{margin-left:auto;padding-left:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
 #toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
@@ -109,6 +118,12 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
   <div class="key" id="key" hidden><span><i style="background:#1F4D3A"></i>Before today</span><span><i style="background:#E3B04B"></i>Today</span></div>
   <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
   <section id="hist" hidden>
+    <div id="mmBlock" hidden>
+      <h2>Month by month</h2>
+      <p class="sub">Wins each month, against that month's top score. Add players to compare, tap a month to see the numbers.</p>
+      <div class="cmp" id="cmp"></div>
+      <div class="lc" id="lc"></div>
+    </div>
     <div id="yrBlock" hidden>
       <h2>Past years</h2>
       <p class="sub">Each closed year's champion. Tap one to open its final table, tap again to close it.</p>
@@ -251,10 +266,58 @@ const finalTable = p => {
 };
 const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w), x = expanded.has(id);
   return '<button type="button" data-m="' + esc(id) + '" aria-expanded="' + x + '"><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " <i>›</i></span></button>" + (x ? finalTable(p) : ""); }).join("");
+// Month-by-month line chart: you (and anyone you add) against each month's top score.
+// Colours stay with a player once picked, in a fixed order, so adding or removing someone never repaints the others.
+const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], TOPC = "#7C847F";
+const picked = [], colorOf = {};
+let pickedInit = false, tipAt = -1;
+const pick = id => { if (picked.includes(id) || picked.length >= SERIES.length) return; const used = new Set(picked.map(p => colorOf[p]));
+  if (!colorOf[id] || used.has(colorOf[id])) colorOf[id] = SERIES.find(c => !used.has(c)); picked.push(id); };
+const monthList = () => Object.keys(K.month.all).filter(id => K.month.all[id] && K.month.all[id].start).sort((a, b) => K.month.all[a].start - K.month.all[b].start).map(id => K.month.all[id])
+  .filter(p => p.end || sumOf(p.w) > 0); // the open month joins the chart once it has a win, so a fresh month doesn't look like a crash to 0
+const mLabel = p => new Date(p.start + 5.5 * 3600e3 + 86400e3).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }).slice(0, 3);
+const progress = () => {
+  const ms = monthList(); $("#mmBlock").hidden = ms.length < 2; if (ms.length < 2) return;
+  if (!pickedInit) { pickedInit = true; if (me && nameOf(me)) pick(me); }
+  const v = (p, id) => Number((p.w || {})[id]) || 0, tops = ms.map(p => topOf(p.w));
+  const lines = [{ id: "top", name: "Top score", c: TOPC, dash: true, ys: tops.map(t => t.best) }].concat(picked.map(id => ({ id, name: nameOf(id), c: colorOf[id], ys: ms.map(p => v(p, id)) })));
+  $("#cmp").innerHTML = lines.map(l => '<button type="button"' + (l.dash ? ' disabled' : ' data-un="' + esc(l.id) + '" aria-label="Stop comparing ' + esc(l.name) + '"') + '><i' + (l.dash ? ' class="dash"' : "") + ' style="background:' + l.c + '"></i>' + esc(l.name) + (l.dash ? "" : "<span>×</span>") + "</button>").join("") +
+    (picked.length < SERIES.length ? '<select id="addP" aria-label="Add a player to compare"><option value="">+ Compare…</option>' + people.filter(x => !x.removed && !picked.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name)).map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("") + "</select>" : "");
+  const all = lines.flatMap(l => l.ys), lo = Math.min(0, ...all), hiRaw = Math.max(1, ...all);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => (hiRaw - lo) / s <= 4) || 100, hi = Math.ceil(hiRaw / step) * step, lo2 = Math.floor(lo / step) * step;
+  const W = 340, H = 190, L = 28, R = 66, T = 10, B = 26, pw = W - L - R, ph = H - T - B, n = ms.length;
+  const X = i => L + (n === 1 ? pw / 2 : i * pw / (n - 1)), Y = val => T + (hi - val) / (hi - lo2 || 1) * ph;
+  let g = "";
+  for (let t = lo2; t <= hi; t += step) g += '<line x1="' + L + '" x2="' + (L + pw) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="' + (t === 0 ? "#D9D2C1" : "#EFEBE1") + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 4) + '" text-anchor="end" font-size="11" fill="#4C5A52">' + t + "</text>";
+  ms.forEach((p, i) => { g += '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + (p.end ? "#4C5A52" : "#7A5A1E") + '"' + (p.end ? "" : ' font-weight="600"') + ">" + esc(mLabel(p)) + (p.end ? "" : "*") + "</text>"; });
+  if (tipAt >= 0 && tipAt < n) g += '<line x1="' + X(tipAt) + '" x2="' + X(tipAt) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="#C9C1AE"/>';
+  // Direct labels at the right end, nudged apart so they never overlap.
+  const ends = lines.map(l => ({ l, y: Y(l.ys[n - 1]) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  const over = ends.length ? ends[ends.length - 1].y - (T + ph) : 0; if (over > 0) ends.forEach(e => e.y -= over);
+  lines.forEach(l => {
+    const pts = l.ys.map((y, i) => X(i) + "," + Y(y)).join(" ");
+    g += '<polyline points="' + pts + '" fill="none" stroke="' + l.c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"' + (l.dash ? ' stroke-dasharray="5 4"' : "") + "/>";
+    l.ys.forEach((y, i) => { const last = !ms[i].end; g += '<circle cx="' + X(i) + '" cy="' + Y(y) + '" r="' + (tipAt === i ? 5 : 4) + '" fill="' + (last ? "#fff" : l.c) + '" stroke="' + (last ? l.c : "#fff") + '" stroke-width="2"/>'; });
+  });
+  if (lines.length <= 5) ends.forEach(e => { g += '<text x="' + (L + pw + 8) + '" y="' + (e.y + 4) + '" font-size="11" font-weight="600" fill="#1C2420">' + esc(e.l.name.length > 9 ? e.l.name.slice(0, 8) + "…" : e.l.name) + "</text>"; });
+  ms.forEach((p, i) => { const x0 = i === 0 ? 0 : (X(i - 1) + X(i)) / 2, x1 = i === n - 1 ? W : (X(i) + X(i + 1)) / 2; g += '<rect data-mi="' + i + '" x="' + x0 + '" y="0" width="' + (x1 - x0) + '" height="' + H + '" fill="transparent"/>'; });
+  let tip = "";
+  if (tipAt >= 0 && tipAt < n) { const p = ms[tipAt], left = X(tipAt) / W * 100;
+    tip = '<div class="tip" style="' + (left > 55 ? "right:" + (100 - left + 3) : "left:" + (left + 3)) + '%"><b>' + esc(p.name) + (p.end ? "" : " (so far)") + "</b>" +
+      lines.map(l => ({ l, y: l.ys[tipAt] })).sort((a, b) => b.y - a.y).map(o => '<div><i style="background:' + o.l.c + '"></i>' + esc(o.l.dash ? "Top" + (tops[tipAt].names.length ? " · " + tops[tipAt].names.join(", ") : "") : o.l.name) + "<span>" + o.y + "</span></div>").join("") + "</div>"; }
+  $("#lc").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" font-family="Inter,sans-serif" role="img" aria-label="Wins each month for ' + esc(lines.map(l => l.name).join(", ")) + '">' + g + "</svg>" + tip;
+};
+$("#cmp").addEventListener("click", e => { const b = e.target.closest("[data-un]"); if (b) { picked.splice(picked.indexOf(b.dataset.un), 1); progress(); } });
+$("#cmp").addEventListener("change", e => { if (e.target.id === "addP" && e.target.value) { pick(e.target.value); progress(); } });
+$("#lc").addEventListener("click", e => { if (e.pointerType === "mouse") return; const r = e.target.closest("[data-mi]"); const i = r ? Number(r.dataset.mi) : -1; tipAt = tipAt === i ? -1 : i; progress(); });
+$("#lc").addEventListener("pointermove", e => { if (e.pointerType !== "mouse") return; const r = e.target.closest("[data-mi]"); const i = r ? Number(r.dataset.mi) : -1; if (i !== tipAt) { tipAt = i; progress(); } });
+$("#lc").addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && tipAt !== -1) { tipAt = -1; progress(); } });
 // Every closed year and month with its champion (tap for its table), and the last 8 weeks as bars.
 const history = () => {
   const now = weekOf(Date.now()), wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), ny = closedList("year").length, nm = closedList("month").length;
-  $("#hist").hidden = !wkeys.length && !ny && !nm;
+  $("#hist").hidden = !wkeys.length && !ny && !nm && monthList().length < 2;
+  progress();
   $("#yrBlock").hidden = !ny; $("#years").innerHTML = pastRows("year");
   $("#moBlock").hidden = !nm; $("#months").innerHTML = pastRows("month");
   $("#wkBlock").hidden = !wkeys.length;
