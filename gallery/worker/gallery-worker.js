@@ -1,19 +1,24 @@
 // 3apes.club gallery service: a Cloudflare Worker in front of the club's R2 bucket.
-//   GET    /list                 every photo and video, newest first, plus total bytes
-//   PUT    /up/:id/thumb         small JPEG preview (any roster player)
-//   PUT    /up/:id/media         the photo or video itself (any roster player)
+//   GET    /list                 every photo and video, newest first, plus total bytes   (signed-in club player)
+//   PUT    /up/:id/thumb         small JPEG preview                                      (signed-in club player)
+//   PUT    /up/:id/media         the photo or video itself, credited to the signed-in player
 //   GET    /f/media/:file        serve a file (supports Range for video; ?dl=1 downloads)
 //   GET    /f/thumbs/:id.jpg     serve a preview
-//   DELETE /item/:id             admin only (Firebase ID token of the club admin login)
-//   PUT    /fav/:id              {on:true|false} favourite a photo for the player in X-By-Id
+//   DELETE /item/:id             admin only
+//   PUT    /fav/:id              {on:true|false} favourite a photo for the signed-in player
+// While the club lock is on (Firestore club/lock = { on: true }, a switch in Admin), every call
+// except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
+// list (Firestore access/{email}). With the lock off, a roster player id in X-By-Id is enough, as before. The Worker asks Firestore for that player's own access entry with
+// their token, so Firestore checks the token and the Firestore rules decide; no secrets are needed.
+// Files under /f/ are served by their random ids, which only signed-in players can list.
 // Favourites live in favs/{playerId}.json (a list of item ids), one file per player.
-// Binding: BUCKET (R2). No secrets: the admin check verifies Google-signed Firebase tokens.
+// Binding: BUCKET (R2).
 
 const PROJECT = "apes-club";
 const ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"];
 const ADMIN_EMAILS = ["admin@3apes.club"];
 const ORIGINS = ["https://3apes.club", "https://www.3apes.club"];
-const ROSTER = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/club/roster`;
+const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/`;
 const JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
 const MAX_PHOTO = 8 * 1024 * 1024;
@@ -23,7 +28,9 @@ const MAX_SECONDS = 61;
 const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
 const ID_RE = /^[a-z0-9]{6,20}-[a-z0-9]{4,10}$/;
 
-let rosterCache = { at: 0, ids: null };
+let rosterCache = { at: 0, names: null };
+let lockCache = { at: 0, on: false };
+const memberCache = new Map(); // token -> { until, who }
 let jwksCache = { at: 0, keys: null };
 
 export default {
@@ -40,6 +47,34 @@ export default {
     const fail = (msg, s = 400) => json({ error: msg }, s);
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+      let m;
+      if ((req.method === "GET" || req.method === "HEAD") && (m = path.match(/^\/f\/(media|thumbs)\/([a-z0-9-]+\.[a-z0-9]+)$/))) {
+        const key = `${m[1]}/${m[2]}`;
+        const obj = await env.BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
+        if (!obj) return new Response("Not found", { status: 404, headers: cors });
+        const h = new Headers(cors);
+        obj.writeHttpMetadata(h);
+        h.set("ETag", obj.httpEtag); h.set("Accept-Ranges", "bytes");
+        h.set("Cache-Control", "public, max-age=31536000, immutable");
+        if (url.searchParams.has("dl")) h.set("Content-Disposition", `attachment; filename="3apes-${m[2]}"`);
+        if (!("body" in obj)) return new Response(null, { status: 304, headers: h });
+        let status = 200;
+        if (obj.range && req.headers.has("Range")) {
+          const off = obj.range.offset ?? (obj.size - obj.range.suffix), len = obj.range.length ?? (obj.size - off);
+          h.set("Content-Range", `bytes ${off}-${off + len - 1}/${obj.size}`); h.set("Content-Length", String(len)); status = 206;
+        } else h.set("Content-Length", String(obj.size));
+        return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
+      }
+
+      let who = await member(req.headers.get("Authorization") || "");
+      if (!who) {
+        if (await lockOn()) return fail("Sign in on 3apes.club with an email on the club list", 401);
+        // Lock off: the old honour system, a roster player picked on the phone.
+        const byId = req.headers.get("X-By-Id") || "";
+        const names = await rosterNames("");
+        who = /^[A-Za-z0-9_-]{1,40}$/.test(byId) && names.get(byId) ? { pid: byId, name: names.get(byId), admin: false, token: "" } : { pid: "", name: "", admin: false, token: "" };
+      }
 
       if (req.method === "GET" && path === "/list") {
         const items = []; let bytes = 0, cursor;
@@ -70,13 +105,12 @@ export default {
         return json({ items, bytes: bytes + tb });
       }
 
-      let m;
       if (req.method === "PUT" && (m = path.match(/^\/up\/([a-z0-9-]+)\/(thumb|media)$/))) {
         const [, id, part] = m;
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
-        const byId = req.headers.get("X-By-Id") || "";
-        if (!(await rosterIds()).has(byId)) return fail("Pick your name on 3apes.club first", 403);
+        const byId = who.pid, byName = (await rosterNames(who.token)).get(byId) || who.name || "";
+        if (!byId) return fail("Pick your name on 3apes.club first", 403);
         const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
         const len = +req.headers.get("Content-Length") || 0;
         if (!len) return fail("Empty file");
@@ -94,35 +128,17 @@ export default {
         const clean = s => String(s || "").slice(0, 60).replace(/[^\p{L}\p{N} .'-]/gu, "");
         await env.BUCKET.put(`media/${id}.${ext}`, req.body, {
           httpMetadata: { contentType: type, cacheControl: "public, max-age=31536000, immutable" },
-          customMetadata: { kind, by: clean(decodeURIComponent(req.headers.get("X-By") || "")), byId: clean(byId), at: String(Date.now()),
+          customMetadata: { kind, by: clean(byName), byId: clean(byId), at: String(Date.now()),
             taken: String(+req.headers.get("X-Taken") || 0), dur: String(Math.round(dur)), w: String(+req.headers.get("X-W") || 0), h: String(+req.headers.get("X-H") || 0) },
         });
         return json({ ok: true, file: `${id}.${ext}` });
       }
 
-      if ((req.method === "GET" || req.method === "HEAD") && (m = path.match(/^\/f\/(media|thumbs)\/([a-z0-9-]+\.[a-z0-9]+)$/))) {
-        const key = `${m[1]}/${m[2]}`;
-        const obj = await env.BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
-        if (!obj) return new Response("Not found", { status: 404, headers: cors });
-        const h = new Headers(cors);
-        obj.writeHttpMetadata(h);
-        h.set("ETag", obj.httpEtag); h.set("Accept-Ranges", "bytes");
-        h.set("Cache-Control", "public, max-age=31536000, immutable");
-        if (url.searchParams.has("dl")) h.set("Content-Disposition", `attachment; filename="3apes-${m[2]}"`);
-        if (!("body" in obj)) return new Response(null, { status: 304, headers: h });
-        let status = 200;
-        if (obj.range && req.headers.has("Range")) {
-          const off = obj.range.offset ?? (obj.size - obj.range.suffix), len = obj.range.length ?? (obj.size - off);
-          h.set("Content-Range", `bytes ${off}-${off + len - 1}/${obj.size}`); h.set("Content-Length", String(len)); status = 206;
-        } else h.set("Content-Length", String(obj.size));
-        return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
-      }
-
       if (req.method === "PUT" && (m = path.match(/^\/fav\/([a-z0-9-]+)$/))) {
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Only from 3apes.club", 403);
-        const byId = req.headers.get("X-By-Id") || "";
-        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId) || !(await rosterIds()).has(byId)) return fail("Pick your name on 3apes.club first", 403);
+        const byId = who.pid;
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Pick your name on 3apes.club first", 403);
         const on = !!((await req.json().catch(() => ({}))).on);
         const key = `favs/${byId}.json`, cur = await env.BUCKET.get(key);
         let ids = cur ? await cur.json().catch(() => []) : [];
@@ -132,8 +148,7 @@ export default {
       }
 
       if (req.method === "DELETE" && (m = path.match(/^\/item\/([a-z0-9-]+)$/))) {
-        const user = await verifyAdmin(req.headers.get("Authorization") || "");
-        if (!user) return fail("Only the admin can delete", 403);
+        if (!who.admin) return fail("Only the admin can delete", 403);
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         const found = await env.BUCKET.list({ prefix: `media/${id}.` });
         await env.BUCKET.delete([...found.objects.map(o => o.key), `thumbs/${id}.jpg`]);
@@ -147,13 +162,46 @@ export default {
   },
 };
 
-async function rosterIds() {
-  if (rosterCache.ids && Date.now() - rosterCache.at < 5 * 60 * 1000) return rosterCache.ids;
-  const d = await (await fetch(ROSTER)).json();
+// Is the caller signed in with an email on the club list? Firestore answers: it checks the token and
+// the rules let a player read only their own access/{email} entry. Remembered per token for 5 minutes.
+async function member(auth) {
+  const tok = auth.replace(/^Bearer\s+/i, "").trim();
+  if (!tok || tok.split(".").length !== 3) return null;
+  const hit = memberCache.get(tok); if (hit && hit.until > Date.now()) return hit.who;
+  let body; try { body = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((tok.split(".")[1].length + 3) % 4))); } catch { return null; }
+  const email = String(body.email || "").toLowerCase();
+  let who = null;
+  if (email) {
+    const r = await fetch(DOCS + "access/" + encodeURIComponent(email), { headers: { Authorization: "Bearer " + tok } });
+    if (!r.ok && r.status !== 403 && r.status !== 404 && r.status !== 401) throw new Error("Couldn't check the club list (" + r.status + ")");
+    if (r.ok) {
+      const f = (await r.json()).fields || {};
+      if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "", admin: !!(f.admin && f.admin.booleanValue), token: tok };
+    }
+  }
+  // The original admin password login may have no list entry: allow it to delete, after checking Google's signature.
+  if (!who && (await verifyAdmin(auth))) who = { pid: "", name: "Admin", admin: true, token: tok };
+  if (memberCache.size > 500) memberCache.clear();
+  memberCache.set(tok, { until: Date.now() + 5 * 60 * 1000, who });
+  return who;
+}
+
+async function lockOn() {
+  if (Date.now() - lockCache.at < 60 * 1000) return lockCache.on;
+  const r = await fetch(DOCS + "club/lock");
+  if (!r.ok && r.status !== 404) throw new Error("Couldn't check the club lock (" + r.status + ")");
+  const on = r.ok ? !!((((await r.json()).fields || {}).on || {}).booleanValue) : false;
+  lockCache = { at: Date.now(), on };
+  return on;
+}
+
+async function rosterNames(tok) {
+  if (rosterCache.names && Date.now() - rosterCache.at < 5 * 60 * 1000) return rosterCache.names;
+  const d = await (await fetch(DOCS + "club/roster", tok ? { headers: { Authorization: "Bearer " + tok } } : {})).json();
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
-  const ids = new Set(Object.keys(f).filter(id => { const v = (f[id].mapValue || {}).fields || {}; return (v.name || {}).stringValue && !(v.removed || {}).booleanValue; }));
-  rosterCache = { at: Date.now(), ids };
-  return ids;
+  const names = new Map(Object.keys(f).map(id => [id, (((f[id].mapValue || {}).fields || {}).name || {}).stringValue || ""]));
+  if (names.size) rosterCache = { at: Date.now(), names };
+  return names;
 }
 
 // Verifies a Firebase Auth ID token (RS256, signed by Google) and checks it is the club admin.

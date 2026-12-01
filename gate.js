@@ -2,11 +2,14 @@
 // Players sign in once per app with Google or an emailed link. Only emails the admin has
 // added (Firestore access/{email} = { pid, admin?, off? }) get in; the Firestore rules and the
 // gallery Worker check the same list, so this screen is the friendly face of a server-side lock.
+// The lock is a switch in Admin (Firestore club/lock = { on }). While it is off, pages work as
+// before: no sign-in screen, and the old "Who are you?" pick is used unless the phone is signed in.
 //
 // Load it as a classic script in <head>, after any older APES_ME helper:
 //   <script src="https://3apes.club/gate.js"></script>
 // It gives the page:
 //   APES_GATE            a Promise of { uid, email, pid, name, admin } once the player is in
+//                        (with the lock off: that, or null when the phone isn't signed in)
 //   APES_AUTH.token()    a fresh Firebase ID token (Promise), APES_AUTH.user(), APES_AUTH.signOut()
 //   APES_ME              get() = signed-in player id; ask() shows the account sheet
 // Calls to the Firestore REST API and the gallery API through fetch() get the token added.
@@ -21,7 +24,8 @@
   var ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"]; // the original admin password login
   var LOGO = "https://3apes.club/icons/icon-192.png";
   var opts = window.APES_GATE_OPTS || {};
-  var ME = null, auth = null, A = null, resolve, linkMode = false;
+  var OLD_ME = window.APES_ME || null; // the pre-sign-in name picker, used while the lock is off
+  var ME = null, auth = null, A = null, resolve, linkMode = false, locked = true, settled = false;
   var ready = new Promise(function (r) { resolve = r; });
   var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} } };
@@ -174,7 +178,7 @@
 
   // ---------- who is this ----------
   function done(me) {
-    ME = me;
+    ME = me; settled = true;
     ls.set("apes.gate", JSON.stringify(me));
     closeScreen();
     resolve(me);
@@ -184,6 +188,8 @@
     ls.set("apes.gate", null);
     (auth ? A.signOut(auth) : Promise.resolve()).then(function () { location.reload(); });
   }
+  // Lock off and this phone isn't signed in (or isn't on the list): carry on as before, quietly.
+  function openDoor() { if (settled) return; settled = true; closeScreen(); resolve(null); }
   function check(user) {
     var email = String(user.email || "").toLowerCase(), adminUid = ADMIN_UIDS.indexOf(user.uid) >= 0;
     var cached = null; try { cached = JSON.parse(ls.get("apes.gate") || "null"); } catch (e) {}
@@ -196,7 +202,7 @@
         throw new Error("status " + r.status);
       }).then(function (d) {
         var f = (d && d.fields) || {}, off = !!(f.off && f.off.booleanValue);
-        if ((!d || off) && !(opts.admin && adminUid)) { ME = null; ls.set("apes.gate", null); blockedScreen(email, off ? "off" : "none"); return; }
+        if ((!d || off) && !(opts.admin && adminUid)) { ME = null; ls.set("apes.gate", null); if (!locked && !opts.admin) return openDoor(); blockedScreen(email, off ? "off" : "none"); return; }
         var pid = (f.pid && f.pid.stringValue) || "";
         return get("club/roster", t).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (rd) {
           var pl = (((((rd.fields || {}).players || {}).mapValue || {}).fields || {})[pid] || {}).mapValue || {};
@@ -207,6 +213,7 @@
       });
     }).catch(function (e) {
       console.error(e);
+      if (!ME && !locked && !opts.admin) return openDoor();
       if (!ME) offlineScreen(function () { check(user); });
     });
   }
@@ -214,26 +221,38 @@
   window.APES_GATE = ready;
   window.APES_AUTH = { ready: ready, token: token, user: function () { return auth && auth.currentUser; }, me: function () { return ME; }, signOut: signOut, account: accountSheet };
   window.APES_ME = {
-    get: function () { return ME ? ME.pid : ""; },
-    set: function () {},
+    get: function () { return ME ? ME.pid : (!locked && OLD_ME && OLD_ME.get) ? OLD_ME.get() : ""; },
+    set: function (id) { if (!ME && !locked && OLD_ME && OLD_ME.set) OLD_ME.set(id); },
     // Older pages call ask() to pick a name. Signed in, the name is known: "Not you?" shows the account.
-    ask: function (people, onPick, o) { o = o || {}; if (!ME) return; if (o.current || o.canClose) return accountSheet(); if (onPick) onPick(ME.pid); },
+    ask: function (people, onPick, o) { o = o || {};
+      if (!ME) { if (!locked && OLD_ME && OLD_ME.ask) OLD_ME.ask(people, onPick, o); return; }
+      if (o.current || o.canClose) return accountSheet(); if (onPick) onPick(ME.pid); },
   };
 
-  Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js")]).then(function (m) {
-    A = m[1];
+  // Is the club lock on? Anyone may read club/lock. Offline, the last answer this phone saw is used.
+  var lockCheck = rawFetch(DOCS + "club/lock", { cache: "no-store" }).then(function (r) {
+    if (r.status === 404) return false;
+    if (!r.ok) throw new Error("status " + r.status);
+    return r.json().then(function (d) { return !!(((d.fields || {}).on || {}).booleanValue); });
+  }).then(function (on) { ls.set("apes.lock", on ? "1" : "0"); return on; })
+    .catch(function () { return ls.get("apes.lock") === "1"; });
+
+  Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), lockCheck]).then(function (m) {
+    A = m[1]; locked = !!m[2] || !!opts.admin;
     auth = A.getAuth(m[0].initializeApp(CFG));
     if (A.isSignInWithEmailLink(auth, location.href)) finishLink();
     A.getRedirectResult(auth).catch(function (err) { var msg = authError(err); if (msg) signInScreen(msg); });
     A.onAuthStateChanged(auth, function (user) {
       if (user) { check(user); return; }
       ME = null; ls.set("apes.gate", null);
+      if (!locked) return openDoor();
       if (!linkMode) signInScreen();
     });
   }).catch(function (e) {
     // The sign-in library didn't load (no signal and not saved yet). Use the last known player if there is one.
     console.error(e);
     var cached = null; try { cached = JSON.parse(ls.get("apes.gate") || "null"); } catch (x) {}
-    if (cached) done(cached); else offlineScreen(function () { location.reload(); });
+    locked = ls.get("apes.lock") === "1" || !!opts.admin;
+    if (cached) done(cached); else if (!locked) openDoor(); else offlineScreen(function () { location.reload(); });
   });
 })();

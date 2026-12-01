@@ -156,6 +156,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .toast[hidden]{display:none}
 .hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 </style>
+<script src="../gate.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -226,7 +227,7 @@ function nameOf(id) { var p = S.people.filter(function (x) { return x.id === id;
 function device() { var u = navigator.userAgent; return /iPad/.test(u) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; }
 function audit(action, text, data) {
   var me = APES_ME.get(), v = function (x) { return typeof x === "number" ? { integerValue: String(x) } : { stringValue: String(x) }; };
-  var f = { app: v("gallery"), action: v(action), text: v(text), at: v(Date.now()), by: v(S.admin ? "Admin" : nameOf(me)), byId: v(S.admin ? "admin" : me), device: v(device()) };
+  var f = { app: v("gallery"), action: v(action), text: v(text), at: v(Date.now()), by: v(nameOf(me) || (S.admin ? "Admin" : "")), byId: v(me || (S.admin ? "admin" : "")), device: v(device()) };
   if (data) { var m = {}; Object.keys(data).forEach(function (k) { m[k] = v(data[k]); }); f.data = { mapValue: { fields: m } }; }
   fetch(AUDIT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: f }) }).catch(function () {});
 }
@@ -454,14 +455,15 @@ function prepVideo(file) {
   });
 }
 function put(url, body, headers, onProg) {
-  return new Promise(function (ok, no) {
+  return APES_AUTH.token().then(function (tok) { return new Promise(function (ok, no) {
     var x = new XMLHttpRequest(); x.open("PUT", url);
+    if (tok) x.setRequestHeader("Authorization", "Bearer " + tok);
     Object.keys(headers).forEach(function (k) { x.setRequestHeader(k, headers[k]); });
     if (onProg) x.upload.onprogress = function (e) { if (e.lengthComputable) onProg(e.loaded / e.total); };
     x.onload = function () { if (x.status >= 200 && x.status < 300) ok(); else { var m = "Upload failed"; try { m = JSON.parse(x.responseText).error || m; } catch (e) {} no(new Error(m)); } };
     x.onerror = function () { no(new Error("No connection")); };
     x.send(body);
-  });
+  }); });
 }
 function newId() { return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8).padEnd(6, "0"); }
 function upload(files) {
@@ -505,13 +507,10 @@ fetch(ROSTER).then(function (r) { return r.json(); }).then(function (d) {
 load().then(function () { var id = location.hash.slice(1); if (id) { var i = S.shown.findIndex(function (x) { return x.id === id; }); if (i >= 0) openViewer(i); } });
 document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && $("#viewer").hidden && $("#dim").hidden) load(); });
 </script>
-<script type="module">
-// Admin: if this phone is signed in at 3apes.club/admin, show Delete and the storage meter.
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-const app = initializeApp({ apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
-  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876" });
-onAuthStateChanged(getAuth(app), user => {
+<script>
+// Admin (admin on the club list, see gate.js): show Delete and the storage meter.
+APES_GATE.then(function (me) {
+  var user = me && me.admin ? APES_AUTH.user() : null;
   S.admin = user || null;
   document.getElementById("adm").hidden = !user;
   render();
