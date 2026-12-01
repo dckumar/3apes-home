@@ -69,6 +69,13 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .mini div{border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:#FCFBF7}
 .mini b{display:block;font:500 20px/1.15 Fraunces,Georgia,serif;color:var(--green)}.mini small{display:block;color:var(--muted);font-size:11.5px;line-height:1.3}
 .pl.quiet .mini b{color:var(--muted)}
+.seentools{display:flex;flex-direction:column;gap:8px}
+.seentools input{width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+button.chip{min-height:36px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:600;background:#fff}
+button.chip[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:var(--ivory)}
+button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
+.seencount{font-size:13px}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 @media (min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
@@ -263,7 +270,7 @@ function dashView() {
   const head = `<section class="card"><div class="headrow"><h2>Players</h2><button type="button" class="sm" id="refreshStats"${S.statsBusy ? " disabled" : ""}>${S.statsBusy ? "Loading…" : "Refresh"}</button></div>`;
   if (S.statsErr) return head + `<p class="err">${esc(S.statsErr)}</p></section>`;
   if (!S.stats) return head + `<p class="note">Loading activity…</p></section>`;
-  const rows = playerStats(), now = Date.now(), all = rows.length;
+  const rows = playerStats(), now = Date.now(), all = rows.length; S.seenRows = rows;
   const signedUp = rows.filter(r => { const a = accessOf(r.id); return a && !a.off; }).length;
   const week = rows.filter(r => r.last >= now - 7 * DAY).length, month = rows.filter(r => r.last >= now - 30 * DAY).length;
   const quiet = rows.filter(r => r.last < now - QUIET * DAY).sort((a, b) => (a.last - b.last) || byName(a, b));
@@ -275,9 +282,31 @@ function dashView() {
       <div class="stat${quiet.length ? " warn" : ""}"><b>${quiet.length}</b><span>Gone quiet</span><small>not seen for ${QUIET}+ days</small></div>
     </div>
     <p class="note">"Seen" means they tapped in at the court, played a logged Shuttle game, or used Shuttle, Canteen, Gallery, Live courts or Wins. Activity is counted from ${esc(dateText(first))}.</p></section>
-  <section class="card"><h2>Last seen</h2><p class="note">Every player, most recent first. Court days come from Who's playing taps and logged Shuttle games; a streak is weeks in a row with at least one court day. ${firstSignin ? `Sign-ins are counted from ${esc(dateText(firstSignin))}.` : "Sign-ins are counted from today on."}</p>
-    <div>${rows.slice().sort((a, b) => (b.last - a.last) || byName(a, b)).map(playerRow).join("") || `<p class="note">No players yet.</p>`}</div></section>`;
+  <section class="card"><h2>Last seen</h2><p class="note">Court days come from Who's playing taps and logged Shuttle games; a streak is weeks in a row with at least one court day. ${firstSignin ? `Sign-ins are counted from ${esc(dateText(firstSignin))}.` : "Sign-ins are counted from today on."}</p>
+    ${seenTools()}<div id="seenList">${seenList()}</div></section>`;
 }
+// Last seen: one sort chip that cycles, filter chips that toggle (all must match), and a name search.
+// The choice is remembered on this phone between visits.
+const SORTS = { last: "Last seen", court: "Most court days", streak: "Longest streak", name: "Name" };
+const FILTERS = { quiet: `Quiet ${QUIET}+ days`, nosign: "Not signed in", week: "Playing this week" };
+const SEEN_KEY = "apes.admin.seen";
+const seenPref = (() => { let v = {}; try { v = JSON.parse(localStorage.getItem(SEEN_KEY) || "{}") || {}; } catch (e) {} return { sort: SORTS[v.sort] ? v.sort : "last", f: (v.f || []).filter(k => FILTERS[k]), q: "" }; })();
+const saveSeenPref = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify({ sort: seenPref.sort, f: seenPref.f })); } catch (e) {} };
+function seenTools() {
+  return `<div class="seentools"><input id="seenQ" type="search" placeholder="Search a name" autocomplete="off" value="${esc(seenPref.q)}">
+    <div class="chips"><button type="button" class="chip sort" id="seenSort" aria-label="Sort, tap to change">↕ ${esc(SORTS[seenPref.sort])}</button>
+    ${Object.entries(FILTERS).map(([k, label]) => `<button type="button" class="chip" data-seen-f="${k}" aria-pressed="${seenPref.f.includes(k)}">${esc(label)}</button>`).join("")}</div></div>`;
+}
+function seenList() {
+  const now = Date.now(), thisWeek = weekNo(istDay(now)), q = seenPref.q.trim().toLowerCase(), all = S.seenRows || [];
+  const test = { quiet: r => !r.last || r.last < now - QUIET * DAY, nosign: r => !r.signinAt, week: r => [...r.court.keys()].some(d => weekNo(d) === thisWeek) };
+  const order = { last: (a, b) => b.last - a.last, court: (a, b) => (b.days30 - a.days30) || (b.daysYear - a.daysYear), streak: (a, b) => (b.streak - a.streak) || (b.best - a.best), name: () => 0 }[seenPref.sort];
+  const rows = all.filter(r => (!q || r.name.toLowerCase().includes(q)) && seenPref.f.every(k => test[k](r))).sort((a, b) => order(a, b) || byName(a, b));
+  const count = `<p class="note seencount">${rows.length === all.length ? `${plural(all.length, "player")}` : `${rows.length} of ${all.length} players`}</p>`;
+  return count + (rows.map(playerRow).join("") || `<p class="note">${all.length ? "No one matches. Clear a filter or the search." : "No players yet."}</p>`);
+}
+const redrawSeen = () => { const el = document.getElementById("seenList"); if (el) el.innerHTML = seenList(); };
+document.addEventListener("input", e => { if (e.target.id === "seenQ") { seenPref.q = e.target.value; redrawSeen(); } });
 
 const picWatch = {};
 function loadPic(id) { if (picWatch[id]) return; picWatch[id] = onSnapshot(doc(db, "dishpics", id), s => { const img = s.exists() && s.data().img; if (img && S.pics[id] !== img) { S.pics[id] = img; render(); } }, () => {}); S.unsubs.push(picWatch[id]); }
@@ -286,6 +315,8 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
   try {
     if (t.id === "refreshStats") { S.stats = null; render(); return; }
+    if (t.id === "seenSort") { const k = Object.keys(SORTS); seenPref.sort = k[(k.indexOf(seenPref.sort) + 1) % k.length]; t.textContent = `↕ ${SORTS[seenPref.sort]}`; saveSeenPref(); redrawSeen(); return; }
+    if (d.seenF) { const k = d.seenF, on = !seenPref.f.includes(k); seenPref.f = on ? [...seenPref.f, k] : seenPref.f.filter(x => x !== k); t.setAttribute("aria-pressed", on); saveSeenPref(); redrawSeen(); return; }
     if (d.tab) { S.tab = d.tab; S.menu = null; document.activeElement.blur(); render(); return; }
     if (d.savePlayer) { const pid = d.savePlayer, r = t.closest("[data-pid]"), name = r.querySelector('[data-f="name"]').value.trim(), upi = r.querySelector('[data-f="upi"]').value.trim(), was = S.roster.players[pid];
       const email = r.querySelector('[data-f="email"]').value.trim().toLowerCase(), old = accessOf(pid);
