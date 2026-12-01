@@ -76,6 +76,14 @@ h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
 .past button{border:0;background:#fff;color:var(--green);border-radius:9px;min-height:36px;padding:0 10px;font:600 13px Inter,sans-serif;cursor:pointer}
 .weeks .d{flex:none;width:128px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weeks .d small{display:block;font-weight:400;font-size:12px;color:var(--muted)}.weeks .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weeks .t b{color:var(--ink)}
 .weeks .g{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}
+.weeks .g i{display:inline-block;font-style:normal;transition:transform .2s}
+.weeks button[aria-expanded="true"]{background:#FFFBF0}.weeks button[aria-expanded="true"] .g i{transform:rotate(90deg)}
+.ft{background:#FFFBF0;border-top:1px solid var(--line);padding:4px 10px 12px;font-size:14px}
+.ft div{display:flex;align-items:center;gap:10px;min-height:32px;border-bottom:1px solid #F0EBDF}
+.ft div:last-of-type{border-bottom:0}
+.ft .k{flex:none;width:22px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}.ft .k.c{color:inherit}
+.ft .p{flex:1;min-width:0;color:var(--ink)}.ft .v{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--green)}.ft .v.neg{color:#A6402D}
+.ft p{margin:8px 0 0;color:var(--muted);font-size:13px}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
 #toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
@@ -103,12 +111,12 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
   <section id="hist" hidden>
     <div id="yrBlock" hidden>
       <h2>Past years</h2>
-      <p class="sub">Each closed year's champion. Tap one to see its final table.</p>
+      <p class="sub">Each closed year's champion. Tap one to open its final table, tap again to close it.</p>
       <div class="weeks" id="years"></div>
     </div>
     <div id="moBlock" hidden>
       <h2>Past months</h2>
-      <p class="sub">Each closed month's champion. Tap one to see its final table.</p>
+      <p class="sub">Each closed month's champion. Tap one to open its final table, tap again to close it.</p>
       <div class="weeks" id="months"></div>
     </div>
     <div id="wkBlock" hidden>
@@ -230,8 +238,19 @@ const render = () => {
 
 const topOf = o => { const best = Math.max(0, ...Object.values(o || {}).map(n => Number(n) || 0)); return { best, names: best ? Object.keys(o).filter(id => (Number(o[id]) || 0) === best && nameOf(id)).map(nameOf).sort() : [] }; };
 const closedList = k => Object.keys(K[k].all).filter(id => K[k].all[id] && K[k].all[id].end).sort((a, b) => K[k].all[b].start - K[k].all[a].start);
-const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w);
-  return '<button type="button" data-m="' + esc(id) + '"' + (view === id ? ' aria-current="true"' : "") + '><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " ›</span></button>"; }).join("");
+// Tapping a past month or year opens its final table right under it; tapping again folds it away.
+const expanded = new Set();
+const finalTable = p => {
+  const num = id => Number((p.w || {})[id]) || 0;
+  const rows = people.map(x => ({ name: x.name, n: num(x.id) })).filter(r => r.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const none = people.filter(x => !num(x.id)).map(x => x.name).sort();
+  let rank = 0, prev = null;
+  return '<div class="ft">' + rows.map((r, i) => { if (r.n !== prev) { rank = i + 1; prev = r.n; }
+    return '<div><span class="k' + (r.n > 0 && rank <= 3 ? " c" : "") + '">' + (r.n > 0 && rank <= 3 ? ["🥇", "🥈", "🥉"][rank - 1] : rank) + '</span><span class="p">' + esc(r.name) + '</span><span class="v' + (r.n < 0 ? " neg" : "") + '">' + r.n + "</span></div>"; }).join("") +
+    (none.length ? "<p>No wins: " + none.map(esc).join(", ") + "</p>" : "") + "</div>";
+};
+const pastRows = k => closedList(k).map(id => { const p = K[k].all[id], t = topOf(p.w), x = expanded.has(id);
+  return '<button type="button" data-m="' + esc(id) + '" aria-expanded="' + x + '"><span class="d">' + esc(p.name) + '<small>' + span(p) + '</small></span><span class="t">' + (t.names.length ? "🏆 <b>" + esc(t.names.join(", ")) + "</b> · " + t.best : "No wins") + '</span><span class="g">' + sumOf(p.w) + " <i>›</i></span></button>" + (x ? finalTable(p) : ""); }).join("");
 // Every closed year and month with its champion (tap for its table), and the last 8 weeks as bars.
 const history = () => {
   const now = weekOf(Date.now()), wkeys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0), ny = closedList("year").length, nm = closedList("month").length;
@@ -297,7 +316,7 @@ if (ADMIN) {
   $("#adm").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.name) openPeriod(e.target.dataset.name); });
 }
 document.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
-$("#hist").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) { view = b.dataset.m; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
+$("#hist").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (!b) return; const id = b.dataset.m; expanded.has(id) ? expanded.delete(id) : expanded.add(id); history(); });
 $("#backNow").addEventListener("click", () => { view = K.year.all[view] ? "year" : "cur"; render(); });
 
 onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {};
