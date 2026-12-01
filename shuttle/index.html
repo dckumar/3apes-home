@@ -155,6 +155,22 @@ td.big { font-family: var(--display); font-size: 1.25rem; font-weight: 700; text
 .editbox small { color: var(--muted) }
 .banner { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--part-bg); color: var(--fg); border: 1px solid var(--cork); font-size: .92rem }
 .confirm { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.pill.credit { background: var(--chip); color: var(--court) }
+/* "Paid" pop-up: full amount due, or a different amount */
+.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(28,36,32,.55); display: flex; align-items: flex-end; justify-content: center }
+.sheet .sp { width: 100%; max-width: 560px; background: var(--panel); border-radius: 20px 20px 0 0; padding: 22px 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; max-height: 92vh; overflow-y: auto }
+.sheet .opt { display: flex; align-items: center; gap: 12px; padding: 14px; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--fg); font-weight: 500; flex-direction: row }
+.sheet .opt:has(input:checked) { border-color: var(--court); background: color-mix(in srgb, var(--court) 8%, var(--panel)) }
+.sheet .opt input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--court); margin: 0 }
+.sheet .opt .lbl { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.sheet .opt .lbl small { color: var(--muted); font-size: .82rem }
+.sheet .opt b { font-family: var(--display); font-size: 1.35rem; font-variant-numeric: tabular-nums }
+.sheet .amt { display: flex; align-items: center; gap: 8px; margin-top: 8px }
+.sheet .amt input { font-size: 1.2rem; font-weight: 600; max-width: 160px }
+.sheet .note { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: .92rem }
+.sheet .note.part { background: var(--part-bg) } .sheet .note.credit { background: var(--ok-bg) } .sheet .note.full { background: var(--bg) }
+.list .was { color: var(--muted); font-size: .9rem }
+.sheet .btns { display: flex; gap: 8px } .sheet .btns button { flex: 1 } .sheet .btns .primary { flex: 2 }
 @media (max-width: 380px) { .grid2 { grid-template-columns: 1fr } nav a { font-size: .8rem } }
 @media (prefers-reduced-motion: no-preference) { button, nav a { transition: background .12s, color .12s } }
 </style>
@@ -338,8 +354,14 @@ window.APES_ME = {
       <pre class="copyout" id="remindText"></pre>
       <button type="button" id="copyBtn">Copy for WhatsApp</button>
     </section>
+    <section aria-labelledby="h-credit" id="creditSec" hidden>
+      <h2 id="h-credit">Credit</h2>
+      <p class="hint">Paid more than they owed. The extra is used up automatically next time they owe the same buyer.</p>
+      <ul class="list" id="creditList"></ul>
+    </section>
     <section aria-labelledby="h-hist">
-      <h2 id="h-hist">Payments received</h2>
+      <h2 id="h-hist">Payment history</h2>
+      <p class="hint">Every payment: who paid, how much, to whom, when, and who tapped Paid. Undo removes a payment; the undo is still kept in History under Setup.</p>
       <ul class="list" id="payHist"></ul>
     </section>
   </div>
@@ -405,6 +427,20 @@ window.APES_ME = {
     </section>
   </div>
 </main>
+
+<div class="sheet" id="paySheet" hidden role="dialog" aria-modal="true" aria-labelledby="psTitle">
+  <form class="sp" id="psForm">
+    <h2 id="psTitle"></h2>
+    <p class="hint" id="psSub"></p>
+    <label class="opt"><input type="radio" name="psWhich" value="full" id="psFull" checked>
+      <span class="lbl">Paid the full amount due<small id="psFullSub"></small></span><b id="psDue"></b></label>
+    <label class="opt"><input type="radio" name="psWhich" value="other" id="psOther">
+      <span class="lbl">Paid a different amount<small>Less leaves the rest owing. More is kept as credit.</small>
+        <span class="amt" id="psAmtWrap" hidden><span id="psCur"></span><input id="psAmt" type="number" inputmode="decimal" min="0" step="any" aria-label="Amount paid"></span></span></label>
+    <p class="note" id="psNote" aria-live="polite"></p>
+    <div class="btns"><button type="button" class="ghost" id="psX">Cancel</button><button class="primary" type="submit" id="psGo"></button></div>
+  </form>
+</div>
 
 <script>window.__shuttleDb = new Promise(r => { window.__resolveDb = r; APES_GATE.then(() => setTimeout(() => r(null), 15000)); });</script>
 <script type="module" src="db.js"></script>
@@ -473,8 +509,8 @@ window.APES_ME = {
   const payBtn = () => null;
   const when = t => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
 
-  // Everything money-related for one box.
-  function calc(b) {
+  // Everything money-related for one box, before credit moves between boxes.
+  function calcBase(b) {
     const { cost, buyer } = boxInfo(b), per = cost / 10;
     const ids = new Set(players().map(p => p.id));
     const q = {};
@@ -494,7 +530,42 @@ window.APES_ME = {
     const due = r2(others.reduce((s, r) => s + Math.max(0, r.due), 0));
     return { b, cost, per, buyer, rows, total, got, due, used: gamesOf(b).length };
   }
-  const statusOf = r => r.owes <= 0 && r.paid <= 0 ? null : r.due <= 0.004 ? (r.due < -0.004 ? ["paid", "Overpaid " + money(-r.due)] : ["paid", "Paid"]) : r.paid > 0 ? ["part", "Part paid"] : ["due", "Due"];
+  // Paying more than owed leaves credit with that box's buyer. The credit pays off what the player
+  // owes the same buyer in any other box, now or later; whatever is left stays as credit.
+  // Worked out once per render: {box: {player: {cin, cout}}}.
+  let CR = null;
+  function credits() {
+    if (CR) return CR;
+    const m = {}, groups = {};
+    const add = (b, id, k, v) => { const x = ((m[b] = m[b] || {})[id] = m[b][id] || { cin: 0, cout: 0 }); x[k] = r2(x[k] + v); };
+    for (let b = 1; b <= box(); b++) {
+      const c = calcBase(b); if (!c.buyer) continue;
+      c.rows.forEach(r => { if (r.isBuyer || Math.abs(r.due) < 0.005) return; (groups[r.id + "|" + c.buyer] = groups[r.id + "|" + c.buyer] || []).push({ b, due: r.due }); });
+    }
+    for (const [k, g] of Object.entries(groups)) {
+      const id = k.split("|")[0], plus = g.filter(x => x.due < 0).map(x => ({ b: x.b, left: -x.due }));
+      g.filter(x => x.due > 0).forEach(d => { let need = d.due;
+        plus.forEach(s => { if (need < 0.005 || s.left < 0.005) return; const t = r2(Math.min(need, s.left)); need = r2(need - t); s.left = r2(s.left - t); add(d.b, id, "cin", t); add(s.b, id, "cout", t); }); });
+    }
+    return CR = m;
+  }
+  function calc(b) {
+    const c = calcBase(b), m = credits()[b] || {};
+    c.rows = c.rows.map(r => { const x = m[r.id] || { cin: 0, cout: 0 }, got = r2(r.paid + x.cin - x.cout);
+      return { ...r, cin: x.cin, cout: x.cout, got, due: r2(r.owes - got) }; });
+    const others = c.rows.filter(r => !r.isBuyer);
+    c.got = r2(others.reduce((s, r) => s + r.got, 0));
+    c.due = r2(others.reduce((s, r) => s + Math.max(0, r.due), 0));
+    return c;
+  }
+  // Credit each player holds with each buyer: [{id, buyer, amount}]
+  function creditList() {
+    const o = {};
+    for (let b = 1; b <= box(); b++) { const c = calc(b); if (!c.buyer) continue;
+      c.rows.forEach(r => { if (!r.isBuyer && r.due < -0.004) { const k = r.id + "|" + c.buyer; o[k] = r2((o[k] || 0) - r.due); } }); }
+    return Object.entries(o).map(([k, amount]) => ({ id: k.split("|")[0], buyer: k.split("|")[1], amount }));
+  }
+  const statusOf = r => r.owes <= 0 && r.got <= 0 ? null : r.due <= 0.004 ? (r.due < -0.004 ? ["credit", "Credit " + money(-r.due)] : ["paid", "Paid"]) : r.got > 0 ? ["part", "Part paid"] : ["due", "Due"];
 
   function el(tag, props = {}, kids = []) {
     const e = document.createElement(tag);
@@ -587,6 +658,7 @@ window.APES_ME = {
     $("whoSave").textContent = "Saved ✓"; setTimeout(() => { $("whoSave").textContent = "Save"; }, 2000);
   });
   function render() {
+    CR = null;
     const c = calc(box()), ps = players();
     renderDashboard(c, ps);
     renderLog(c, ps);
@@ -675,12 +747,12 @@ window.APES_ME = {
       const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0)).sort((a, b) => b.due - a.due);
       if (!rows.length) ow.append(el("li", {}, [el("span", { class: "empty", text: "Nobody owes anything yet. Log a shuttle to start." })]));
       rows.forEach(r => ow.append(el("li", {}, [
-        el("span", { class: "who" }, [r.name, el("small", { text: `${fmtQ(r.q)} shuttle · owes ${money(r.owes)}` + (r.paid ? ` · paid ${money(r.paid)}` : "") })]),
+        el("span", { class: "who" }, [r.name, el("small", { text: `${fmtQ(r.q)} shuttle · owes ${money(r.owes)}` + (r.paid ? ` · paid ${money(r.paid)}` : "") + (r.cin ? ` · ${money(r.cin)} from credit` : "") })]),
         el("span", { class: "end" }, [
           r.due > 0.004 ? el("b", { text: money(r.due) }) : null,
           pill(r),
           r.due > 0.004 ? payBtn(c.buyer, r.name, r.due, c.b) : null,
-          r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Mark ${r.name} paid ${money(r.due)}`, onclick: () => recordPay(r.id, r.due, c.b) }) : null
+          r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null
         ])
       ])));
     }
@@ -692,7 +764,7 @@ window.APES_ME = {
         any = true;
         ea.append(el("li", {}, [
           el("span", { class: "who" }, [r.name, el("small", { text: `Box ${b} · pays ${nameOf(e.buyer)}` })]),
-          el("span", { class: "end" }, [el("b", { text: money(r.due) }), payBtn(e.buyer, r.name, r.due, b), el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Mark ${r.name} paid ${money(r.due)} for box ${b}`, onclick: () => recordPay(r.id, r.due, b) })])
+          el("span", { class: "end" }, [el("b", { text: money(r.due) }), payBtn(e.buyer, r.name, r.due, b), el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name} for box ${b}`, onclick: () => openPay(r.id, b) })])
         ]));
       });
     }
@@ -815,6 +887,7 @@ window.APES_ME = {
     });
   }
 
+  let showPays = 30;
   function renderPayments(c) {
     const buyerName = c.buyer ? nameOf(c.buyer) : null;
     const pr = $("payRows"); pr.replaceChildren();
@@ -822,18 +895,13 @@ window.APES_ME = {
       $("pHint").textContent = "";
       pr.append(el("p", { class: "empty", text: "Set the box cost and buyer in Setup first." }));
     } else {
-      $("pHint").textContent = `Box ${c.b}. Payments go to ${buyerName}. The amount is filled with what's still due; change it for a part payment.`;
+      $("pHint").textContent = `Box ${c.b}. Payments go to ${buyerName}. Tap Paid, then pick the full amount due or type what they actually paid.`;
       const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0));
       if (!rows.length) pr.append(el("p", { class: "empty", text: "Nobody owes anything yet." }));
       rows.forEach(r => {
-        const inp = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", id: "pay-" + r.id, "aria-label": "Amount " + r.name + " paid" });
-        inp.value = r.due > 0 ? r.due : "";
-        const f = el("form", {}, [inp, el("button", { class: "primary", type: "submit", text: "Record" })]);
-        f.addEventListener("submit", e => { e.preventDefault(); const v = r2(Number(inp.value)); if (v > 0) recordPay(r.id, v, c.b); });
         pr.append(el("div", { class: "payrow" }, [
-          el("div", { class: "who" }, [el("strong", { text: r.name }), el("span", { class: "nums", text: `Owes ${money(r.owes)} · paid ${money(r.paid)} · due ${money(Math.max(0, r.due))}` })]),
-          el("div", { class: "acts" }, [r.due > 0.004 ? payBtn(c.buyer, r.name, r.due, c.b) : null, pill(r)]),
-          f
+          el("div", { class: "who" }, [el("strong", { text: r.name }), el("span", { class: "nums", text: `Owes ${money(r.owes)} · paid ${money(r.got)} · due ${money(Math.max(0, r.due))}` })]),
+          el("div", { class: "acts" }, [pill(r), r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null])
         ]));
       });
     }
@@ -842,14 +910,22 @@ window.APES_ME = {
     $("remindSec").hidden = !dueRows.length;
     $("remindText").textContent = dueRows.length ? `Shuttles box ${c.b} (${money(c.cost)}, bought by ${buyerName})\n` + dueRows.map(r => `${r.name}: ${money(r.due)} to ${buyerName}`).join("\n") : "";
 
+    const cl = creditList(), cu = $("creditList"); cu.replaceChildren(); $("creditSec").hidden = !cl.length;
+    cl.sort((a, b) => b.amount - a.amount).forEach(x => cu.append(el("li", {}, [
+      el("span", { class: "who" }, [nameOf(x.id), el("small", { text: `Held by ${nameOf(x.buyer)}` })]),
+      el("span", { class: "end" }, [el("span", { class: "pill credit", text: "Credit " + money(x.amount) })])])));
+
     const ph = $("payHist"); ph.replaceChildren();
     const all = payDocs.slice().sort((a, b) => b.at - a.at);
     if (!all.length) ph.append(el("li", {}, [el("span", { class: "empty", text: "No payments recorded yet." })]));
-    all.forEach(p => { const bi = boxInfo(Number(p.box) || 1);
+    all.slice(0, showPays).forEach(p => { const bi = boxInfo(Number(p.box) || 1), amt = Number(p.amount) || 0, d = Number(p.due);
+      const tag = !(d > 0) ? null : amt < d - 0.004 ? el("span", { class: "pill part", text: `${money(d - amt)} left` }) : amt > d + 0.004 ? el("span", { class: "pill credit", text: `+${money(amt - d)} credit` }) : el("span", { class: "pill paid", text: "In full" });
       ph.append(el("li", {}, [
-        el("span", { class: "who" }, [`${nameOf(p.player)} paid ${money(Number(p.amount) || 0)}`, el("small", { text: `Box ${p.box || 1}` + (bi.buyer ? ` · to ${nameOf(bi.buyer)}` : "") + ` · ${when(p.at)}` })]),
-        el("button", { class: "ghost small", type: "button", text: "Undo", "aria-label": "Remove this payment", onclick: () => undoPay(p.id) })
+        el("span", { class: "who" }, [el("span", {}, [`${nameOf(p.player)} paid ${money(amt)}`, d > 0 ? el("span", { class: "was", text: ` of ${money(d)} due` }) : null]),
+          el("small", { text: `Box ${p.box || 1}` + (bi.buyer ? ` · to ${nameOf(bi.buyer)}` : "") + ` · ${when(p.at)}` + (p.by ? ` · recorded by ${p.by}` : "") }), tag ? el("span", {}, tag) : null]),
+        el("span", { class: "end" }, [el("button", { class: "ghost small", type: "button", text: "Undo", "aria-label": "Remove this payment", onclick: () => undoPay(p.id) })])
       ])); });
+    if (all.length > showPays) ph.append(el("li", {}, el("button", { type: "button", class: "ghost", text: "Show more", onclick: () => { showPays += 30; render(); } })));
   }
 
   function renderSetup(c, ps) {
@@ -958,12 +1034,53 @@ window.APES_ME = {
     gameDocs = gameDocs.filter(g => g.id !== id); saveLocal(); render();
     if (gamesCol) queue(() => gamesCol.doc(id).delete());
   }
-  function recordPay(player, amount, b) {
-    const p = { id: uid(), player, amount: r2(amount), at: Date.now(), box: b };
+  // A payment keeps who paid, how much, which box (so which buyer), when, what was due then and who recorded it.
+  function recordPay(player, amount, b, dueThen) {
+    const whoId = whoGet();
+    const p = { id: uid(), player, amount: r2(amount), at: Date.now(), box: b, due: r2(dueThen || 0), by: whoId ? nameOf(whoId) : "", byId: whoId || "" };
     payDocs = payDocs.concat(p); saveLocal(); render();
-    audit("payment.add", `${nameOf(player)} paid ${money(p.amount)} for box ${b}`, { id: p.id, player, amount: p.amount, box: b });
-    if (paysCol) queue(() => paysCol.doc(p.id).set({ player: p.player, amount: p.amount, at: p.at, box: p.box }));
+    const how = p.due > 0 ? (p.amount < p.due - 0.004 ? ` of ${money(p.due)} (${money(p.due - p.amount)} still due)` : p.amount > p.due + 0.004 ? ` for ${money(p.due)} due (${money(p.amount - p.due)} kept as credit)` : " in full") : "";
+    audit("payment.add", `${nameOf(player)} paid ${money(p.amount)}${how} for box ${b}`, { id: p.id, player, amount: p.amount, due: p.due, box: b });
+    toast(`Recorded ${money(p.amount)} from ${nameOf(player)}`, () => undoPay(p.id));
+    const { id, ...doc } = p;
+    if (paysCol) queue(() => paysCol.doc(id).set(doc));
   }
+
+  /* ---------- "Paid" pop-up ---------- */
+  let pst = null; // {player, b, due}
+  function openPay(player, b) {
+    const r = calc(b).rows.find(x => x.id === player); if (!r || r.due <= 0.004) return;
+    const buyer = boxInfo(b).buyer;
+    pst = { player, b, due: r.due, buyer };
+    $("psTitle").textContent = `${nameOf(player)} paid ${nameOf(buyer)}`;
+    $("psSub").textContent = `Box ${b} · ${fmtQ(r.q)} shuttle · owes ${money(r.owes)}` + (r.got > 0 ? ` · already paid ${money(r.got)}` : "");
+    $("psDue").textContent = money(r.due);
+    $("psFullSub").textContent = r.got > 0 ? "What's still due" : "Settles this box";
+    $("psCur").textContent = raw.cur || "";
+    $("psFull").checked = true; $("psAmt").value = "";
+    $("paySheet").hidden = false; updPay(); $("psGo").focus();
+  }
+  function payAmt() { return $("psOther").checked ? r2(Number($("psAmt").value) || 0) : pst.due; }
+  function updPay() {
+    if (!pst) return;
+    const other = $("psOther").checked, a = payAmt(), n = nameOf(pst.player), note = $("psNote");
+    $("psAmtWrap").hidden = !other;
+    $("psGo").textContent = a > 0 ? `Record ${money(a)}` : "Record";
+    $("psGo").disabled = !(a > 0);
+    if (!(a > 0)) { note.className = "note full"; note.textContent = "Type the amount they paid."; }
+    else if (a < pst.due - 0.004) { note.className = "note part"; note.textContent = `Part payment. ${n} will still owe ${money(pst.due - a)} for box ${pst.b}.`; }
+    else if (a > pst.due + 0.004) { note.className = "note credit"; note.textContent = `${money(a - pst.due)} extra is kept as credit with ${nameOf(pst.buyer)}. It pays off what ${n} owes ${nameOf(pst.buyer)} next.`; }
+    else { note.className = "note full"; note.textContent = `Box ${pst.b} is settled for ${n}.`; }
+  }
+  function closePay() { $("paySheet").hidden = true; pst = null; }
+  $("psFull").addEventListener("change", updPay);
+  $("psOther").addEventListener("change", () => { updPay(); if (!$("psAmt").value) $("psAmt").value = pst ? pst.due : ""; $("psAmt").focus(); $("psAmt").select(); updPay(); });
+  $("psAmt").addEventListener("input", updPay);
+  $("psAmt").addEventListener("focus", () => { if (!$("psOther").checked) { $("psOther").checked = true; updPay(); } });
+  $("psX").addEventListener("click", closePay);
+  $("paySheet").addEventListener("click", e => { if (e.target === $("paySheet")) closePay(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && pst) closePay(); });
+  $("psForm").addEventListener("submit", e => { e.preventDefault(); const a = payAmt(); if (!pst || !(a > 0)) return; const { player, b, due } = pst; closePay(); recordPay(player, a, b, due); });
   function undoPay(id) {
     const x = payDocs.find(p => p.id === id);
     if (x) audit("payment.undo", `Undid payment of ${money(x.amount)} from ${nameOf(x.player)} for box ${x.box}`, { id, player: x.player, amount: x.amount, box: x.box });
@@ -1005,7 +1122,7 @@ window.APES_ME = {
 
   $("exportBtn").addEventListener("click", () => {
     const data = { app: "shuttle-split", version: 1, exportedAt: new Date().toISOString(), settings: raw,
-      games: gameDocs.map(({ id, p, at, box }) => ({ id, p, at, box })), payments: payDocs.map(({ id, player, amount, at, box }) => ({ id, player, amount, at, box })) };
+      games: gameDocs.map(({ id, p, at, box }) => ({ id, p, at, box })), payments: payDocs.map(({ id, player, amount, at, box, due, by, byId }) => ({ id, player, amount, at, box, due, by, byId })) };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
     a.download = "shuttle-split-backup-" + new Date().toISOString().slice(0, 10) + ".json";
@@ -1029,7 +1146,7 @@ window.APES_ME = {
         queue(async () => {
           await settingsRef.set(snap); settingsExists = true;
           for (const g of gs) await gamesCol.doc(g.id).set({ p: g.p, at: Number(g.at) || Date.now(), box: Number(g.box) || 1 });
-          for (const p of ps) await paysCol.doc(p.id).set({ player: p.player, amount: Number(p.amount), at: Number(p.at) || Date.now(), box: Number(p.box) || 1 });
+          for (const p of ps) await paysCol.doc(p.id).set({ player: p.player, amount: Number(p.amount), at: Number(p.at) || Date.now(), box: Number(p.box) || 1, ...(Number(p.due) > 0 ? { due: Number(p.due) } : {}), ...(typeof p.by === "string" && p.by ? { by: p.by.slice(0, 40), byId: String(p.byId || "") } : {}) });
         });
       }
       audit("backup.load", `Loaded a backup file: ${players().length} players, ${gs.length} shuttles, ${ps.length} payments`, { games: gs.length, payments: ps.length });
