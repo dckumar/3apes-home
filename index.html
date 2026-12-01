@@ -283,7 +283,7 @@ window.APES_ME = {
 })();
 // Gallery card: newest thumbnails and how many were added this week.
 (function () {
-  var API = "https://apes-gallery.3apes.workers.dev";
+  var API = "https://apes-gallery.chethan-kumar.workers.dev";
   fetch(API + "/list", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
     var items = d.items || [], chip = document.getElementById("galChip"), strip = document.getElementById("galStrip");
     if (!items.length) return;
