@@ -42,6 +42,18 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .p:disabled{opacity:.6}
 .me{box-shadow:0 0 0 3px rgba(227,176,75,.55)}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
+.solo{background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:18px 16px 16px;transition:background .15s,border-color .15s}
+.solo .who{display:flex;align-items:center;gap:12px;margin:0 0 16px}
+.solo .av{flex:none;width:48px;height:48px;border-radius:24px;background:#F0ECE2;color:#8C958F;font:600 16px Inter,sans-serif;display:flex;align-items:center;justify-content:center}
+.solo b{display:block;font:600 20px/1.25 Inter,system-ui,sans-serif}
+.solo .st{display:block;color:var(--muted);font-size:14px}
+.solo.on{background:var(--green);border-color:var(--green);color:var(--ivory)}
+.solo.on .av{background:var(--gold);color:#2A1E05}
+.solo.on .st{color:#CFE0D4}
+.big{width:100%;min-height:56px;border-radius:14px;border:0;background:var(--green);color:var(--ivory);font:600 17px Inter,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.solo.on .big{background:transparent;color:var(--ivory);border:1.5px solid rgba(247,244,236,.55)}
+.big:disabled{opacity:.6}
+.hint{margin:12px 2px 0;color:var(--muted);font-size:13px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
 #toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
 </style>
@@ -58,8 +70,9 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
     <a class="back" href="../">‹ Home</a>
   </header>
   <h1>Who's at the court?</h1>
-  <p class="sub">Tap your name when you arrive. Tap again to undo. The list clears at 9:30 AM.</p>
+  <p class="sub" id="sub">Tap your name when you arrive. Tap again to undo. The list clears at 9:30 AM.</p>
   <div class="count"><span id="day"></span><span id="cnt"></span></div>
+  <div class="solo" id="solo" hidden></div>
   <div class="grid" id="grid"><div class="state" style="grid-column:1/-1">Loading players…</div></div>
 </div>
 <div id="toast" hidden><span id="toastT"></span><button type="button" id="undo" hidden>Undo</button></div>
@@ -67,7 +80,11 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-await window.APES_GATE; // signed in as an approved club player (see gate.js)
+// Signed in as an approved club player (see gate.js), or null while the club lock is off and this phone isn't signed in.
+const G = await window.APES_GATE;
+// A signed-in player who isn't an admin sees only their own Check in / Check out button.
+// Admins (and phones not signed in while the lock is off) get the full list of names, as before.
+const SOLO = !!(G && G.pid && !G.admin);
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
@@ -111,12 +128,27 @@ const render = () => {
   $("#day").textContent = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const n = Object.keys(here).filter(id => nameOf(id) || here[id].name).length;
   $("#cnt").innerHTML = "<b>" + n + " playing</b> · " + people.length + " players";
+  if (SOLO) $("#cnt").innerHTML = "<b>" + n + " playing</b>";
   if (!people.length || !loaded) return;
+  if (SOLO) return renderSolo();
   $("#grid").innerHTML = people.map(p => {
     const h = here[p.id];
     return '<button type="button" class="p' + (h ? " on" : "") + (p.id === me ? " me" : "") + '" data-id="' + esc(p.id) + '" aria-pressed="' + !!h + '">' +
       '<span class="av">' + esc(initials(p.name)) + '</span><span class="nm">' + esc(p.name) + "</span>" + (h ? '<span class="t">' + timeOf(h.at) + "</span>" : "") + "</button>";
   }).join("");
+};
+
+let busy = false;
+const renderSolo = () => {
+  const p = people.find(x => x.id === me), box = $("#solo");
+  $("#grid").hidden = true; box.hidden = false;
+  if (!p) { box.className = "solo"; box.innerHTML = '<div class="state" style="padding:16px 4px">Your name isn\'t on the club list. Ask the admin to link your email to your name.</div>'; return; }
+  const h = here[me];
+  box.className = "solo" + (h ? " on" : "");
+  box.innerHTML = '<div class="who"><span class="av">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + '</b><span class="st">' +
+    (h ? "Checked in at " + timeLong(h.at) : "Not checked in yet") + '</span></div></div>' +
+    '<button type="button" class="big" id="tap"' + (busy ? " disabled" : "") + ">" + (h ? "Check out" : "Check in") + "</button>";
+  $("#tap").onclick = async () => { busy = true; render(); await mark(me, !here[me]); busy = false; render(); };
 };
 
 const mark = async (id, on) => {
@@ -127,16 +159,21 @@ const mark = async (id, on) => {
       here[id] = { at, name }; render();
       await setDoc(ref, { p: { [id]: { at, name } } }, { merge: true });
       audit("here.in", name + " is at the court", { id, day });
-      toast(name + " is in · " + timeLong(at), () => mark(id, false));
+      toast((SOLO ? "Checked in" : name + " is in") + " · " + timeLong(at), () => mark(id, false));
     } else {
       const was = here[id]; delete here[id]; render();
       await updateDoc(ref, { ["p." + id]: deleteField() });
       audit("here.out", name + " unmarked", { id, day });
-      toast(name + " removed", was ? () => mark(id, true) : null);
+      toast(SOLO ? "Checked out" : name + " removed", was ? () => mark(id, true) : null);
     }
   } catch (e) { if (before) here[id] = before; else delete here[id]; render(); dbErr(e); }
 };
 
+if (SOLO) {
+  $("#sub").textContent = "Check in when you reach the court. Check out if you leave. The list clears at 9:30 AM.";
+  $("#grid").hidden = true; $("#solo").hidden = false; $("#solo").innerHTML = '<div class="state" style="padding:16px 4px">Loading…</div>';
+  $("#solo").insertAdjacentHTML("afterend", '<p class="hint">Only the admin sees everyone\'s names.</p>');
+}
 $("#grid").addEventListener("click", e => {
   const b = e.target.closest(".p"); if (!b) return;
   mark(b.dataset.id, !here[b.dataset.id]);

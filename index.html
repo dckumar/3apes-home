@@ -500,6 +500,13 @@ window.APES_ME = {
         }
         chip.className = "chip on"; chip.style.color = "#1F4D3A"; chip.style.background = "#E9F0EA";
         chip.innerHTML = "<i></i>" + on.length + " playing";
+        // Signed-in players who aren't admins see only the count; admins see the names.
+        var g = window.APES_AUTH && APES_AUTH.me && APES_AUTH.me();
+        if (g && g.pid && !g.admin) {
+          var mine = Object.keys(f).some(function (id) { var v = (f[id].mapValue || {}).fields || {}; return id === g.pid && win(+((v.at || {}).integerValue || (v.at || {}).doubleValue || 0)) === w; });
+          txt.textContent = (on.length === 1 ? "1 player is" : on.length + " players are") + " at the court today." + (mine ? " You're checked in." : "");
+          txt.hidden = false; box.hidden = true; return;
+        }
         var n = on.map(function (x) { return x.name; });
         txt.textContent = (n.length <= 3 ? n.slice(0, -1).join(", ") + (n.length > 1 ? " and " : "") + n[n.length - 1] : n.slice(0, 3).join(", ") + " and " + (n.length - 3) + " more") + (n.length === 1 ? " is" : " are") + " at the court today.";
         box.innerHTML = ""; n.forEach(function (x) { var s = document.createElement("span"); s.className = "nm"; s.textContent = x; box.appendChild(s); });
@@ -508,6 +515,7 @@ window.APES_ME = {
   };
   check(); setInterval(check, 30000);
   document.addEventListener("visibilitychange", check);
+  window.addEventListener("apes-signed-in", check);
 })();
 // "Wins": the open month's top three, or last month's champion when none is open.
 // wins/board = { w, cur: periodId, per: { periodId: { name, start, end?, w: { playerId: count } } } }, kept by the admin on 3apes.club/wins.
