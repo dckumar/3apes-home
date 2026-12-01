@@ -37,7 +37,8 @@ header{display:flex;align-items:center;gap:10px;padding:18px 4px}
 .hero .txt{padding:16px 16px 16px 14px;display:flex;flex-direction:column;justify-content:center}
 .eyebrow{font-size:12px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:#E3C27E}
 h1{margin:8px 0 10px;font:500 clamp(32px,9vw,40px)/1.1 Fraunces,Georgia,serif;letter-spacing:-.5px}
-h1.one{white-space:nowrap;font-size:clamp(19px,5.6vw,24px);margin:0 0 4px}
+h1.one{font-size:clamp(19px,5.4vw,24px);line-height:1.15;margin:0 0 4px;text-wrap:balance;overflow-wrap:anywhere}
+.hero .txt{min-width:0;flex:1}
 .hero p{margin:0;color:#D9E4DC;font-size:14px;line-height:1.4}
 h2{margin:0;font:500 24px/1.25 Fraunces,Georgia,serif}
 .lead{margin:6px 0 0;color:var(--muted);font-size:15px}
@@ -54,6 +55,9 @@ a.app:active:not(:has(button:active)){transform:translateY(2px) scale(.985);box-
 .app .more .shut{flex:none;width:40px;height:40px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:#EEF2EC;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .app.open .art,.app.open .body,.app.open .info{display:none}
 .app .art{height:150px;display:flex;align-items:center;justify-content:center;gap:18px}
+/* Cards with a Learn more pill: drop the drawing below the pill so they never overlap. */
+.app .info + .art{padding-top:46px;padding-bottom:8px}
+.app .info + .art svg{max-height:100%;width:auto}
 .app .body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px}
 .app h3{margin:0;font:600 22px Fraunces,Georgia,serif}
 .app p{margin:0;color:var(--muted);font-size:15px}
