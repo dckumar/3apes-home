@@ -94,7 +94,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .bar{height:8px;border-radius:4px;background:#EEF2EC;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
 .more{display:block;margin:16px auto 0;border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui,sans-serif;color:var(--green);cursor:pointer}
 /* viewer */
-.viewer{position:fixed;inset:0;background:#0E1A15;color:#fff;display:flex;flex-direction:column;z-index:20}
+.viewer{overflow:hidden;position:fixed;inset:0;background:#0E1A15;color:#fff;display:flex;flex-direction:column;z-index:20}
 .viewer[hidden]{display:none}
 .vt{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 8px 6px 16px}
 .vt span{font-size:14px;color:#C9D6CC}
@@ -110,6 +110,30 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .acts{display:flex;gap:10px;padding:10px 16px calc(18px + env(safe-area-inset-bottom))}
 .acts a,.acts button{flex:1;text-align:center;font:600 15px Inter,system-ui,sans-serif;padding:13px 0;border-radius:14px;background:#1F3A2E;color:#fff;border:0;text-decoration:none;cursor:pointer}
 .acts .del{background:#3A1B1D;color:#FF9A9E}
+.vt .lft{display:flex;align-items:center;gap:2px}
+.vt .prev{font-size:28px;width:40px;margin-left:-12px}
+.vt .prev:disabled{opacity:.3}
+.card{position:relative;max-width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;will-change:transform}
+.card.fly{transition:transform .28s ease-in,opacity .28s ease-in}
+.card.back{transition:transform .2s ease-out}
+.edge{position:absolute;top:50%;width:84px;height:84px;margin-top:-42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;pointer-events:none;opacity:.0;transition:opacity .15s,transform .15s;z-index:3}
+.edge.fav{left:-34px;background:#C8344F}.edge.skip{right:-34px;background:#4C5A52}
+.edge svg{width:34px;height:34px}
+.edge.fav svg{margin-left:26px}.edge.skip svg{margin-right:26px}
+.decide{display:flex;justify-content:center;gap:28px;padding:6px 16px 0}
+.decide button{width:64px;height:64px;border-radius:50%;border:2px solid #fff3;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#1F3A2E}
+.decide .f{background:#C8344F;border-color:#C8344F}
+.decide .f.on{box-shadow:0 0 0 4px #C8344F55}
+.decide small{display:block;text-align:center;color:#C9D6CC;font:500 12px Inter,system-ui,sans-serif;margin-top:4px}
+.favn{display:inline-flex;align-items:center;gap:4px;color:#FFB3C0;font-size:14px}
+.hint{position:absolute;inset:0;z-index:5;background:#000b;display:flex;color:#fff;cursor:pointer}
+.hint[hidden]{display:none}
+.hint div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:12px;font:500 18px Inter,system-ui,sans-serif}
+.hint div:first-child{border-right:2px dashed #fff8}
+.hint .ring{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff}
+.hint small{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:13px;color:#C9D6CC}
+.grid .fh{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:2px;font:600 11px Inter,system-ui,sans-serif;color:#fff;background:#0008;border-radius:999px;padding:2px 6px;pointer-events:none}
+.grid .fh.me{background:#C8344F}
 /* upload sheet */
 .dim{position:fixed;inset:0;background:#0006;z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .dim[hidden]{display:none}
@@ -139,7 +163,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
   <h1>Gallery</h1>
   <p class="sub" id="sub">Photos and videos from the courts. Saved by the club, so nothing gets lost.</p>
   <div class="tabs" id="tabs" role="tablist">
-    <button class="on" data-f="all">All</button><button data-f="photo">Photos</button><button data-f="video">Videos</button><button data-f="mine">Mine</button>
+    <button class="on" data-f="all">All</button><button data-f="photo">Photos</button><button data-f="video">Videos</button><button data-f="fav">♥ Favourites</button><button data-f="mine">Mine</button>
   </div>
   <div id="days"><p class="sub" style="margin-top:24px">Loading…</p></div>
   <div class="store" id="store" hidden></div>
@@ -148,8 +172,9 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 <button class="fab" id="add"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add photos or videos</button>
 
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
-  <div class="vt"><span id="vPos"></span><button id="vX" aria-label="Close">×</button></div>
+  <div class="vt"><span class="lft"><button class="prev" id="vPrev" aria-label="Previous photo">‹</button><span id="vPos"></span></span><button id="vX" aria-label="Close">×</button></div>
   <div class="pic" id="vPic"></div>
+  <div class="decide"><div><button class="f" id="vFav" aria-label="Favourite"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.5 5c2 0 3.4 1 4.3 2.4h2.4C14.1 6 15.5 5 17.5 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z"/></svg></button><small>Favourite</small></div><div><button id="vSkip" aria-label="Skip"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><small>Skip</small></div></div>
   <div class="meta"><b id="vBy"></b><p id="vWhen"></p></div>
   <div class="acts"><a id="vSave" href="#">Save</a><button id="vShare">Share</button><button class="del" id="vDel" hidden>Delete</button></div>
 </div>
@@ -169,6 +194,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
+<template id="hintT"><div class="hint" id="hint"><div><span class="ring" style="background:#C8344F"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.5 5c2 0 3.4 1 4.3 2.4h2.4C14.1 6 15.5 5 17.5 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z"/></svg></span>Swipe left<br>to favourite<span style="font-size:26px">←</span></div><div><span class="ring" style="background:#4C5A52"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>Swipe right<br>to skip<span style="font-size:26px">→</span></div><small>Tap anywhere to start</small></div></template>
 
 <script>
 // The gallery service (Cloudflare Worker + R2). Change here if the Worker moves.
@@ -214,11 +240,11 @@ function load() {
 function render() {
   if (!S.loaded) { $("#store").hidden = true; return; }
   var me = APES_ME.get(), f = S.filter;
-  S.shown = S.items.filter(function (it) { return f === "all" || (f === "mine" ? it.byId === me : it.kind === f); });
+  S.shown = S.items.filter(function (it) { return f === "all" || (f === "mine" ? it.byId === me : f === "fav" ? isFav(it) : it.kind === f); });
   var n = S.items.length, p = S.items.filter(function (i) { return i.kind === "photo"; }).length;
   $("#sub").textContent = n ? (p + (p === 1 ? " photo" : " photos") + " and " + (n - p) + ((n - p) === 1 ? " video" : " videos") + " from the courts. Saved by the club, so nothing gets lost.") : "Photos and videos from the courts. Saved by the club, so nothing gets lost.";
   if (!S.shown.length) {
-    $("#days").innerHTML = '<div class="empty"><b>' + (n ? "Nothing here yet" : "No photos yet") + "</b>" + (f === "mine" ? "Photos and videos you add show up here." : "Tap <b>Add photos or videos</b> to put the first ones in.") + "</div>";
+    $("#days").innerHTML = '<div class="empty"><b>' + (n ? "Nothing here yet" : "No photos yet") + "</b>" + (f === "mine" ? "Photos and videos you add show up here." : f === "fav" ? "Open a photo and swipe left to make it a favourite." : "Tap <b>Add photos or videos</b> to put the first ones in.") + "</div>";
   } else {
     var h = "", last = "", count = {};
     var list = S.shown.slice(0, S.limit);
@@ -226,7 +252,7 @@ function render() {
     list.forEach(function (it, i) {
       var k = dayKey(it.at);
       if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + esc(L[1]) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
-      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + "</button>";
+      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + favBadge(it) + "</button>";
     });
     h += "</div>";
     if (S.shown.length > S.limit) h += '<button class="more" id="more">Show more (' + (S.shown.length - S.limit) + ")</button>";
@@ -242,33 +268,81 @@ function render() {
 $("#days").addEventListener("click", function (e) { var b = e.target.closest("button[data-i]"); if (b) openViewer(+b.dataset.i); });
 $("#tabs").addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.f === "mine" && !APES_ME.get()) { askName(function () { $("#tabs").querySelector('[data-f="mine"]').click(); }); return; }
+  if ((b.dataset.f === "mine" || b.dataset.f === "fav") && !APES_ME.get()) { askName(function () { b.click(); }); return; }
   [].forEach.call($("#tabs").children, function (x) { x.classList.toggle("on", x === b); });
   S.filter = b.dataset.f; S.limit = 90; render();
 });
 
+// ---------- favourites ----------
+function favs(it) { return it.favs || (it.favs = []); }
+function isFav(it) { var me = APES_ME.get(); return !!me && favs(it).indexOf(me) >= 0; }
+function favBadge(it) { var n = favs(it).length; return n ? '<span class="fh' + (isFav(it) ? " me" : "") + '">♥ ' + n + "</span>" : ""; }
+function setFav(it, on) {
+  var me = APES_ME.get(); if (!me) return;
+  if (isFav(it) === on) return;
+  var before = favs(it).slice();
+  it.favs = favs(it).filter(function (x) { return x !== me; }); if (on) it.favs.push(me);
+  fetch(API + "/fav/" + it.id, { method: "PUT", headers: { "Content-Type": "application/json", "X-By-Id": me }, body: JSON.stringify({ on: on }) })
+    .then(function (r) { if (!r.ok) throw 0; })
+    .catch(function () { it.favs = before; toast("Couldn't save your favourite. Check your connection."); render(); if (S.shown[S.idx] === it) paintFav(it); });
+}
+function paintFav(it) {
+  var on = isFav(it), n = favs(it).length;
+  $("#vFav").classList.toggle("on", on);
+  $("#vFav").nextElementSibling.textContent = on ? "Favourited" : "Favourite";
+  var others = n - (on ? 1 : 0);
+  $("#vWhen").innerHTML = esc(S.whenTxt) + (n ? ' · <span class="favn">♥ ' + (on ? (others ? "You and " + others + (others === 1 ? " other" : " others") : "You") : n + (n === 1 ? " player" : " players")) + "</span>" : "");
+}
+
 // ---------- viewer ----------
-function openViewer(i) {
+function openViewer(i, from) {
   S.idx = i; var it = S.shown[i]; if (!it) return;
-  var pic = $("#vPic");
-  pic.innerHTML = it.kind === "video"
+  var pic = $("#vPic"), old = pic.querySelector("video"); if (old) old.pause();
+  pic.innerHTML = '<span class="edge fav">' + $("#vFav").innerHTML + '</span><span class="edge skip">' + $("#vSkip").innerHTML + '</span><div class="card" id="vCard">' + (it.kind === "video"
     ? '<video src="' + full(it) + '" poster="' + thumb(it) + '" controls playsinline preload="metadata"></video>'
-    : '<img alt="" src="' + full(it) + '">';
+    : '<img alt="" draggable="false" src="' + full(it) + '">') + "</div>";
   if (matchMedia("(hover:hover)").matches) pic.insertAdjacentHTML("beforeend", (i > 0 ? '<button class="nav l" data-d="-1" aria-label="Previous">‹</button>' : "") + (i < S.shown.length - 1 ? '<button class="nav r" data-d="1" aria-label="Next">›</button>' : ""));
+  if (from) { var c = $("#vCard"); c.style.transform = "translateY(24px) scale(.96)"; c.style.opacity = ".4"; requestAnimationFrame(function () { c.classList.add("back"); c.style.transform = ""; c.style.opacity = ""; }); }
   var L = dayLabel(dayKey(it.at));
   $("#vPos").textContent = (i + 1) + " of " + S.shown.length + " · " + L[1];
+  $("#vPrev").disabled = i === 0;
   $("#vBy").textContent = "Added by " + (nameOf(it.byId) || it.by || "a player");
-  $("#vWhen").textContent = L[0] + ", " + timeLabel(it.at) + (it.kind === "video" ? " · " + dur(it.dur) : "");
+  S.whenTxt = L[0] + ", " + timeLabel(it.at) + (it.kind === "video" ? " · " + dur(it.dur) : "");
+  paintFav(it);
   $("#vSave").href = full(it) + "?dl=1";
   $("#vDel").hidden = !S.admin;
   $("#viewer").hidden = false; document.body.style.overflow = "hidden";
   if (location.hash !== "#" + it.id) history.replaceState(null, "", "#" + it.id);
+  var seen = null; try { seen = localStorage.getItem("gallery.hint"); } catch (e) {}
+  if (!seen && !$("#hint")) {
+    pic.appendChild($("#hintT").content.cloneNode(true));
+    $("#hint").onclick = function () { this.remove(); try { localStorage.setItem("gallery.hint", "1"); } catch (e) {} };
+  }
 }
 function closeViewer() {
   var v = $("#vPic video"); if (v) v.pause();
   $("#vPic").innerHTML = ""; $("#viewer").hidden = true; document.body.style.overflow = ""; S.idx = -1;
   history.replaceState(null, "", location.pathname + location.search);
+  render();
 }
+// Swipe left = favourite, swipe right = skip. Either way the next photo comes up.
+function decide(on) {
+  var it = S.shown[S.idx]; if (!it || S.busy) return;
+  if (!APES_ME.get() || !nameOf(APES_ME.get())) { askName(function () { paintFav(it); decide(on); }); return; }
+  S.busy = true; setFav(it, on); paintFav(it);
+  var c = $("#vCard"), edge = $("#vPic .edge." + (on ? "fav" : "skip"));
+  if (edge) { edge.style.opacity = "1"; edge.style.transform = "scale(1.15)"; }
+  if (c) { c.classList.remove("back"); c.classList.add("fly"); c.style.transform = "translateX(" + (on ? -120 : 120) + "vw) rotate(" + (on ? -18 : 18) + "deg)"; c.style.opacity = "0"; }
+  setTimeout(function () {
+    S.busy = false;
+    if (S.filter === "fav" && !on) { S.shown.splice(S.idx, 1); if (S.idx < S.shown.length) return openViewer(S.idx, true); }
+    else if (S.idx < S.shown.length - 1) return openViewer(S.idx + 1, true);
+    closeViewer(); toast("That's all of them. Your favourites are under ♥ Favourites.");
+  }, 260);
+}
+$("#vFav").onclick = function () { decide(true); };
+$("#vSkip").onclick = function () { decide(false); };
+$("#vPrev").onclick = function () { if (S.idx > 0) openViewer(S.idx - 1); };
 $("#vX").onclick = closeViewer;
 $("#vPic").addEventListener("click", function (e) { var b = e.target.closest(".nav"); if (b) openViewer(S.idx + +b.dataset.d); });
 document.addEventListener("keydown", function (e) {
@@ -276,14 +350,34 @@ document.addEventListener("keydown", function (e) {
   if (e.key === "Escape") closeViewer();
   if (e.key === "ArrowLeft" && S.idx > 0) openViewer(S.idx - 1);
   if (e.key === "ArrowRight" && S.idx < S.shown.length - 1) openViewer(S.idx + 1);
+  if (e.key === "f" || e.key === "F") decide(true);
+  if (e.key === "s" || e.key === "S") decide(false);
 });
-(function () { // swipe left/right between photos
-  var x0 = null, y0 = 0, el = $("#vPic");
-  el.addEventListener("touchstart", function (e) { if (e.target.tagName === "VIDEO") { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener("touchend", function (e) {
-    if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { var n = S.idx + (dx < 0 ? 1 : -1); if (n >= 0 && n < S.shown.length) openViewer(n); }
-    else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) closeViewer();
+(function () { // drag the photo: left = favourite, right = skip, down = close
+  var x0 = null, y0 = 0, dx = 0, dy = 0, mode = "", el = $("#vPic");
+  var edges = function (v) {
+    var f = el.querySelector(".edge.fav"), k = el.querySelector(".edge.skip"), a = Math.min(1, Math.abs(v) / 110);
+    if (f) { f.style.opacity = v < 0 ? a : 0; f.style.transform = "scale(" + (v < 0 ? 0.8 + a * 0.35 : 0.8) + ")"; }
+    if (k) { k.style.opacity = v > 0 ? a : 0; k.style.transform = "scale(" + (v > 0 ? 0.8 + a * 0.35 : 0.8) + ")"; }
+  };
+  el.addEventListener("touchstart", function (e) {
+    if (e.touches.length > 1 || e.target.closest(".hint,.nav")) { x0 = null; return; }
+    var t = e.touches[0];
+    if (e.target.tagName === "VIDEO" && t.clientY > e.target.getBoundingClientRect().bottom - 64) { x0 = null; return; } // leave video controls alone
+    x0 = t.clientX; y0 = t.clientY; dx = dy = 0; mode = "";
+  }, { passive: true });
+  el.addEventListener("touchmove", function (e) {
+    if (x0 == null || S.busy) return; var t = e.touches[0]; dx = t.clientX - x0; dy = t.clientY - y0;
+    if (!mode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) mode = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    var c = $("#vCard"); if (!c) return; c.classList.remove("back", "fly");
+    if (mode === "x") { c.style.transform = "translateX(" + dx + "px) rotate(" + dx / 22 + "deg)"; edges(dx); }
+    else if (mode === "y" && dy > 0) c.style.transform = "translateY(" + dy + "px) scale(" + Math.max(0.85, 1 - dy / 1200) + ")";
+  }, { passive: true });
+  el.addEventListener("touchend", function () {
+    if (x0 == null) return; x0 = null; var c = $("#vCard");
+    if (mode === "x" && Math.abs(dx) > 90) return decide(dx < 0);
+    if (mode === "y" && dy > 110) return closeViewer();
+    if (c) { c.classList.add("back"); c.style.transform = ""; } edges(0);
   }, { passive: true });
 })();
 $("#vShare").onclick = function () {

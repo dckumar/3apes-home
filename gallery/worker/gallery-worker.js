@@ -5,6 +5,8 @@
 //   GET    /f/media/:file        serve a file (supports Range for video; ?dl=1 downloads)
 //   GET    /f/thumbs/:id.jpg     serve a preview
 //   DELETE /item/:id             admin only (Firebase ID token of the club admin login)
+//   PUT    /fav/:id              {on:true|false} favourite a photo for the player in X-By-Id
+// Favourites live in favs/{playerId}.json (a list of item ids), one file per player.
 // Binding: BUCKET (R2). No secrets: the admin check verifies Google-signed Firebase tokens.
 
 const PROJECT = "apes-club";
@@ -53,6 +55,17 @@ export default {
         } while (cursor);
         let tb = 0; cursor = undefined;
         do { const t = await env.BUCKET.list({ prefix: "thumbs/", cursor, limit: 1000 }); for (const o of t.objects) tb += o.size; cursor = t.truncated ? t.cursor : undefined; } while (cursor);
+        const favs = {}; cursor = undefined;
+        do {
+          const f = await env.BUCKET.list({ prefix: "favs/", cursor, limit: 1000 });
+          await Promise.all(f.objects.map(async o => {
+            const pid = o.key.slice(5, -5), obj = await env.BUCKET.get(o.key);
+            const ids = obj ? await obj.json().catch(() => []) : [];
+            for (const id of ids) (favs[id] = favs[id] || []).push(pid);
+          }));
+          cursor = f.truncated ? f.cursor : undefined;
+        } while (cursor);
+        for (const it of items) it.favs = favs[it.id] || [];
         items.sort((a, b) => b.at - a.at);
         return json({ items, bytes: bytes + tb });
       }
@@ -103,6 +116,19 @@ export default {
           h.set("Content-Range", `bytes ${off}-${off + len - 1}/${obj.size}`); h.set("Content-Length", String(len)); status = 206;
         } else h.set("Content-Length", String(obj.size));
         return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
+      }
+
+      if (req.method === "PUT" && (m = path.match(/^\/fav\/([a-z0-9-]+)$/))) {
+        const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
+        if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Only from 3apes.club", 403);
+        const byId = req.headers.get("X-By-Id") || "";
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId) || !(await rosterIds()).has(byId)) return fail("Pick your name on 3apes.club first", 403);
+        const on = !!((await req.json().catch(() => ({}))).on);
+        const key = `favs/${byId}.json`, cur = await env.BUCKET.get(key);
+        let ids = cur ? await cur.json().catch(() => []) : [];
+        ids = ids.filter(x => x !== id); if (on) ids.unshift(id);
+        await env.BUCKET.put(key, JSON.stringify(ids.slice(0, 5000)), { httpMetadata: { contentType: "application/json" } });
+        return json({ ok: true, on });
       }
 
       if (req.method === "DELETE" && (m = path.match(/^\/item\/([a-z0-9-]+)$/))) {
