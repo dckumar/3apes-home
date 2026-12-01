@@ -51,6 +51,17 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .ed button{width:44px;height:44px;border-radius:12px;border:1px solid #D9D2C1;background:#fff;color:var(--ink);font:600 20px Inter,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ed button.plus{background:var(--green);border-color:var(--green);color:var(--ivory)}
 .ed button:disabled{opacity:.35}
+.seg{display:flex;gap:4px;padding:4px;margin:0 0 12px;background:#EDE8DC;border-radius:12px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;font:600 14px Inter,sans-serif;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--green);box-shadow:0 1px 3px #0001}
+h2{margin:28px 0 4px;font:600 21px Fraunces,Georgia,serif}
+.chart{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px 10px 8px}
+.chart svg{display:block;width:100%;height:auto}
+.weeks{display:flex;flex-direction:column;margin-top:10px;font-size:14px}
+.weeks div{display:flex;gap:10px;padding:9px 2px;border-top:1px solid var(--line)}
+.weeks div:first-child{border-top:0}
+.weeks .d{flex:none;width:118px;color:var(--muted);white-space:nowrap}.weeks .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weeks .t b{color:var(--ink)}
+.weeks .g{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums}
 .state{padding:40px 10px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15201A;color:var(--ivory);border-radius:14px;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:10}
 #toast button{border:0;background:none;color:var(--gold);font:600 15px Inter,sans-serif;padding:4px 2px;cursor:pointer}
@@ -70,8 +81,15 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
   <h1>Wins</h1>
   <p class="sub">One point for every game won. Only the admin keeps score.</p>
   <div class="adm" id="adm" hidden>You're the admin: tap + when someone wins a game, − to fix a mistake.</div>
+  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="all" aria-pressed="true">All time</button><button type="button" data-v="week" aria-pressed="false">This week</button></div>
   <div class="count"><span id="tot"></span><span id="cnt"></span></div>
   <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
+  <section id="hist" hidden>
+    <h2>Week by week</h2>
+    <p class="sub">Games won each week (Monday to Sunday), and who won the most.</p>
+    <div class="chart" id="chart"></div>
+    <div class="weeks" id="weeks"></div>
+  </section>
 </div>
 <div id="toast" hidden><span id="toastT"></span><button type="button" id="undo" hidden>Undo</button></div>
 
@@ -86,12 +104,19 @@ const db = getFirestore(initializeApp({
   storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
 }));
 
-// The whole scoreboard is one doc: wins/board = { w: { playerId: count }, at, by }. Only an admin can write it (firestore.rules).
+// The whole scoreboard is one doc: wins/board = { w: { playerId: count }, wk: { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }, at, by }.
+// w is the all-time total; wk keeps each week's wins for the week-by-week chart and records. Only an admin can write it (firestore.rules).
 const $ = s => document.querySelector(s);
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = (ME && ME.pid) || APES_ME.get();
-let people = [], wins = {}, loaded = false;
+let people = [], wins = {}, weeks = {}, loaded = false, view = "all";
+// Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
+const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const range = k => { const e = addDays(k, 6); return k.slice(5, 7) === e.slice(5, 7) ? +k.slice(8) + "–" + short(e) : short(k) + " – " + short(e); };
+const sumOf = o => Object.values(o || {}).reduce((s, n) => s + Math.max(0, Number(n) || 0), 0);
 const nameOf = id => (people.find(p => p.id === id) || {}).name || "";
 const audit = (action, text, data) => setDoc(doc(db, "audit", rid()), { app: "wins", at: Date.now(), text, action, by: (ME && ME.name) || "Admin", byId: (ME && ME.pid) || "admin", data: data || {} }).catch(() => {});
 
@@ -105,9 +130,10 @@ const dbErr = e => { console.error(e); toast(e && e.code === "permission-denied"
 
 const render = () => {
   if (!people.length || !loaded) return;
-  const rows = people.map(p => ({ ...p, n: Math.max(0, Number(wins[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const src = view === "week" ? (weeks[weekOf(Date.now())] || {}) : wins;
+  const rows = people.map(p => ({ ...p, n: Math.max(0, Number(src[p.id]) || 0) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   const top = rows.length ? rows[0].n : 0, total = rows.reduce((s, r) => s + r.n, 0);
-  $("#tot").innerHTML = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> so far";
+  $("#tot").innerHTML = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> " + (view === "week" ? "since Monday" : "so far");
   $("#cnt").textContent = people.length + " players";
   let rank = 0, prev = null;
   $("#list").innerHTML = rows.map((r, i) => {
@@ -116,20 +142,42 @@ const render = () => {
     return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
       '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar"><i style="width:' + (top ? Math.round(r.n / top * 100) : 0) + '%"></i></span></span>' +
       '<span class="n">' + r.n + "<small>win" + (r.n === 1 ? "" : "s") + "</small></span>" +
-      (ADMIN ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + (r.n ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
+      (ADMIN ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + ((Number(wins[r.id]) || 0) > 0 ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
       "</div>";
+  }).join("");
+  history();
+};
+
+// Last 8 weeks as bars (games won that week), and a list of every recorded week with its top winner.
+const history = () => {
+  const now = weekOf(Date.now()), keys = Object.keys(weeks).filter(k => sumOf(weeks[k]) > 0).sort().reverse();
+  $("#hist").hidden = !keys.length; if (!keys.length) return;
+  const last = []; for (let i = 7; i >= 0; i--) last.push(addDays(now, -7 * i));
+  const tot = last.map(k => sumOf(weeks[k])), max = Math.max(1, ...tot), W = 340, H = 150, bw = 30, gap = (W - bw * 8) / 8;
+  $("#chart").innerHTML = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" role="img" aria-label="Games won in each of the last 8 weeks">' + last.map((k, i) => {
+    const h = Math.round(tot[i] / max * (H - 20)), x = gap / 2 + i * (bw + gap), y = H - h, cur = k === now;
+    return (tot[i] ? '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="5" fill="' + (cur ? "#E3B04B" : "#1F4D3A") + '"/>' +
+      '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#1C2420">' + tot[i] + "</text>" : '<rect x="' + x + '" y="' + (H - 3) + '" width="' + bw + '" height="3" rx="1.5" fill="#E5E0D3"/>') +
+      '<text x="' + (x + bw / 2) + '" y="' + (H + 18) + '" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="' + (cur ? "#7A5A1E" : "#4C5A52") + '"' + (cur ? ' font-weight="600"' : "") + ">" + (cur ? "This wk" : short(k)) + "</text>";
+  }).join("") + '<line x1="0" x2="' + W + '" y1="' + H + '" y2="' + H + '" stroke="#E5E0D3"/></svg>';
+  $("#weeks").innerHTML = keys.map(k => {
+    const w = weeks[k], best = Math.max(...Object.values(w).map(n => Number(n) || 0));
+    const top = Object.keys(w).filter(id => (Number(w[id]) || 0) === best && nameOf(id)).map(nameOf).sort();
+    return '<div><span class="d">' + (k === now ? "This week" : range(k)) + '</span><span class="t">' + (top.length ? "<b>" + esc(top.join(", ")) + "</b> · " + best : "") + '</span><span class="g">' + sumOf(w) + " won</span></div>";
   }).join("");
 };
 
 const bump = async (id, d) => {
   const name = nameOf(id), was = Number(wins[id]) || 0;
   if (d < 0 && was <= 0) return;
-  wins[id] = was + d; render();
+  // A win is counted in the week it's entered; −1 takes it off this week too (never below 0).
+  const wk = weekOf(Date.now()), wkWas = Number((weeks[wk] || {})[id]) || 0, wd = d < 0 && wkWas <= 0 ? 0 : d;
+  wins[id] = was + d; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; render();
   try {
-    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, at: Date.now(), by: (ME && ME.name) || "Admin" }, { merge: true });
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), at: Date.now(), by: (ME && ME.name) || "Admin" }, { merge: true });
     audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d });
     toast(d > 0 ? name + " +1 · " + (was + 1) + " wins" : name + " −1 · " + (was - 1) + " wins", () => bump(id, -d));
-  } catch (e) { wins[id] = was; render(); dbErr(e); }
+  } catch (e) { wins[id] = was; weeks[wk][id] = wkWas; render(); dbErr(e); }
 };
 
 if (ADMIN) {
@@ -137,7 +185,10 @@ if (ADMIN) {
   $("#list").addEventListener("click", e => { const b = e.target.closest(".ed button"); if (b && !b.disabled) bump(b.dataset.id, Number(b.dataset.d)); });
 }
 
-onSnapshot(doc(db, "wins", "board"), s => { wins = (s.exists() && s.data().w) || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+document.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v;
+  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); render(); });
+
+onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {}; wins = d.w || {}; weeks = d.wk || {}; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
 
 fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
