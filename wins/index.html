@@ -46,11 +46,15 @@ h1{margin:4px 0 2px;font:500 clamp(28px,8vw,34px)/1.15 Fraunces,Georgia,serif;le
 .r.g1{border-color:#E8C77E;background:#FFFBF0}
 .r .who{flex:1 1 auto;min-width:0}
 .r .nm{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.r .bar{display:block;height:5px;border-radius:3px;background:#EEF2EC;margin-top:5px;overflow:hidden}
-.r .bar i{display:block;height:100%;border-radius:3px;background:var(--green)}
-.r.g1 .bar i{background:var(--gold)}
+.r .bar{display:flex;height:12px;border-radius:6px;background:#EEF2EC;margin-top:6px;overflow:hidden}
+.r .bar i{display:block;height:100%;background:var(--green)}
+.r .bar i.td{background:var(--gold)}
+.r .bar i.td:not(:first-child){box-shadow:inset 2px 0 0 #fff}
 .r .n{flex:none;min-width:40px;text-align:right;font:500 24px/1 Fraunces,Georgia,serif;color:var(--green);font-variant-numeric:tabular-nums}
-.r .n small{display:block;font:500 11px Inter,sans-serif;color:var(--muted);margin-top:3px}
+.r .n small{display:block;font:500 11px Inter,sans-serif;color:var(--muted);margin-top:3px;white-space:nowrap}
+.r .n small.td{color:var(--brown);font-weight:700}
+.key{display:flex;gap:14px;margin:-4px 0 10px;font-size:13px;color:var(--muted)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .r.zero{opacity:.7}.r.zero .n{color:#9AA39D}
 .me{box-shadow:0 0 0 3px rgba(227,176,75,.55)}
 .ed{flex:none;display:flex;gap:6px}
@@ -90,9 +94,10 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
   <h1>Wins</h1>
   <p class="sub" id="lead">One point for every game won. The admin opens a month, keeps score, and closes it whenever it's done.</p>
   <div class="adm" id="adm" hidden></div>
-  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="week" aria-pressed="false">This week</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
+  <div class="seg" role="group" aria-label="Show wins for"><button type="button" data-v="cur" aria-pressed="true">This month</button><button type="button" data-v="all" aria-pressed="false">All time</button></div>
   <div class="past" id="pastBar" hidden><span id="pastT"></span><button type="button" id="backNow">Back</button></div>
   <div class="count"><span id="tot"></span><span id="cnt"></span></div>
+  <div class="key" id="key" hidden><span><i style="background:#1F4D3A"></i>Before today</span><span><i style="background:#E3B04B"></i>Today</span></div>
   <div class="list" id="list"><div class="state">Loading the scoreboard…</div></div>
   <section id="hist" hidden>
     <div id="moBlock" hidden>
@@ -126,13 +131,16 @@ const db = getFirestore(initializeApp({
 //   per: { periodId: { name, start, end?, w: { playerId: count } } }
 //        a "month" is opened and closed by the admin whenever they like, not by the calendar
 //   wk:  { "YYYY-MM-DD" (the week's Monday, India time): { playerId: count } }   for the week-by-week chart
+//   dy:  { "YYYY-MM-DD" (India time): { playerId: count } }                       today's wins, shown on top of each bar
 const $ = s => document.querySelector(s);
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = (ME && ME.pid) || APES_ME.get();
 const BY = (ME && ME.name) || "Admin";
-let people = [], wins = {}, weeks = {}, per = {}, cur = "", loaded = false, view = "cur", closing = false;
+let people = [], wins = {}, weeks = {}, days = {}, per = {}, cur = "", loaded = false, view = "cur", closing = false;
 // Monday of the week (India time) that ms falls in, as YYYY-MM-DD.
+// Today (India time) as YYYY-MM-DD; today's wins sit on top of each bar, and merge into it tomorrow.
+const dayOf = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);
 const weekOf = ms => { const d = new Date(ms + 5.5 * 3600e3); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const short = k => new Date(k + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -177,17 +185,19 @@ const render = () => {
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === view)));
   $("#pastBar").hidden = !past; if (past) $("#pastT").textContent = per[view].name + " · closed " + dateOf(per[view].end);
   const games = "<b>" + total + " game" + (total === 1 ? "" : "s") + " won</b> ";
-  $("#tot").innerHTML = view === "all" ? games + "since we started" : view === "week" ? games + "since Monday" : shown ? games + "in " + esc(shown.name) + (past ? "" : " · since " + dateOf(shown.start)) : "No month is open right now";
+  $("#tot").innerHTML = view === "all" ? games + "since we started" : shown ? games + "in " + esc(shown.name) + (past ? "" : (sumOf(days[dayOf(Date.now())]) ? " · <b>" + sumOf(days[dayOf(Date.now())]) + " today</b>" : " · since " + dateOf(shown.start))) : "No month is open right now";
   $("#cnt").textContent = people.length + " players";
-  if (view === "cur" && !o) { $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a month above to start keeping score." : "The admin hasn't opened a new month yet. Past months are below.") + "</div>"; history(); return; }
-  const edit = ADMIN && view === "cur" && o;
+  if (view === "cur" && !o) { $("#key").hidden = true; $("#list").innerHTML = '<div class="state">' + (ADMIN ? "Open a month above to start keeping score." : "The admin hasn't opened a new month yet. Past months are below.") + "</div>"; history(); return; }
+  const edit = ADMIN && view === "cur" && o, live = view === "cur" && o, today = days[dayOf(Date.now())] || {};
+  $("#key").hidden = !(live && sumOf(today) > 0);
   let rank = 0, prev = null;
   $("#list").innerHTML = rows.map((r, i) => {
     if (r.n !== prev) { rank = i + 1; prev = r.n; } // ties share a rank
     const medal = r.n > 0 && rank <= 3 ? " g" + rank : "";
+    const t = live ? Math.min(r.n, Math.max(0, Number(today[r.id]) || 0)) : 0, pc = v => (top ? v / top * 100 : 0).toFixed(1) + "%";
     return '<div class="r' + medal + (r.n ? "" : " zero") + (r.id === me ? " me" : "") + '">' +
-      '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar"><i style="width:' + (top ? Math.round(r.n / top * 100) : 0) + '%"></i></span></span>' +
-      '<span class="n">' + r.n + "<small>win" + (r.n === 1 ? "" : "s") + "</small></span>" +
+      '<span class="rk">' + rank + '</span><span class="who"><span class="nm">' + esc(r.name) + '</span><span class="bar">' + (r.n - t ? '<i style="width:' + pc(r.n - t) + '"></i>' : "") + (t ? '<i class="td" style="width:' + pc(t) + '"></i>' : "") + "</span></span>" +
+      '<span class="n">' + r.n + (t ? '<small class="td">+' + t + " today</small>" : "<small>win" + (r.n === 1 ? "" : "s") + "</small>") + "</span>" +
       (edit ? '<span class="ed"><button type="button" class="minus" data-id="' + esc(r.id) + '" data-d="-1" aria-label="Take a win off ' + esc(r.name) + '"' + (r.n > 0 ? "" : " disabled") + '>−</button><button type="button" class="plus" data-id="' + esc(r.id) + '" data-d="1" aria-label="Add a win for ' + esc(r.name) + '">+</button></span>' : "") +
       "</div>";
   }).join("");
@@ -221,12 +231,13 @@ const bump = async (id, d) => {
   const pid = cur, name = nameOf(id), was = Number((o.w || {})[id]) || 0, all = Number(wins[id]) || 0;
   if (d < 0 && was <= 0) return;
   const wk = weekOf(Date.now()), wkWas = Number((weeks[wk] || {})[id]) || 0, wd = d < 0 && wkWas <= 0 ? 0 : d;
-  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; render();
+  const dy = dayOf(Date.now()), dyWas = Number((days[dy] || {})[id]) || 0, dd = d < 0 && dyWas <= 0 ? 0 : d;
+  o.w = { ...(o.w || {}), [id]: was + d }; wins[id] = all + d; weeks[wk] = { ...(weeks[wk] || {}), [id]: wkWas + wd }; days[dy] = { ...(days[dy] || {}), [id]: dyWas + dd }; render();
   try {
-    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
+    await setDoc(doc(db, "wins", "board"), { w: { [id]: increment(d) }, per: { [pid]: { w: { [id]: increment(d) } } }, ...(wd ? { wk: { [wk]: { [id]: increment(wd) } } } : {}), ...(dd ? { dy: { [dy]: { [id]: increment(dd) } } } : {}), at: Date.now(), by: BY }, { merge: true });
     audit(d > 0 ? "wins.add" : "wins.remove", d > 0 ? name + " won a game" : "Took a win off " + name, { id, d, period: pid });
     toast(name + (d > 0 ? " +1 · " : " −1 · ") + (was + d) + " in " + o.name, () => bump(id, -d));
-  } catch (e) { o.w[id] = was; wins[id] = all; weeks[wk][id] = wkWas; render(); dbErr(e); }
+  } catch (e) { o.w[id] = was; wins[id] = all; weeks[wk][id] = wkWas; days[dy][id] = dyWas; render(); dbErr(e); }
 };
 
 const openPeriod = async () => {
@@ -260,7 +271,7 @@ $("#months").addEventListener("click", e => { const b = e.target.closest("[data-
 $("#backNow").addEventListener("click", () => { view = "cur"; render(); });
 
 onSnapshot(doc(db, "wins", "board"), s => { const d = (s.exists() && s.data()) || {};
-  wins = d.w || {}; weeks = d.wk || {}; per = d.per || {}; cur = d.cur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
+  wins = d.w || {}; weeks = d.wk || {}; days = d.dy || {}; per = d.per || {}; cur = d.cur || ""; loaded = true; render(); }, e => { loaded = true; render(); dbErr(e); });
 
 fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/roster").then(r => r.json()).then(d => {
   const f = (((d.fields || {}).players || {}).mapValue || {}).fields || {};
