@@ -582,12 +582,44 @@ function canvasOf(src, w, h, max) {
   c.width = Math.round(w * k); c.height = Math.round(h * k);
   c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c;
 }
-function jpeg(c, q) { return new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error("encode")); }, "image/jpeg", q); }); }
-function loadImage(file) {
-  return new Promise(function (ok, no) { var u = URL.createObjectURL(file), im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error("This photo type can't be read here")); }; im.src = u; });
+function jpeg(c, q) { return new Promise(function (ok, no) { c.toBlob(function (b) { c.width = c.height = 0; b ? ok(b) : no(new Error("Phone ran out of memory. Try fewer photos at once.")); }, "image/jpeg", q); }); } // width 0 frees the canvas memory
+function loadImage(blob) {
+  return new Promise(function (ok, no) { var u = URL.createObjectURL(blob), im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { URL.revokeObjectURL(u); no(new Error("decode")); }; im.src = u; });
+}
+// What is this photo really? Phones often save HEIF/HEIC (OnePlus, Samsung, iPhone), which
+// Chrome on Android can't open, so look at the first bytes rather than trusting the name or type.
+function photoKind(v) {
+  if (!v || v.byteLength < 12) return "";
+  var a = function (o, n) { var s = ""; for (var k = 0; k < n; k++) s += String.fromCharCode(v.getUint8(o + k)); return s; };
+  if (v.getUint16(0) === 0xFFD8) return "JPEG";
+  if (v.getUint32(0) === 0x89504E47) return "PNG";
+  if (a(0, 4) === "RIFF" && a(8, 4) === "WEBP") return "WebP";
+  if (a(4, 4) === "ftyp") { var b = a(8, 4); if (/^avi[fs]$/.test(b)) return "AVIF"; if (/^(hei[cmsx]|hev[cmsx]|mif1|msf1)$/.test(b)) return "HEIF"; }
+  if (a(0, 3) === "GIF") return "GIF";
+  return "";
+}
+var heicLib = null; // vendor/heic2any.min.js (MIT), about 1.3 MB, only loaded when a HEIF photo needs it
+function heicToJpeg(blob) {
+  heicLib = heicLib || new Promise(function (ok, no) { var s = document.createElement("script"); s.src = "vendor/heic2any.min.js"; s.onload = function () { ok(window.heic2any); }; s.onerror = function () { heicLib = null; no(new Error("No connection")); }; document.head.appendChild(s); });
+  return heicLib.then(function (h) { return h({ blob: blob, toType: "image/jpeg", quality: 0.92 }); }).then(function (r) { return Array.isArray(r) ? r[0] : r; });
+}
+function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function openPhoto(file) {
+  // Read the whole file first: a photo that is only in Google Photos (not on the phone) fails here.
+  return (file.arrayBuffer ? file.arrayBuffer() : bytesOf(file).then(function (v) { if (!v) throw 0; return v.buffer; })).catch(function () {
+    throw new Error("Couldn't open this photo. If it's only in Google Photos, download it to the phone first.");
+  }).then(function (buf) {
+    var kind = photoKind(new DataView(buf, 0, Math.min(16, buf.byteLength)));
+    var blob = new Blob([buf], { type: { JPEG: "image/jpeg", PNG: "image/png", WebP: "image/webp", AVIF: "image/avif", HEIF: "image/heic", GIF: "image/gif" }[kind] || file.type || "" });
+    var why = function () { return new Error("Can't read this " + (kind || "photo") + " (" + mb(file.size) + ")"); };
+    return loadImage(blob).catch(function () {
+      if (kind !== "HEIF") throw why();
+      return heicToJpeg(blob).then(loadImage).catch(function (e) { throw e && e.message === "No connection" ? e : why(); });
+    });
+  });
 }
 function prepPhoto(file) {
-  return loadImage(file).then(function (im) {
+  return openPhoto(file).then(function (im) {
     var w = im.naturalWidth, h = im.naturalHeight;
     return Promise.all([jpeg(canvasOf(im, w, h, 2048), .85), jpeg(canvasOf(im, w, h, 480), .78)]).then(function (b) {
       URL.revokeObjectURL(im.src); var big = b[0];
