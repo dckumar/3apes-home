@@ -77,6 +77,19 @@ button.chip[aria-pressed="true"]{background:var(--green);border-color:var(--gree
 button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
 .seencount{font-size:13px}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+/* replay delay wheel */
+.dl h3{margin:0;font:600 15px Inter,system-ui,sans-serif}
+.wheel{position:relative;height:200px;border-radius:14px;background:#FCFBF7;border:1px solid var(--line);overflow:hidden;outline:none}
+.wheel:focus-visible{box-shadow:0 0 0 3px #1F4D3A55}
+.wheel .band{position:absolute;left:10px;right:10px;top:80px;height:40px;border-radius:10px;background:#E9F0EA;pointer-events:none}
+.wheel .unit{position:absolute;top:80px;height:40px;right:28px;display:flex;align-items:center;font-size:14px;color:var(--muted);pointer-events:none;z-index:2}
+.wheel .list{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.wheel .list::-webkit-scrollbar{display:none}
+.wheel .pad{height:80px}
+.wheel .it{position:relative;width:100%;height:40px;min-height:40px;border:0;border-radius:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;scroll-snap-align:center;font:500 22px Fraunces,Georgia,serif;color:#9AA59E;font-variant-numeric:tabular-nums;cursor:pointer;transition:color .15s,font-size .15s}
+.wheel .it.n1{color:#6E7A73}
+.wheel .it.s{color:var(--green);font-size:26px;font-weight:600}
+.wheel:after{content:"";position:absolute;inset:0;background:linear-gradient(#FCFBF7,#FCFBF700 35%,#FCFBF700 65%,#FCFBF7);pointer-events:none}
 @media (min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 <script>window.APES_GATE_OPTS = { admin: true };</script>
@@ -156,7 +169,36 @@ const isSuper = () => ME && ME.uid === SUPER_UID;
 const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== false;
   return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>Live courts</h2><span class="tag ${on ? "on" : "off"}">${on ? "On" : "Off"}</span></div>
     <p class="note">${on ? "On: players can stream a court and watch at 3apes.club/live, and the home page shows the Live courts card." : "Off: 3apes.club/live shows \"Live streaming is off\", nobody can start a stream, and the Live courts card and Now live banner are hidden on the home page."} Only you (Super Admin) see this switch.</p>
+    ${on ? delayBox() : ""}
     <button type="button" class="${on ? "x" : "go"}" id="liveBtn">${on ? "Turn Live courts off" : "Turn Live courts on"}</button></section>`; };
+// Replay delay: club/live.delay in seconds (30 to 240, 30 s steps; missing = 60). Everyone watching 3apes.club/live sees
+// each camera this far behind, so line calls can be checked as they replay. Picked on a scroll wheel, saved with the button.
+const DELAYS = [30, 60, 90, 120, 150, 180, 210, 240];
+const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const savedDelay = () => DELAYS.includes(S.live.delay) ? S.live.delay : 60;
+const pickedDelay = () => S.delayPick != null ? S.delayPick : savedDelay();
+const delayBox = () => `<div class="dl"><h3>Replay delay</h3><p class="note">Everyone watching sees each camera this far behind, so a line call can be checked as it replays. Players can still tap Live on their own phone.</p></div>
+    <div class="wheel" id="delayWheel" tabindex="0" role="listbox" aria-label="Replay delay"><div class="band"></div><span class="unit">behind</span>
+      <div class="list" id="delayList"><div class="pad"></div>${DELAYS.map(d => `<button type="button" class="it" role="option" data-delay="${d}">${mmss(d)}</button>`).join("")}<div class="pad"></div></div></div>
+    <button type="button" class="go" id="delaySave"></button>`;
+function wheelShow(snap) {
+  const list = $("#delayList"); if (!list) return;
+  const i = DELAYS.indexOf(pickedDelay());
+  if (snap) list.scrollTop = i * 40;
+  list.querySelectorAll(".it").forEach((el, k) => { el.className = "it" + (k === i ? " s" : Math.abs(k - i) === 1 ? " n1" : ""); el.setAttribute("aria-selected", String(k === i)); });
+  const b = $("#delaySave"), same = pickedDelay() === savedDelay();
+  b.disabled = same; b.textContent = same ? `Delay is ${mmss(savedDelay())}` : `Save delay · ${mmss(pickedDelay())}`;
+}
+const wheelTo = i => { i = Math.max(0, Math.min(DELAYS.length - 1, i)); S.delayPick = DELAYS[i]; const l = $("#delayList"); if (l) l.scrollTo({ top: i * 40, behavior: "smooth" }); wheelShow(false); };
+document.addEventListener("scroll", e => {
+  if (!e.target || e.target.id !== "delayList") return;
+  const i = Math.max(0, Math.min(DELAYS.length - 1, Math.round(e.target.scrollTop / 40)));
+  if (DELAYS[i] !== pickedDelay()) { S.delayPick = DELAYS[i]; wheelShow(false); }
+}, true);
+document.addEventListener("keydown", e => {
+  if (!e.target || e.target.id !== "delayWheel" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault(); wheelTo(DELAYS.indexOf(pickedDelay()) + (e.key === "ArrowDown" ? 1 : -1));
+});
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
 const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
 const emailsOf = pid => Object.keys(S.access).filter(k => S.access[k] && S.access[k].pid === pid);
@@ -169,7 +211,7 @@ function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
   if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
-  if (S.tab === "dash") { v.innerHTML = liveCard() + dashView(); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
+  if (S.tab === "dash") { v.innerHTML = liveCard() + dashView(); wheelShow(true); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
@@ -354,9 +396,13 @@ document.addEventListener("click", async e => {
       b.set(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true });
       emailsOf(d.rmPlayer).forEach(e => b.delete(doc(db, "access", e)));
       await b.commit(); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
+    if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
+    if (t.id === "delaySave") { if (!isSuper()) return; const d = pickedDelay();
+      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, delay: d, at: Date.now(), by: ME.email }, { merge: true });
+      S.delayPick = null; audit("live.delay", `Super Admin set the Live courts replay delay to ${mmss(d)}`, { delay: d }); toast(`Replay delay is now ${mmss(d)}`); return; }
     if (t.id === "liveBtn") { if (!isSuper()) return; const on = S.live.on === false;
       if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
-      await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.email });
+      await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.email }, { merge: true });
       audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
     if (t.id === "lockBtn") { const on = !S.lock.on;
       if (on) {
