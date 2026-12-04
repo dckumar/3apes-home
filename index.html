@@ -477,11 +477,11 @@ window.APES_ME = {
       box.hidden = !on.length;
       chip.className = on.length ? "chip live" : "chip";
       var nums = on.map(function (c) { return c.court.slice(1); });
-      var courtsTxt = nums.length === 1 ? "Court " + nums[0] : "Courts " + nums.join(" & ");
+      var courtsTxt = nums.length === 1 ? "Camera " + nums[0] : "Cameras " + nums.slice(0, -1).join(", ") + " & " + nums[nums.length - 1];
       chip.innerHTML = on.length ? "<i></i>Live · " + courtsTxt : "Off air";
       if (on.length) {
         document.getElementById("onAirT").textContent = "Now live · " + courtsTxt;
-        txt.textContent = on.filter(function (c) { return c.by; }).map(function (c) { return "Court " + c.court.slice(1) + " streamed by " + c.by; }).join(" · ") || "Tap to watch";
+        txt.textContent = on.filter(function (c) { return c.by; }).map(function (c) { return "Camera " + c.court.slice(1) + " streamed by " + c.by; }).join(" · ") || "Tap to watch";
       }
     }).catch(function () {});
   };
