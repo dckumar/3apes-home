@@ -48,8 +48,9 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .tile .ov{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 12px;font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.4px;text-shadow:0 1px 2px #000;pointer-events:none}
 .tile .top{top:0;background:linear-gradient(#000a,#0000)}
 .tile .bot{bottom:0;background:linear-gradient(#0000,#000a);font-weight:500;color:var(--soft)}
-.tile .court{font:600 15px Fraunces,Georgia,serif;letter-spacing:.2px}
-.tile .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--soft);font-family:ui-monospace,Menlo,monospace}
+.tile .court{font:600 15px Fraunces,Georgia,serif;letter-spacing:.2px;white-space:nowrap}
+.tile .clock{white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums;color:var(--soft);font-family:ui-monospace,Menlo,monospace}
+.tile:not(.big) .clock{display:none}.tile .eye{white-space:nowrap}
 .tile .state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--soft);font-size:15px;text-align:center;padding:20px;pointer-events:none}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid #ffffff30;border-top-color:var(--gold);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -180,7 +181,7 @@ window.APES_ME = {
   <header>
     <a class="home" href="../"><img src="../icons/icon-192.png" alt=""><b>3apes<span>.club</span></b></a>
     <span class="sp"></span>
-    <button class="btn gold" id="goStream" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Stream a court</button>
+    <button class="btn gold" id="goStream" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Stream a camera</button>
   </header>
   <div id="off" hidden>
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect x="4" y="4" width="112" height="72" rx="6" fill="none" stroke="#2C4236" stroke-width="3"/><path d="M4 40h112M60 4v72M32 4v72M88 4v72" stroke="#2C4236" stroke-width="2"/><circle cx="60" cy="40" r="13" fill="#0E1A15" stroke="#B9C8BF" stroke-width="2.5"/><path d="M60 32v8" stroke="#B9C8BF" stroke-width="2.5" stroke-linecap="round"/><path d="M53.5 35.5a9 9 0 1 0 13 0" fill="none" stroke="#B9C8BF" stroke-width="2.5" stroke-linecap="round"/></svg>
@@ -191,17 +192,17 @@ window.APES_ME = {
   </div>
   <div id="empty">
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect x="4" y="4" width="112" height="72" rx="6" fill="none" stroke="#2C4236" stroke-width="3"/><path d="M4 40h112M60 4v72M32 4v72M88 4v72" stroke="#2C4236" stroke-width="2"/><circle cx="60" cy="40" r="7" fill="#E3B04B"/></svg>
-    <h1>No courts are live</h1>
-    <p>Prop a phone up facing a court, open this page on it and tap <b>Stream a court</b>. It shows up here for everyone.</p>
+    <h1>No cameras are live</h1>
+    <p>Prop a phone up facing a court, open this page on it and tap <b>Stream a camera</b>. It shows up here for everyone.</p>
   </div>
   <div id="grid" hidden></div>
-  <div class="hint" id="hint" hidden>Double-tap a court to watch it full screen.</div>
+  <div class="hint" id="hint" hidden>Double-tap a camera to watch it full screen.</div>
 </div>
 
 <div class="sheet" id="sheet" hidden>
   <div class="pn" role="dialog" aria-modal="true" aria-labelledby="shT">
-    <h2 id="shT">Stream this court</h2>
-    <p>Which court is this phone pointing at?</p>
+    <h2 id="shT">Stream this camera</h2>
+    <p>Which camera is this phone?</p>
     <div class="courts" id="courtBtns"></div>
     <ol class="tips">
       <li>Stand the phone sideways behind the baseline so the whole court fits.</li>
@@ -247,11 +248,11 @@ const ICE = { iceServers: [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   { urls: "stun:stun.cloudflare.com:3478" },
 ] };
-const COURTS = ["c1", "c2"];               // the club rarely uses more than 2 courts
+const COURTS = ["c1", "c2", "c3", "c4"];   // Camera 1 to 4 (the Firestore rules allow c1 to c4)
 const BEAT = 10000, STALE = 35000;           // streaming phone checks in every 10 s; 35 s of silence = offline
 const $ = s => document.querySelector(s);
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const label = c => "Court " + c.slice(1);
+const label = c => "Camera " + c.slice(1);
 const deviceId = (() => { try { let d = localStorage.getItem("deviceId"); if (!d) { d = rid(); localStorage.setItem("deviceId", d); } return d; } catch (e) { return rid(); } })();
 const device = (() => { const u = navigator.userAgent;
   if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "iPad";
