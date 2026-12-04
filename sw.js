@@ -1,5 +1,5 @@
 // Keeps the 3apes.club home page available offline.
-const CACHE = "3apes-home-v40";
+const CACHE = "3apes-home-v41";
 const SHELL = ["./", "index.html", "gate.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/splash.png", "icons/logo.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

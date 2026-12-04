@@ -70,6 +70,29 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .wl .none{color:var(--soft)}
 .tile.big .wl{top:calc(52px + env(safe-area-inset-top))}
 #cam .wl{top:calc(60px + env(safe-area-inset-top));left:14px;right:auto}
+/* replay delay */
+#mode{flex:none;display:flex;align-items:center;gap:10px;padding:0 10px 8px}
+#mode .what{flex:1;min-width:0;font-size:13px;color:var(--soft);line-height:1.3}
+#mode .what b{color:var(--ivory);font-weight:600}
+.seg{flex:none;display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--night2);padding:3px}
+.seg button{min-height:36px;border:0;border-radius:999px;background:transparent;padding:0 14px;font-weight:600;font-size:14px;color:var(--soft);display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.seg button[aria-pressed="true"]{background:var(--ivory);color:var(--ink)}
+.seg button.lv[aria-pressed="true"]{background:var(--red);color:#fff}
+.seg button.lv[aria-pressed="true"] .dot{background:#fff}
+.seg .dot{width:7px;height:7px;animation:none}
+.tile .behind{display:none;align-items:center;gap:5px;background:var(--gold);color:var(--ink);border-radius:999px;padding:4px 9px;font:600 12px/1 Inter,system-ui,sans-serif;text-shadow:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tile.delayed .behind{display:inline-flex}
+.tile.delayed .top .dot{display:none}
+.tile .state .cd{font:600 40px/1 Fraunces,Georgia,serif;color:var(--ivory);font-variant-numeric:tabular-nums}
+.tile .state .sub{font-size:13px;max-width:260px}
+.tile .state button{pointer-events:auto;min-height:40px;border-radius:999px;border:1px solid #fff5;background:#000a;color:#fff;padding:0 14px;font-weight:600;font-size:14px}
+.tile .state.fill{background:#000b}
+.tile .ov{z-index:2}
+.tile .behind i{font-style:normal}
+#grid.n3 .tile:not(.big) .top,#grid.n4 .tile:not(.big) .top{gap:6px;padding:8px}
+#grid.n3 .tile:not(.big) .behind i,#grid.n4 .tile:not(.big) .behind i{display:none}
+#grid.n3 .tile:not(.big) .court,#grid.n4 .tile:not(.big) .court{font-size:14px}
+.tile:not(.big) .state .sub{display:none}
 .hint{flex:none;text-align:center;color:var(--soft);font-size:13px;padding:0 16px 8px}
 /* empty state */
 #off{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
@@ -195,6 +218,10 @@ window.APES_ME = {
     <h1>No cameras are live</h1>
     <p>Prop a phone up facing a court, open this page on it and tap <b>Stream a camera</b>. It shows up here for everyone.</p>
   </div>
+  <div id="mode" hidden>
+    <span class="what" id="modeWhat"></span>
+    <span class="seg" role="group" aria-label="Replay or live"><button type="button" id="modeReplay" aria-pressed="true"></button><button type="button" class="lv" id="modeLive" aria-pressed="false"><span class="dot"></span>Live</button></span>
+  </div>
   <div id="grid" hidden></div>
   <div class="hint" id="hint" hidden>Double-tap a camera to watch it full screen.</div>
 </div>
@@ -297,7 +324,7 @@ const seen = {};                     // id -> when this phone last saw that cour
 const isLive = c => { const d = courts[c]; return !!(d && d.sid && Date.now() - (seen[c] || 0) < STALE && Date.now() - (d.beat || 0) < 5 * 60000); };
 let S = null;                        // the stream this phone is sending
 let armed = "";                      // court tapped once to confirm a take-over
-window.__live = { get tiles() { return tiles; }, get S() { return S; }, get courts() { return courts; } };   // for testing
+window.__live = { get tiles() { return tiles; }, get S() { return S; }, get courts() { return courts; }, get held() { return memNow; } };   // for testing
 onSnapshot(collection(db, "live"), s => {
   const old = courts; courts = {};
   s.docs.forEach(d => { const v = d.data(); courts[d.id] = v; const now = Date.now();
@@ -325,14 +352,108 @@ function whoChanged() {
   for (const t of tiles.values()) if (t.pid) updateDoc(doc(db, "live", t.court, "peers", t.pid), { who }).catch(() => {});
 }
 
+// ================= REPLAY DELAY =================
+// Admin sets club/live.delay (seconds, 30 to 240 in 30 s steps; missing = 60). Every viewer then watches each camera
+// that far behind, so a line call can be checked as it replays, with no buttons to press. This phone holds the
+// camera's video still compressed (as it arrived) in a worker and hands each frame to the player `delay` seconds late.
+// Nothing is recorded or uploaded; closing the page drops it. "Live" skips the wait for this phone only.
+const DELAYS = [30, 60, 90, 120, 150, 180, 210, 240];
+let delaySec = 60;
+let mode = (() => { try { return sessionStorage.getItem("live.mode") === "live" ? "live" : "replay"; } catch (e) { return "replay"; } })();
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let canDelay = !!(window.RTCRtpScriptTransform || (window.RTCRtpReceiver && RTCRtpReceiver.prototype.createEncodedStreams)) && !!window.Worker;
+const delayed = () => canDelay && mode === "replay";
+const MEM_CAP = 350e6;               // if this phone ends up holding more than this, it falls back to live
+const DELAY_WORKER = `
+const Q = new Map();
+function hold(readable, writable, o) {
+  const st = { delay: o.delay * 1000, q: [], bytes: 0, ok: o.kind !== "video" };
+  const key = o.id + o.kind; Q.set(key, st);
+  const w = writable.getWriter();
+  const pump = () => { const now = performance.now();
+    while (st.q.length && st.q[0].t + st.delay <= now) { const x = st.q.shift(); st.bytes -= x.n; w.write(x.f).catch(() => {}); } };
+  const timer = setInterval(pump, 20);
+  readable.pipeTo(new WritableStream({ write(f) {
+    // Hand the first key frame over at once, so the player shows a still of the court while the rest waits.
+    // (A player that has shown nothing asks the camera for a fresh key frame several times a second.)
+    if (!st.ok) { if (f.type === "key") { st.ok = true; w.write(f).catch(() => {}); postMessage({ id: o.id, started: Date.now() }); } return; }
+    const n = f.data ? f.data.byteLength : 0; st.bytes += n; st.q.push({ t: performance.now(), f, n }); pump();
+  } })).catch(() => {}).finally(() => { clearInterval(timer); Q.delete(key); st.q = []; w.close().catch(() => {}); });
+}
+onrtctransform = e => hold(e.transformer.readable, e.transformer.writable, e.transformer.options);
+onmessage = e => { if (e.data && e.data.streams) hold(e.data.streams.readable, e.data.streams.writable, e.data.o); };
+setInterval(() => { let b = 0; Q.forEach(s => b += s.bytes); postMessage({ mem: b }); }, 2000);
+`;
+let delayWorker = null, memNow = 0;
+function getWorker() {
+  if (delayWorker) return delayWorker;
+  delayWorker = new Worker(URL.createObjectURL(new Blob([DELAY_WORKER], { type: "text/javascript" })));
+  delayWorker.onmessage = e => {
+    const m = e.data || {};
+    if (m.mem != null) { memNow = m.mem; if (m.mem > MEM_CAP && delayed()) { setMode("live"); toast("This phone is running short of memory, so it switched to Live.", 7000); } }
+    if (m.started) for (const t of tiles.values()) if (t.pid === m.id) { t.started = Date.now(); tick(); }
+  };
+  return delayWorker;
+}
+// Route one incoming camera track (video or audio) through the delay worker.
+function holdBack(pc, receiver, kind, id) {
+  const o = { id, kind, delay: delaySec };
+  if (window.RTCRtpScriptTransform) { receiver.transform = new RTCRtpScriptTransform(getWorker(), o); return; }
+  const streams = receiver.createEncodedStreams();
+  getWorker().postMessage({ streams, o }, [streams.readable, streams.writable]);
+}
+function setMode(m) {
+  if (m === mode) return;
+  mode = m; try { sessionStorage.setItem("live.mode", m); } catch (e) {}
+  for (const t of tiles.values()) connect(t);   // a fresh connection, held back or not
+  renderMode();
+}
+function renderMode() {
+  const r = delayed();
+  $("#modeReplay").textContent = "⏱ " + mmss(delaySec) + " behind";
+  $("#modeReplay").setAttribute("aria-pressed", String(r)); $("#modeLive").setAttribute("aria-pressed", String(!r));
+  $("#modeReplay").disabled = !canDelay;
+  $("#modeWhat").innerHTML = !canDelay ? "This browser can't hold the replay, so you're watching live." :
+    r ? "<b>Replay</b> · " + mmss(delaySec) + " late, so line calls can be checked" : "<b>Live</b> · no delay on this phone";
+  for (const t of tiles.values()) t.el.classList.toggle("delayed", r);
+  tick();
+}
+$("#modeReplay").addEventListener("click", () => setMode("replay"));
+$("#modeLive").addEventListener("click", () => setMode("live"));
+// Countdown while the replay fills, and the "replay time" clock in full screen.
+function tick() {
+  const r = delayed(), now = Date.now();
+  for (const t of tiles.values()) {
+    const left = !r ? 0 : t.started ? delaySec - (now - t.started) / 1000 : delaySec;   // counts from the first frame
+    t.el.querySelector(".behind").innerHTML = "<i>⏱ </i>−" + mmss(delaySec);
+    t.el.querySelector(".clock").textContent = new Date(now - (r ? delaySec * 1000 : 0)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (!t.connected) continue;
+    if (left > 0) fillState(t, Math.ceil(left));
+    else setState(t, "");
+  }
+}
+function fillState(t, left) {
+  const s = t.el.querySelector(".state");
+  if (!s.classList.contains("fill")) {
+    s.classList.add("fill"); s.hidden = false;
+    s.innerHTML = '<span>Replay starts in</span><span class="cd"></span><span class="sub"></span><button type="button" class="now">Watch live instead</button>';
+    s.querySelector(".now").addEventListener("click", e => { e.stopPropagation(); setMode("live"); });
+  }
+  s.querySelector(".cd").textContent = mmss(left);
+  s.querySelector(".sub").textContent = "This camera plays " + mmss(delaySec) + " behind, so you see each point again after it happens.";
+}
+
 // ================= WATCH =================
 const tiles = new Map();             // court -> tile
 const grid = $("#grid");
+renderMode();
 
 // The Super Admin can switch the whole app off in Admin: club/live = { on } (missing = on).
 let liveOff = false;
 onSnapshot(doc(db, "club", "live"), s => {
   const off = s.exists() && s.data().on === false;
+  const want = s.exists() && DELAYS.includes(s.data().delay) ? s.data().delay : 60;
+  if (want !== delaySec) { delaySec = want; renderMode(); if (delayed()) for (const t of tiles.values()) connect(t); }
   if (off === liveOff) return;
   liveOff = off;
   if (off && S) { stopStream(true); toast("Live courts was switched off, so this phone stopped streaming.", 7000); }
@@ -359,7 +480,7 @@ function render() {
   });
   const n = on.length;
   grid.className = "n" + Math.min(n, 4);
-  grid.hidden = !n; $("#empty").hidden = !!n || liveOff; $("#hint").hidden = !n;
+  grid.hidden = !n; $("#empty").hidden = !!n || liveOff; $("#hint").hidden = !n; $("#mode").hidden = !n;
   holdWake(!!n || !!S);
 }
 setInterval(render, 5000);
@@ -368,7 +489,7 @@ function makeTile(c) {
   const el = document.createElement("div");
   el.className = "tile"; el.dataset.court = c;
   el.innerHTML = '<video autoplay playsinline muted></video>' +
-    '<div class="ov top"><span class="dot"></span><span class="court"></span><span class="sp"></span><button type="button" class="eye" hidden></button><span class="clock"></span></div>' +
+    '<div class="ov top"><span class="dot"></span><span class="court"></span><span class="behind"></span><span class="sp"></span><button type="button" class="eye" hidden></button><span class="clock"></span></div>' +
     '<div class="wl" hidden></div>' +
     '<div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>' +
     '<div class="ov bot"><span class="by"></span></div>' +
@@ -377,7 +498,7 @@ function makeTile(c) {
   // Double-tap (or double-click) toggles full screen.
   let last = 0, lx = 0, ly = 0;
   el.addEventListener("pointerup", e => {
-    if (e.target.closest(".ctl,.eye,.wl")) return;
+    if (e.target.closest(".ctl,.eye,.wl,.now")) return;
     const now = Date.now();
     if (now - last < 350 && Math.abs(e.clientX - lx) < 40 && Math.abs(e.clientY - ly) < 40) { last = 0; big(t, !el.classList.contains("big")); }
     else { last = now; lx = e.clientX; ly = e.clientY; }
@@ -386,6 +507,7 @@ function makeTile(c) {
   el.querySelector(".cls").addEventListener("click", () => big(t, false));
   el.querySelector(".eye").addEventListener("click", e => { e.stopPropagation(); toggleWho(el.querySelector(".wl"), (courts[c] || {}).watchers); });
   el.querySelector(".snd").addEventListener("click", () => { t.video.muted = !t.video.muted; t.video.play().catch(() => {}); el.querySelector(".snd").textContent = t.video.muted ? "Sound off" : "Sound on"; });
+  el.classList.toggle("delayed", delayed());
   return t;
 }
 
@@ -404,7 +526,9 @@ function big(t, on) {
 addEventListener("popstate", () => { if (bigT) unbig(bigT); });   // phone's Back button leaves full screen
 addEventListener("keydown", e => { if (e.key === "Escape" && bigT) big(bigT, false); });
 
-const setState = (t, msg) => { const s = t.el.querySelector(".state"); s.hidden = !msg; if (msg) s.querySelector(".msg").textContent = msg; };
+const setState = (t, msg) => { const s = t.el.querySelector(".state");
+  if (s.classList.contains("fill")) { s.classList.remove("fill"); s.innerHTML = '<span class="spin"></span><span class="msg"></span>'; }
+  s.hidden = !msg; if (msg) s.querySelector(".msg").textContent = msg; };
 
 function closePc(t) {
   clearTimeout(t.answerT); clearTimeout(t.retryT); t.retryT = null;
@@ -428,10 +552,13 @@ async function connect(t) {
   t.sid = d.sid;
   setState(t, "Connecting…");
   const pid = deviceId.slice(0, 6) + "-" + rid();
-  const pc = new RTCPeerConnection(ICE);
-  t.pc = pc; t.pid = pid;
-  pc.addTransceiver("video", { direction: "recvonly" });
-  pc.addTransceiver("audio", { direction: "recvonly" });
+  const hold = delayed(), oldApi = hold && !window.RTCRtpScriptTransform;
+  const pc = new RTCPeerConnection(oldApi ? { ...ICE, encodedInsertableStreams: true } : ICE);
+  t.pc = pc; t.pid = pid; t.started = 0; t.connected = false;
+  const vt = pc.addTransceiver("video", { direction: "recvonly" });
+  const at = pc.addTransceiver("audio", { direction: "recvonly" });
+  if (hold) try { holdBack(pc, vt.receiver, "video", pid); holdBack(pc, at.receiver, "audio", pid); }
+    catch (e) { console.error(e); canDelay = false; renderMode(); return connect(t); }
   pc.ontrack = () => {
     t.video.srcObject = new MediaStream(pc.getReceivers().map(r => r.track).filter(Boolean));
     t.video.play().catch(() => {});
@@ -439,7 +566,8 @@ async function connect(t) {
   pc.onconnectionstatechange = () => {
     if (t.pc !== pc) return;
     const s = pc.connectionState;
-    if (s === "connected") { clearTimeout(t.retryT); t.retryT = null; setState(t, ""); }
+    t.connected = s === "connected";
+    if (s === "connected") { clearTimeout(t.retryT); t.retryT = null; setState(t, ""); tick(); }
     else if (s === "disconnected") retry(t, 6000, "Reconnecting…");
     else if (s === "failed") retry(t, 1500, "Reconnecting…");
   };
@@ -461,7 +589,7 @@ async function connect(t) {
   } catch (e) { console.error(e); retry(t, 4000, "Reconnecting…"); }
 }
 
-setInterval(() => { const n = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); document.querySelectorAll(".tile .clock").forEach(c => c.textContent = n); }, 1000);
+setInterval(tick, 1000);
 
 // ================= STREAM =================
 
