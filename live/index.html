@@ -88,6 +88,10 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .tile .state button{pointer-events:auto;min-height:40px;border-radius:999px;border:1px solid #fff5;background:#000a;color:#fff;padding:0 14px;font-weight:600;font-size:14px}
 .tile .state.fill{background:#000b}
 .tile .ov{z-index:2}
+.tile .behind i{font-style:normal}
+#grid.n3 .tile:not(.big) .top,#grid.n4 .tile:not(.big) .top{gap:6px;padding:8px}
+#grid.n3 .tile:not(.big) .behind i,#grid.n4 .tile:not(.big) .behind i{display:none}
+#grid.n3 .tile:not(.big) .court,#grid.n4 .tile:not(.big) .court{font-size:14px}
 .tile:not(.big) .state .sub{display:none}
 .hint{flex:none;text-align:center;color:var(--soft);font-size:13px;padding:0 16px 8px}
 /* empty state */
@@ -421,7 +425,7 @@ function tick() {
   const r = delayed(), now = Date.now();
   for (const t of tiles.values()) {
     const left = !r ? 0 : t.started ? delaySec - (now - t.started) / 1000 : delaySec;   // counts from the first frame
-    t.el.querySelector(".behind").textContent = "⏱ −" + mmss(delaySec);
+    t.el.querySelector(".behind").innerHTML = "<i>⏱ </i>−" + mmss(delaySec);
     t.el.querySelector(".clock").textContent = new Date(now - (r ? delaySec * 1000 : 0)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     if (!t.connected) continue;
     if (left > 0) fillState(t, Math.ceil(left));
