@@ -29,29 +29,34 @@ body.pointer{cursor:default}
 #lock button:disabled{opacity:.5}
 #err{color:#FF8A8E;min-height:28px;font-size:19px}
 /* stage */
-#stage{position:fixed;inset:0;background:#000}
-#grid{position:absolute;inset:0;display:grid;gap:4px}
+#stage{position:fixed;inset:0;background:radial-gradient(120% 120% at 20% 0%,#16271F 0%,#0A120E 60%,#070C09 100%)}
+#grid{position:absolute;inset:0;display:grid;gap:18px;padding:18px}
 #grid.n1{grid-template-columns:1fr;grid-template-rows:1fr}
 #grid.n2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
 #grid.n3,#grid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
-.tile{position:relative;min-height:0;min-width:0;background:#000;overflow:hidden}
+.tile{position:relative;min-height:0;min-width:0;background:#000;overflow:hidden;border-radius:28px;box-shadow:0 0 0 1px #ffffff1a,0 18px 50px #000a}
 .tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-.tile .tag{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:999px;background:#000a;font:600 22px/1.2 Fraunces,Georgia,serif;text-shadow:0 1px 2px #000;z-index:2}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--red);animation:blink 1.6s infinite}
-.tile.delayed .dot{display:none}
-@keyframes blink{50%{opacity:.35}}
-.behind{display:none;background:var(--gold);color:var(--ink);border-radius:999px;padding:3px 12px;font:600 18px/1.3 Inter,system-ui,sans-serif;text-shadow:none;font-variant-numeric:tabular-nums}
-.tile.delayed .behind{display:inline-block}
-.state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--soft);font-size:24px;text-align:center;padding:20px;z-index:1}
-.state.fill{background:#000b}
-.state .cd{font:600 84px/1 Fraunces,Georgia,serif;color:var(--ivory);font-variant-numeric:tabular-nums}
-.state .sub{font-size:20px;max-width:520px}
-.spin{width:44px;height:44px;border-radius:50%;border:5px solid #ffffff30;border-top-color:var(--gold);animation:spin 1s linear infinite}
+.tile:after{content:"";position:absolute;inset:0;border-radius:28px;pointer-events:none;background:linear-gradient(#000a 0,#0000 22%,#0000 80%,#0007 100%)}
+.tag{position:absolute;left:22px;top:20px;display:flex;align-items:center;gap:14px;z-index:3;font:600 30px/1 Inter,system-ui,sans-serif;letter-spacing:-.2px;text-shadow:0 2px 8px #000a}
+.tag .num{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#F3C664,#D99A2B);color:#1C2420;display:flex;align-items:center;justify-content:center;font:700 30px/1 Fraunces,Georgia,serif;box-shadow:0 4px 14px #0007}
+.tag .court{padding:12px 20px;border-radius:999px;background:#0b1410b3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid #ffffff22}
+.dot{width:13px;height:13px;border-radius:50%;background:var(--red);box-shadow:0 0 0 0 #E5484D88;animation:pulse 1.8s infinite}
+.live{position:absolute;right:22px;top:24px;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;background:#0b1410b3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid #ffffff22;font:600 20px/1 Inter,system-ui,sans-serif;letter-spacing:1.5px}
+.tile.delayed .dot{background:var(--gold);box-shadow:none;animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 12px #E5484D00}100%{box-shadow:0 0 0 0 #E5484D00}}
+.livetxt{display:inline}.rep{display:none;font-variant-numeric:tabular-nums}
+.tile.delayed .livetxt{display:none}.tile.delayed .rep{display:inline;color:var(--gold)}
+.state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--soft);font-size:26px;text-align:center;padding:20px;z-index:2}
+.state.fill{background:#050a07cc;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.state .cd{font:600 110px/1 Fraunces,Georgia,serif;color:var(--ivory);font-variant-numeric:tabular-nums}
+.state .sub{font-size:22px;max-width:560px;color:var(--soft)}
+.spin{width:48px;height:48px;border-radius:50%;border:5px solid #ffffff30;border-top-color:var(--gold);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;background:var(--night)}
-#none h1{margin:0;font:500 56px/1.15 Fraunces,Georgia,serif}
-#none p{margin:0;color:var(--soft);font-size:24px;max-width:700px}
-#mode{position:absolute;right:14px;bottom:10px;z-index:5;font-size:16px;color:#fff9;background:#0008;border-radius:999px;padding:2px 12px;opacity:0;transition:opacity .4s}
+#none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+#none img{width:110px;height:110px;border-radius:28px;opacity:.9;margin-bottom:10px}
+#none h1{margin:0;font:500 60px/1.15 Fraunces,Georgia,serif}
+#none p{margin:0;color:var(--soft);font-size:26px;max-width:760px}
+#mode{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;z-index:5;font-size:20px;color:#fff;background:#0b1410d9;border:1px solid #ffffff22;border-radius:999px;padding:10px 22px;opacity:0;transition:opacity .4s}
 #mode.show{opacity:1}
 </style>
 </head>
@@ -64,7 +69,7 @@ body.pointer{cursor:default}
   <div id="err" role="alert"></div>
 </div>
 <div id="stage" hidden>
-  <div id="none"><h1>No cameras are live</h1><p>When a phone starts streaming a court, it shows up here by itself.</p></div>
+  <div id="none"><img src="../icons/icon-192.png" alt=""><h1>No cameras are live</h1><p>When a phone starts streaming a court, it shows up here by itself.</p></div>
   <div id="grid" hidden></div>
   <div id="mode"></div>
 </div>
@@ -189,7 +194,7 @@ addEventListener("mousemove", () => { document.body.classList.add("pointer"); cl
 function tick() {
   const r = delayed(), now = Date.now();
   for (const t of tiles.values()) {
-    t.el.querySelector(".behind").textContent = "⏱ −" + mmss(delaySec);
+    t.el.querySelector(".behind").textContent = "REPLAY −" + mmss(delaySec);
     if (!t.connected) continue;
     const left = !r ? 0 : t.started ? delaySec - (now - t.started) / 1000 : delaySec;
     if (left > 0) fillState(t, Math.ceil(left)); else setState(t, "");
@@ -211,8 +216,8 @@ const setState = (t, msg) => { const s = t.el.querySelector(".state");
 function makeTile(c) {
   const el = document.createElement("div");
   el.className = "tile"; el.dataset.court = c;
-  el.innerHTML = '<video autoplay playsinline muted></video><div class="tag"><span class="dot"></span><span class="court"></span><span class="behind"></span></div><div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>';
-  el.querySelector(".court").textContent = label(c);
+  el.innerHTML = '<video autoplay playsinline muted></video><div class="tag"><span class="num"></span><span class="court"></span></div><div class="live"><span class="dot"></span><span class="livetxt">LIVE</span><span class="rep behind"></span></div><div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>';
+  el.querySelector(".court").textContent = label(c); el.querySelector(".num").textContent = c.slice(1);
   el.classList.toggle("delayed", delayed());
   return { court: c, el, video: el.querySelector("video"), pc: null, pid: null, sid: null, unsub: null, retryT: null, answerT: null };
 }
