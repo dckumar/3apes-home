@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courts on TV · 3apes.club</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E1A15">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--ivory:#F7F4EC;--gold:#E3B04B;--ink:#1C2420;--night:#0E1A15;--night2:#16271F;--line:#2C4236;--red:#E5484D;--soft:#B9C8BF}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:#000;color:var(--ivory);font:20px/1.5 Inter,system-ui,sans-serif;overflow:hidden;cursor:none}
+body.pointer{cursor:default}
+/* password screen */
+#lock{position:fixed;inset:0;background:var(--night);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
+#lock img{width:96px;height:96px;border-radius:24px}
+#lock h1{margin:0;font:500 44px/1.15 Fraunces,Georgia,serif}
+#lock p{margin:0;color:var(--soft);max-width:520px;font-size:20px}
+#lock form{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#lock input{width:340px;max-width:100%;min-height:64px;border-radius:16px;border:2px solid var(--line);background:var(--night2);color:var(--ivory);font:500 26px Inter,system-ui,sans-serif;padding:0 18px;letter-spacing:2px}
+#lock input:focus{outline:none;border-color:var(--gold)}
+#lock button{min-height:64px;border-radius:16px;border:0;background:var(--gold);color:var(--ink);font:600 22px Inter,system-ui,sans-serif;padding:0 30px;cursor:pointer}
+#lock button:disabled{opacity:.5}
+#err{color:#FF8A8E;min-height:28px;font-size:19px}
+/* stage */
+#stage{position:fixed;inset:0;background:radial-gradient(120% 120% at 20% 0%,#16271F 0%,#0A120E 60%,#070C09 100%)}
+#grid{position:absolute;inset:0;display:grid;gap:18px;padding:18px}
+#grid.n1{grid-template-columns:1fr;grid-template-rows:1fr}
+#grid.n2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
+#grid.n3,#grid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.tile{position:relative;min-height:0;min-width:0;background:#000;overflow:hidden;border-radius:28px;box-shadow:0 0 0 1px #ffffff1a,0 18px 50px #000a}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.tile:after{content:"";position:absolute;inset:0;border-radius:28px;pointer-events:none;background:linear-gradient(#000a 0,#0000 22%,#0000 80%,#0007 100%)}
+.tag{position:absolute;left:22px;top:20px;display:flex;align-items:center;gap:14px;z-index:3;font:600 30px/1 Inter,system-ui,sans-serif;letter-spacing:-.2px;text-shadow:0 2px 8px #000a}
+.tag .num{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#F3C664,#D99A2B);color:#1C2420;display:flex;align-items:center;justify-content:center;font:700 30px/1 Fraunces,Georgia,serif;box-shadow:0 4px 14px #0007}
+.tag .court{padding:12px 20px;border-radius:999px;background:#0b1410b3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid #ffffff22}
+.dot{width:13px;height:13px;border-radius:50%;background:var(--red);box-shadow:0 0 0 0 #E5484D88;animation:pulse 1.8s infinite}
+.live{position:absolute;right:22px;top:24px;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;background:#0b1410b3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid #ffffff22;font:600 20px/1 Inter,system-ui,sans-serif;letter-spacing:1.5px}
+.tile.delayed .dot{background:var(--gold);box-shadow:none;animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 12px #E5484D00}100%{box-shadow:0 0 0 0 #E5484D00}}
+.livetxt{display:inline}.rep{display:none;font-variant-numeric:tabular-nums}
+.tile.delayed .livetxt{display:none}.tile.delayed .rep{display:inline;color:var(--gold)}
+.state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--soft);font-size:26px;text-align:center;padding:20px;z-index:2}
+.state.fill{background:#050a07cc;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.state .cd{font:600 110px/1 Fraunces,Georgia,serif;color:var(--ivory);font-variant-numeric:tabular-nums}
+.state .sub{font-size:22px;max-width:560px;color:var(--soft)}
+.spin{width:48px;height:48px;border-radius:50%;border:5px solid #ffffff30;border-top-color:var(--gold);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+#none img{width:110px;height:110px;border-radius:28px;opacity:.9;margin-bottom:10px}
+#none h1{margin:0;font:500 60px/1.15 Fraunces,Georgia,serif}
+#none p{margin:0;color:var(--soft);font-size:26px;max-width:760px}
+#mode{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;z-index:5;font-size:20px;color:#fff;background:#0b1410d9;border:1px solid #ffffff22;border-radius:999px;padding:10px 22px;opacity:0;transition:opacity .4s}
+#mode.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="lock" hidden>
+  <img src="../icons/icon-192.png" alt="">
+  <h1>3apes.club on TV</h1>
+  <p>Enter the TV password to watch the courts live. It's set by the club admin.</p>
+  <form id="f" autocomplete="off"><input id="pw" type="password" placeholder="TV password" aria-label="TV password" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="go" type="submit">Watch</button></form>
+  <div id="err" role="alert"></div>
+</div>
+<div id="stage" hidden>
+  <div id="none"><img src="../icons/icon-192.png" alt=""><h1>No cameras are live</h1><p>When a phone starts streaming a court, it shows up here by itself.</p></div>
+  <div id="grid" hidden></div>
+  <div id="mode"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, collection, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
+  storageBucket: "apes-club.firebasestorage.app", messagingSenderId: "892436103875", appId: "1:892436103875:web:51a50c4360a218655d9876"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const ICE = { iceServers: [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: "stun:stun.cloudflare.com:3478" },
+] };
+const COURTS = ["c1", "c2", "c3", "c4"];
+const STALE = 35000;
+const $ = s => document.querySelector(s);
+const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const label = c => "Camera " + c.slice(1);
+const deviceId = (() => { try { let d = localStorage.getItem("deviceId"); if (!d) { d = rid(); localStorage.setItem("deviceId", d); } return d; } catch (e) { return rid(); } })();
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- password ----------
+// The admin sets the TV password in Admin. Only a fingerprint (SHA-256) of it is stored, in tvkey/main (admins only).
+// This page signs in anonymously and files the same fingerprint in tvsessions/{its own id}. The Firestore rules let that
+// session read the cameras only while its fingerprint still matches the admin's, so changing the password signs every TV out.
+const fingerprint = async pw => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("3apes-tv:" + pw)))).map(b => b.toString(16).padStart(2, "0")).join("");
+const saved = { get: () => { try { return localStorage.getItem("tv.key") || ""; } catch (e) { return ""; } }, set: k => { try { k ? localStorage.setItem("tv.key", k) : localStorage.removeItem("tv.key"); } catch (e) {} } };
+const user = () => new Promise((res, rej) => {
+  const off = onAuthStateChanged(auth, u => { off(); if (u) return res(u); signInAnonymously(auth).then(c => res(c.user), rej); });
+});
+// -> "ok" | "wrong" | "setup" | "net"
+async function claim(key) {
+  let u; try { u = await user(); } catch (e) { console.error(e); return e && /operation-not-allowed|admin-restricted/.test(e.code || "") ? "setup" : "net"; }
+  try { await setDoc(doc(db, "tvsessions", u.uid), { key, at: Date.now() }); return "ok"; }
+  catch (e) { console.error(e); return e && e.code === "permission-denied" ? "wrong" : "net"; }
+}
+function showLock(msg) {
+  stopAll(); $("#stage").hidden = true; $("#lock").hidden = false; $("#err").textContent = msg || ""; $("#go").disabled = false;
+  setTimeout(() => $("#pw").focus(), 50);
+}
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pw = $("#pw").value; if (!pw) return;
+  $("#go").disabled = true; $("#err").textContent = "Checking…";
+  const key = await fingerprint(pw), r = await claim(key);
+  if (r === "ok") { saved.set(key); $("#pw").value = ""; begin(); return; }
+  $("#go").disabled = false;
+  $("#err").textContent = r === "wrong" ? "That isn't the TV password, or no TV password has been set yet." : r === "setup" ? "TV sign-in isn't switched on yet. The admin needs to enable Anonymous sign-in in Firebase." : "Can't reach the club. Check the TV's internet.";
+});
+
+// ---------- cameras ----------
+let courts = {}, seen = {}, unsubs = [], tiles = new Map(), delaySec = 60, liveOff = false, running = false;
+const grid = $("#grid");
+let mode = (() => { try { return localStorage.getItem("tv.mode") === "live" ? "live" : "replay"; } catch (e) { return "replay"; } })();
+let canDelay = !!(window.RTCRtpScriptTransform || (window.RTCRtpReceiver && RTCRtpReceiver.prototype.createEncodedStreams)) && !!window.Worker;
+const delayed = () => canDelay && mode === "replay";
+const isLive = c => { const d = courts[c]; return !!(d && d.sid && Date.now() - (seen[c] || 0) < STALE && Date.now() - (d.beat || 0) < 5 * 60000); };
+
+// Holds each camera's video still compressed and hands it over `delay` seconds late (same trick as 3apes.club/live).
+const DELAY_WORKER = `
+const Q = new Map();
+function hold(readable, writable, o) {
+  const st = { delay: o.delay * 1000, q: [], bytes: 0, ok: o.kind !== "video" };
+  const key = o.id + o.kind; Q.set(key, st);
+  const w = writable.getWriter();
+  const pump = () => { const now = performance.now();
+    while (st.q.length && st.q[0].t + st.delay <= now) { const x = st.q.shift(); st.bytes -= x.n; w.write(x.f).catch(() => {}); } };
+  const timer = setInterval(pump, 20);
+  readable.pipeTo(new WritableStream({ write(f) {
+    // Hand the first key frame over at once, so the player shows a still of the court while the rest waits.
+    // (A player that has shown nothing asks the camera for a fresh key frame several times a second.)
+    if (!st.ok) { if (f.type === "key") { st.ok = true; w.write(f).catch(() => {}); postMessage({ id: o.id, started: Date.now() }); } return; }
+    const n = f.data ? f.data.byteLength : 0; st.bytes += n; st.q.push({ t: performance.now(), f, n }); pump();
+  } })).catch(() => {}).finally(() => { clearInterval(timer); Q.delete(key); st.q = []; w.close().catch(() => {}); });
+}
+onrtctransform = e => hold(e.transformer.readable, e.transformer.writable, e.transformer.options);
+onmessage = e => { if (e.data && e.data.streams) hold(e.data.streams.readable, e.data.streams.writable, e.data.o); };
+setInterval(() => { let b = 0; Q.forEach(s => b += s.bytes); postMessage({ mem: b }); }, 2000);
+`;
+let delayWorker = null;
+function getWorker() {
+  if (delayWorker) return delayWorker;
+  delayWorker = new Worker(URL.createObjectURL(new Blob([DELAY_WORKER], { type: "text/javascript" })));
+  delayWorker.onmessage = e => {
+    const m = e.data || {};
+    if (m.mem != null && m.mem > 350e6 && delayed()) setMode("live");   // too much memory held: fall back to live
+    if (m.started) for (const t of tiles.values()) if (t.pid === m.id) { t.started = Date.now(); tick(); }
+  };
+  return delayWorker;
+}
+function holdBack(receiver, kind, id) {
+  const o = { id, kind, delay: delaySec };
+  if (window.RTCRtpScriptTransform) { receiver.transform = new RTCRtpScriptTransform(getWorker(), o); return; }
+  const streams = receiver.createEncodedStreams();
+  getWorker().postMessage({ streams, o }, [streams.readable, streams.writable]);
+}
+function setMode(m) {
+  if (m === mode) return;
+  mode = m; try { localStorage.setItem("tv.mode", m); } catch (e) {}
+  for (const t of tiles.values()) connect(t);
+  renderMode(true);
+}
+let modeT;
+function renderMode(flash) {
+  const r = delayed();
+  for (const t of tiles.values()) t.el.classList.toggle("delayed", r);
+  const el = $("#mode");
+  el.textContent = (r ? "Replay · " + mmss(delaySec) + " behind" : "Live") + (canDelay ? " · press L to switch" : "");
+  if (flash) { el.classList.add("show"); clearTimeout(modeT); modeT = setTimeout(() => el.classList.remove("show"), 4000); }
+  tick();
+}
+addEventListener("keydown", e => { if (e.key === "l" || e.key === "L") if (canDelay && running) setMode(delayed() ? "live" : "replay"); });
+let ptrT;
+addEventListener("mousemove", () => { document.body.classList.add("pointer"); clearTimeout(ptrT); ptrT = setTimeout(() => document.body.classList.remove("pointer"), 3000); });
+
+function tick() {
+  const r = delayed(), now = Date.now();
+  for (const t of tiles.values()) {
+    t.el.querySelector(".behind").textContent = "REPLAY −" + mmss(delaySec);
+    if (!t.connected) continue;
+    const left = !r ? 0 : t.started ? delaySec - (now - t.started) / 1000 : delaySec;
+    if (left > 0) fillState(t, Math.ceil(left)); else setState(t, "");
+  }
+}
+function fillState(t, left) {
+  const s = t.el.querySelector(".state");
+  if (!s.classList.contains("fill")) {
+    s.classList.add("fill"); s.hidden = false;
+    s.innerHTML = '<span>Replay starts in</span><span class="cd"></span><span class="sub"></span>';
+  }
+  s.querySelector(".cd").textContent = mmss(left);
+  s.querySelector(".sub").textContent = "This camera plays " + mmss(delaySec) + " behind, so you see each point again after it happens.";
+}
+const setState = (t, msg) => { const s = t.el.querySelector(".state");
+  if (s.classList.contains("fill")) { s.classList.remove("fill"); s.innerHTML = '<span class="spin"></span><span class="msg"></span>'; }
+  s.hidden = !msg; if (msg) s.querySelector(".msg").textContent = msg; };
+
+function makeTile(c) {
+  const el = document.createElement("div");
+  el.className = "tile"; el.dataset.court = c;
+  el.innerHTML = '<video autoplay playsinline muted></video><div class="tag"><span class="num"></span><span class="court"></span></div><div class="live"><span class="dot"></span><span class="livetxt">LIVE</span><span class="rep behind"></span></div><div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>';
+  el.querySelector(".court").textContent = label(c); el.querySelector(".num").textContent = c.slice(1);
+  el.classList.toggle("delayed", delayed());
+  return { court: c, el, video: el.querySelector("video"), pc: null, pid: null, sid: null, unsub: null, retryT: null, answerT: null };
+}
+function closePc(t) {
+  clearTimeout(t.answerT); clearTimeout(t.retryT); t.retryT = null;
+  if (t.unsub) { t.unsub(); t.unsub = null; }
+  if (t.pc) { t.pc.close(); t.pc = null; }
+  if (t.pid) { deleteDoc(doc(db, "live", t.court, "peers", t.pid)).catch(() => {}); t.pid = null; }
+}
+function dropTile(t) { closePc(t); t.el.remove(); tiles.delete(t.court); }
+function retry(t, ms, msg) {
+  if (t.retryT) return;
+  if (msg) setState(t, msg);
+  t.retryT = setTimeout(() => { t.retryT = null; if (tiles.get(t.court) === t && isLive(t.court)) connect(t); }, ms);
+}
+const gathered = (pc, ms = 2500) => new Promise(res => {
+  if (pc.iceGatheringState === "complete") return res();
+  const t = setTimeout(res, ms);
+  pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+});
+async function connect(t) {
+  closePc(t);
+  const d = courts[t.court]; if (!d) return;
+  t.sid = d.sid;
+  setState(t, "Connecting…");
+  const pid = "tv-" + deviceId.slice(0, 5) + "-" + rid();
+  const hold = delayed(), oldApi = hold && !window.RTCRtpScriptTransform;
+  const pc = new RTCPeerConnection(oldApi ? { ...ICE, encodedInsertableStreams: true } : ICE);
+  t.pc = pc; t.pid = pid; t.started = 0; t.connected = false;
+  const vt = pc.addTransceiver("video", { direction: "recvonly" });
+  const at = pc.addTransceiver("audio", { direction: "recvonly" });
+  if (hold) try { holdBack(vt.receiver, "video", pid); holdBack(at.receiver, "audio", pid); }
+    catch (e) { console.error(e); canDelay = false; renderMode(); return connect(t); }
+  pc.ontrack = () => { t.video.srcObject = new MediaStream(pc.getReceivers().map(r => r.track).filter(Boolean)); t.video.play().catch(() => {}); };
+  pc.onconnectionstatechange = () => {
+    if (t.pc !== pc) return;
+    const s = pc.connectionState;
+    t.connected = s === "connected";
+    if (s === "connected") { clearTimeout(t.retryT); t.retryT = null; setState(t, ""); tick(); }
+    else if (s === "disconnected") retry(t, 6000, "Reconnecting…");
+    else if (s === "failed") retry(t, 1500, "Reconnecting…");
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    if (t.pc !== pc) return;
+    const ref = doc(db, "live", t.court, "peers", pid);
+    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: "TV" });
+    if (t.pc !== pc) return;
+    t.unsub = onSnapshot(ref, s => {
+      if (t.pc !== pc) return;
+      if (!s.exists()) { if (pc.connectionState !== "connected") retry(t, 2000, "Reconnecting…"); return; }
+      const v = s.data();
+      if (v.answer && pc.signalingState === "have-local-offer") pc.setRemoteDescription({ type: "answer", sdp: v.answer }).catch(() => retry(t, 2000));
+    }, e => e && e.code === "permission-denied" ? denied() : retry(t, 4000, "Reconnecting…"));
+    t.answerT = setTimeout(() => { if (t.pc === pc && pc.connectionState !== "connected") retry(t, 0, pc.signalingState === "have-local-offer" ? "Waiting for the court phone…" : "Can't reach the court phone. Retrying…"); }, 20000);
+  } catch (e) { console.error(e); if (e && e.code === "permission-denied") denied(); else retry(t, 4000, "Reconnecting…"); }
+}
+
+function render() {
+  const on = liveOff ? [] : COURTS.filter(isLive);
+  for (const [c, t] of tiles) if (!on.includes(c)) dropTile(t);
+  on.forEach(c => {
+    let t = tiles.get(c);
+    if (!t) { t = makeTile(c); tiles.set(c, t); }
+    if (t.sid !== courts[c].sid) connect(t);
+    if (grid.children[on.indexOf(c)] !== t.el) grid.insertBefore(t.el, grid.children[on.indexOf(c)] || null);
+  });
+  grid.className = "n" + Math.min(on.length, 4);
+  grid.hidden = !on.length; $("#none").hidden = !!on.length;
+  $("#none h1").textContent = liveOff ? "Live streaming is off" : "No cameras are live";
+  holdWake(true);
+}
+
+let wake = null;
+async function holdWake(on) {
+  if (!on) { if (wake) { wake.release().catch(() => {}); wake = null; } return; }
+  if (wake || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  try { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && running) { holdWake(true); render(); } });
+
+let timers = [];
+function begin() {
+  stopAll(); running = true;
+  $("#lock").hidden = true; $("#stage").hidden = false;
+  unsubs.push(onSnapshot(collection(db, "live"), s => {
+    const old = courts; courts = {};
+    s.docs.forEach(d => { const v = d.data(); courts[d.id] = v; const now = Date.now();
+      if (!old[d.id]) seen[d.id] = now - Math.min(Math.max(now - (v.beat || 0), 0), STALE);
+      else if (old[d.id].beat !== v.beat || old[d.id].sid !== v.sid) seen[d.id] = now; });
+    render();
+  }, e => e && e.code === "permission-denied" ? denied() : null));
+  unsubs.push(onSnapshot(doc(db, "club", "live"), s => {
+    const d = s.exists() ? s.data() : {};
+    const want = [30, 60, 90, 120, 150, 180, 210, 240].includes(d.delay) ? d.delay : 60;
+    liveOff = d.on === false;
+    if (want !== delaySec) { delaySec = want; if (delayed()) for (const t of tiles.values()) connect(t); }
+    renderMode(); render();
+  }, () => {}));
+  timers.push(setInterval(render, 5000), setInterval(tick, 1000));
+  // Quietly confirm the password is still the current one (the admin may have changed it).
+  timers.push(setInterval(async () => { const k = saved.get(); if (k && (await claim(k)) === "wrong") denied(); }, 10 * 60000));
+  renderMode(true);
+}
+function stopAll() {
+  running = false;
+  unsubs.forEach(u => u()); unsubs = []; timers.forEach(clearInterval); timers = [];
+  for (const t of [...tiles.values()]) dropTile(t);
+  courts = {}; seen = {}; holdWake(false);
+}
+// The password was changed (or removed) by the admin: ask for the new one.
+function denied() { saved.set(""); showLock("The TV password was changed. Enter the new one."); }
+
+// Come back by itself after a network drop or a TV restart: the saved password is tried again.
+(async function boot() {
+  const k = saved.get();
+  if (!k) return showLock("");
+  for (;;) {
+    const r = await claim(k);
+    if (r === "ok") return begin();
+    if (r === "wrong") return denied();
+    if (r === "setup") return showLock("TV sign-in isn't switched on yet. The admin needs to enable Anonymous sign-in in Firebase.");
+    await wait(8000);   // no internet yet: keep trying
+  }
+})();
+addEventListener("pagehide", () => { for (const t of tiles.values()) closePc(t); });
+</script>
+</body>
+</html>

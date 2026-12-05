@@ -6,7 +6,7 @@ rules_version = '2';
 // sign-in emails, the lock, waiters, menu, photos, box price, currency) can only be changed by an admin.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null && request.auth.token.email is string; }
+    function signedIn() { return request.auth != null && request.auth.token.get('email', null) is string; }
     function myEmail() { return request.auth.token.email.lower(); }
     function myAccess() { return get(/databases/$(database)/documents/access/$(myEmail())).data; }
     function onList() { return signedIn() && request.auth.token.email_verified == true
@@ -21,8 +21,22 @@ service cloud.firestore {
     // Live courts switch: club/live = { on }. Missing means on.
     function liveOn() { return !exists(/databases/$(database)/documents/club/live)
       || get(/databases/$(database)/documents/club/live).data.get('on', true) != false; }
+    // A TV (3apes.club/tv): signs in anonymously and files the password fingerprint in tvsessions/{its uid}. It counts as a
+    // TV only while that fingerprint equals the admin's current one in tvkey/main, so changing the password signs every TV out.
+    function tvOk() { return request.auth != null && exists(/databases/$(database)/documents/tvsessions/$(request.auth.uid))
+      && exists(/databases/$(database)/documents/tvkey/main)
+      && get(/databases/$(database)/documents/tvsessions/$(request.auth.uid)).data.key == get(/databases/$(database)/documents/tvkey/main).data.key; }
     // May use the club apps: anyone while the lock is off, otherwise only players on the list.
     function player() { return !lockOn() || onList() || isAdmin(); }
+
+    // TV password fingerprint (SHA-256, never the password): only an admin can read or set it.
+    match /tvkey/{id} { allow read, delete: if id == "main" && isAdmin();
+      allow create, update: if id == "main" && isAdmin() && request.resource.data.key is string && request.resource.data.key.size() == 64; }
+    // One doc per TV. A TV may only write its own, and only with the admin's current fingerprint.
+    match /tvsessions/{uid} { allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.key is string
+        && exists(/databases/$(database)/documents/tvkey/main) && request.resource.data.key == get(/databases/$(database)/documents/tvkey/main).data.key;
+      allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid); }
 
     // Who may sign in. A player can read only their own entry; only an admin can see or change the list.
     match /access/{email} {
@@ -67,10 +81,11 @@ service cloud.firestore {
 
     // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
     // Video goes phone to phone; nothing is stored or recorded here. No new streams while the Super Admin has Live courts switched off.
-    match /live/{court} { allow read, delete: if player();
+    // A TV with the right password (tvOk) may watch: read the cameras and file its own viewing handshake.
+    match /live/{court} { allow read: if player() || tvOk(); allow delete: if player();
       allow create, update: if player() && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
-      match /peers/{pid} { allow read, delete: if player();
-        allow create, update: if player() && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
+      match /peers/{pid} { allow read, delete: if player() || tvOk();
+        allow create, update: if (player() || tvOk()) && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
     }
 

@@ -122,7 +122,7 @@ button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, writeBatch, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const ME = await window.APES_GATE; // signed in (see gate.js); admins are flagged on the club list
 
 const app = initializeApp({
@@ -152,6 +152,7 @@ else {
   $("#panel").hidden = false;
   const watch = (path, key) => S.unsubs.push(onSnapshot(doc(db, path), s => { S[key] = s.exists() ? s.data() : {}; render(); }, failed));
   watch("club/roster", "roster"); watch("club/lock", "lock"); watch("club/live", "live"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
+  S.unsubs.push(onSnapshot(doc(db, "tvkey/main"), s => { S.tv = s.exists() ? s.data() : null; render(); }, () => {}));
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
   S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
 }
@@ -171,6 +172,15 @@ const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== fal
     <p class="note">${on ? "On: players can stream a court and watch at 3apes.club/live, and the home page shows the Live courts card." : "Off: 3apes.club/live shows \"Live streaming is off\", nobody can start a stream, and the Live courts card and Now live banner are hidden on the home page."} Only you (Super Admin) see this switch.</p>
     ${on ? delayBox() : ""}
     <button type="button" class="${on ? "x" : "go"}" id="liveBtn">${on ? "Turn Live courts off" : "Turn Live courts on"}</button></section>`; };
+// TV page (3apes.club/tv): a view-only wall of the live cameras for the clubhouse TV, opened with one password set here.
+// Only a SHA-256 fingerprint is stored (tvkey/main, admins only). Changing the password signs every TV out.
+const tvFingerprint = async pw => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("3apes-tv:" + pw)))).map(b => b.toString(16).padStart(2, "0")).join("");
+const tvCard = () => { const set = !!(S.tv && S.tv.key);
+  return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>TV screen</h2><span class="tag ${set ? "on" : "none"}">${set ? "Password set" : "Not set"}</span></div>
+    <p class="note">Open <b>3apes.club/tv</b> in the TV's Chrome and type the password. It shows every live camera full screen, view only, with no player sign-in.${set ? ` Last set ${S.tv.at ? esc(dateText(S.tv.at)) : "earlier"}${S.tv.by ? ` by ${esc(S.tv.by)}` : ""}. Setting a new password signs every TV out until it's typed again.` : " Nobody can open it until you set a password."}</p>
+    <input type="text" id="tvPw" placeholder="${set ? "New TV password" : "Choose a TV password"}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
+    <button type="button" class="go" id="tvSave">${set ? "Change TV password" : "Set TV password"}</button>
+    ${set ? `<button type="button" class="x" id="tvOff">Turn the TV page off</button>` : ""}</section>`; };
 // Replay delay: club/live.delay in seconds (30 to 240, 30 s steps; missing = 60). Everyone watching 3apes.club/live sees
 // each camera this far behind, so line calls can be checked as they replay. Picked on a scroll wheel, saved with the button.
 const DELAYS = [30, 60, 90, 120, 150, 180, 210, 240];
@@ -211,7 +221,7 @@ function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
   if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
-  if (S.tab === "dash") { v.innerHTML = liveCard() + dashView(); wheelShow(true); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
+  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + dashView(); wheelShow(true); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
@@ -396,6 +406,12 @@ document.addEventListener("click", async e => {
       b.set(doc(db, "club/roster"), { players: { [d.rmPlayer]: { removed: true } } }, { merge: true });
       emailsOf(d.rmPlayer).forEach(e => b.delete(doc(db, "access", e)));
       await b.commit(); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
+    if (t.id === "tvSave") { const pw = $("#tvPw").value.trim();
+      if (pw.length < 4) { toast("Use at least 4 characters."); return; }
+      await setDoc(doc(db, "tvkey/main"), { key: await tvFingerprint(pw), at: Date.now(), by: ME.email });
+      $("#tvPw").value = ""; audit("tv.password", "Admin set the TV password", {}); toast("TV password saved"); return; }
+    if (t.id === "tvOff") { if (!confirm("Turn the TV page off? Every TV is signed out and nobody can open it until you set a new password.")) return;
+      await deleteDoc(doc(db, "tvkey/main")); audit("tv.off", "Admin turned the TV page off", {}); toast("TV page is off"); return; }
     if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
     if (t.id === "delaySave") { if (!isSuper()) return; const d = pickedDelay();
       await setDoc(doc(db, "club/live"), { on: S.live.on !== false, delay: d, at: Date.now(), by: ME.email }, { merge: true });
