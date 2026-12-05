@@ -138,9 +138,13 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .clip svg circle{fill:none;stroke:var(--red);stroke-width:5}
 #camClip{position:absolute;right:16px;top:50%;transform:translateY(-50%)}
 #camClip:active{transform:translateY(-50%) scale(.95)}
-.tile .clip{position:absolute;right:16px;top:50%;transform:translateY(-50%);z-index:4}
-.tile .clip:active{transform:translateY(-50%) scale(.95)}
-.tile:not(.big) .clip{display:none}
+/* zoom: pinch a full-screen camera to look closer at one spot; drag to move; double-tap to reset */
+.tile.big{touch-action:none}
+.tile video{transform-origin:0 0;will-change:transform}
+.zpill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:4;border:0;min-height:40px;border-radius:999px;background:#000b;color:#fff;padding:0 16px;font:600 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#cam{touch-action:none}
+#camZoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom))}
+#viewClip{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:55}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;background:var(--ivory);color:var(--ink);padding:12px 16px;border-radius:14px;font-size:15px;width:max-content;max-width:calc(100% - 32px);box-shadow:0 6px 24px #0008}
 </style>
 <style>
@@ -236,7 +240,7 @@ window.APES_ME = {
     <span class="seg" role="group" aria-label="Replay or live"><button type="button" id="modeReplay" aria-pressed="true"></button><button type="button" class="lv" id="modeLive" aria-pressed="false"><span class="dot"></span>Live</button></span>
   </div>
   <div id="grid" hidden></div>
-  <div class="hint" id="hint" hidden>Double-tap a camera to watch it full screen, then tap the red <b>Clip</b> to save the next minute to the gallery.</div>
+  <div class="hint" id="hint" hidden>Double-tap a camera to watch it full screen, then pinch to zoom into any spot. Tap the red <b>Clip</b> to save the next minute of every camera to the gallery.</div>
 </div>
 
 <div class="sheet" id="sheet" hidden>
@@ -245,6 +249,7 @@ window.APES_ME = {
     <p>Which camera is this phone?</p>
     <div class="courts" id="courtBtns"></div>
     <ol class="tips">
+      <li>Pinch the screen while streaming to zoom the camera in.</li>
       <li>Stand the phone sideways behind the baseline so the whole court fits.</li>
       <li>Plug it in if you can. Streaming uses battery and data.</li>
       <li>Keep this page open. Locking the phone stops the stream.</li>
@@ -264,6 +269,7 @@ window.APES_ME = {
   </div>
   <div class="wl" id="camWho" hidden></div>
   <div id="camNote" hidden></div>
+  <button class="zpill" id="camZoom" type="button" hidden>1.0×</button>
   <button class="clip" id="camClip" type="button" aria-label="Clip the next minute to the gallery"><span class="rec"></span><span class="lbl">CLIP</span></button>
   <div class="bar b">
     <button class="btn glass" id="camFlip" type="button">Switch camera</button>
@@ -271,6 +277,7 @@ window.APES_ME = {
     <button class="btn red" id="camStop" type="button">Stop streaming</button>
   </div>
 </div>
+<button class="clip" id="viewClip" type="button" hidden aria-label="Clip the next minute of every camera to the gallery"><span class="rec"></span><span class="lbl">CLIP</span></button>
 <div id="toast" hidden></div>
 
 <script type="module">
@@ -495,7 +502,7 @@ function render() {
   });
   const n = on.length;
   grid.className = "n" + Math.min(n, 4);
-  grid.hidden = !n; $("#empty").hidden = !!n || liveOff; $("#hint").hidden = !n; $("#mode").hidden = !n;
+  grid.hidden = !n; $("#viewClip").hidden = !n && !clips.size; $("#empty").hidden = !!n || liveOff; $("#hint").hidden = !n; $("#mode").hidden = !n;
   holdWake(!!n || !!S);
 }
 setInterval(render, 5000);
@@ -508,20 +515,51 @@ function makeTile(c) {
     '<div class="wl" hidden></div>' +
     '<div class="state"><span class="spin"></span><span class="msg">Connecting…</span></div>' +
     '<div class="ov bot"><span class="by"></span></div>' +
-    '<button type="button" class="clip" aria-label="Clip the next minute to the gallery"><span class="rec"></span><span class="lbl">CLIP</span></button>' +
+    '<button type="button" class="zpill" hidden>1.0× · tap to reset</button>' +
     '<div class="ctl"><button type="button" class="snd">Sound off</button><button type="button" class="cls" aria-label="Back to all courts">✕</button></div>';
   const t = { court: c, el, video: el.querySelector("video"), pc: null, pid: null, sid: null, unsub: null, retryT: null, answerT: null };
+  // Zoom (full screen only): pinch with two fingers to zoom into that spot, drag with one to move around,
+  // mouse wheel on a computer. Double-tap resets the zoom, or toggles full screen when not zoomed.
+  t.z = { k: 1, x: 0, y: 0 };
+  const pts = new Map(); let pinch = null, pan = null, moved = false;
+  const applyZ = () => {
+    const r = el.getBoundingClientRect(), z = t.z;
+    z.k = Math.min(6, Math.max(1, z.k));
+    z.x = Math.min(0, Math.max(r.width * (1 - z.k), z.x)); z.y = Math.min(0, Math.max(r.height * (1 - z.k), z.y));
+    if (z.k <= 1.01) { z.k = 1; z.x = 0; z.y = 0; }
+    t.video.style.transform = z.k === 1 ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.k + ")";
+    const zp = el.querySelector(".zpill"); zp.hidden = z.k === 1; zp.textContent = z.k.toFixed(1) + "× · tap to reset";
+  };
+  const zoomAt = (k, cx, cy) => { const r = el.getBoundingClientRect(), z = t.z, px = cx - r.left, py = cy - r.top, nk = Math.min(6, Math.max(1, k));
+    z.x = px - (px - z.x) * nk / z.k; z.y = py - (py - z.y) * nk / z.k; z.k = nk; applyZ(); };
+  t.resetZoom = () => { t.z = { k: 1, x: 0, y: 0 }; applyZ(); };
+  el.querySelector(".zpill").addEventListener("click", e => { e.stopPropagation(); t.resetZoom(); });
+  el.addEventListener("pointerdown", e => {
+    if (!el.classList.contains("big") || e.target.closest(".ctl,.eye,.wl,.now,.zpill")) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: t.z.k }; pan = null; }
+    else if (pts.size === 1) pan = { x: e.clientX, y: e.clientY, zx: t.z.x, zy: t.z.y };
+  });
+  el.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()]; zoomAt(pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); moved = true; }
+    else if (pan && t.z.k > 1) { const dx = e.clientX - pan.x, dy = e.clientY - pan.y; if (Math.abs(dx) + Math.abs(dy) > 6) moved = true; t.z.x = pan.zx + dx; t.z.y = pan.zy + dy; applyZ(); }
+  });
+  const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) pan = null; };
+  el.addEventListener("pointercancel", lift);
+  el.addEventListener("wheel", e => { if (!el.classList.contains("big")) return; e.preventDefault(); zoomAt(t.z.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
   // Double-tap (or double-click) toggles full screen.
   let last = 0, lx = 0, ly = 0;
   el.addEventListener("pointerup", e => {
-    if (e.target.closest(".ctl,.eye,.wl,.now,.clip")) return;
+    const wasPinch = pts.size > 1 || moved; lift(e);
+    if (e.target.closest(".ctl,.eye,.wl,.now,.clip,.zpill") || wasPinch) { last = 0; return; }
     const now = Date.now();
-    if (now - last < 350 && Math.abs(e.clientX - lx) < 40 && Math.abs(e.clientY - ly) < 40) { last = 0; big(t, !el.classList.contains("big")); }
+    if (now - last < 350 && Math.abs(e.clientX - lx) < 40 && Math.abs(e.clientY - ly) < 40) { last = 0; if (t.z.k > 1) t.resetZoom(); else big(t, !el.classList.contains("big")); }
     else { last = now; lx = e.clientX; ly = e.clientY; }
   });
   el.addEventListener("dblclick", e => e.preventDefault());
   el.querySelector(".cls").addEventListener("click", () => big(t, false));
-  el.querySelector(".clip").addEventListener("click", e => { e.stopPropagation(); startClip(t.court, () => t.video.srcObject, t.video, el.querySelector(".clip")); });
   el.querySelector(".eye").addEventListener("click", e => { e.stopPropagation(); toggleWho(el.querySelector(".wl"), (courts[c] || {}).watchers); });
   el.querySelector(".snd").addEventListener("click", () => { t.video.muted = !t.video.muted; t.video.play().catch(() => {}); el.querySelector(".snd").textContent = t.video.muted ? "Sound off" : "Sound on"; });
   el.classList.toggle("delayed", delayed());
@@ -529,7 +567,7 @@ function makeTile(c) {
 }
 
 let bigT = null;
-const unbig = t => { t.el.classList.remove("big"); t.video.muted = true; t.el.querySelector(".snd").textContent = "Sound off"; if (bigT === t) bigT = null; };
+const unbig = t => { if (t.resetZoom) t.resetZoom(); t.el.classList.remove("big"); t.video.muted = true; t.el.querySelector(".snd").textContent = "Sound off"; if (bigT === t) bigT = null; };
 function big(t, on) {
   if (on) {
     if (bigT && bigT !== t) unbig(bigT);
@@ -609,17 +647,18 @@ async function connect(t) {
 setInterval(tick, 1000);
 
 // ================= CLIP =================
-// One tap on the big red Clip button records the next minute of that camera, stops by itself at 1:00,
-// uploads the video to the club gallery (same Worker as gallery/) and is ready for the next clip.
-// On the streaming phone it records the camera itself; on a viewer's phone it records what that tile shows
-// (so in Replay it's the replayed picture). Clips are gallery videos tagged cam = "Live clip Camera N".
+// One tap on the big red Clip button records the next minute of EVERY camera this phone has, side by side in
+// one video (1, 2 or 4 angles on a 1280x720 frame, each labelled), stops by itself at 1:00, uploads it to the
+// club gallery (same Worker as gallery/) and is ready for the next clip. MP4 where the browser can record it
+// (Safari, Chrome 126+), else WebM. A viewer records what the tiles show, so in Replay every angle is the
+// replayed picture, all in step. Clips are gallery videos tagged cam = "Live clip ...".
 const GALLERY = window.GALLERY_API || "https://apes-gallery.chethan-kumar.workers.dev";
-const CLIP_SEC = 60;
+const CLIP_SEC = 60, CW = 1280, CH = 720;
 const clips = new Map();             // button -> recording in progress
 let saving = 0;
 const clipType = () => {
   if (!window.MediaRecorder) return "";
-  const want = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"];
+  const want = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"];
   return want.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || "";
 };
 const clipId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8).padEnd(6, "0");
@@ -630,41 +669,72 @@ function clipBtn(btn, left) {
   let ring = btn.querySelector("svg");
   if (on && !ring) { btn.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>'); ring = btn.querySelector("svg"); }
   if (ring) { if (!on) ring.remove(); else ring.querySelector("circle").setAttribute("stroke-dashoffset", String(100 * (1 - Math.max(0, left) / CLIP_SEC))); }
-  btn.setAttribute("aria-label", on ? "Clipping, " + Math.ceil(left) + " seconds left" : "Clip the next minute to the gallery");
+  btn.setAttribute("aria-label", on ? "Clipping, " + Math.ceil(left) + " seconds left" : "Clip the next minute of every camera to the gallery");
 }
-// A small JPEG of the moment, for the gallery grid.
-function clipThumb(video) {
-  return new Promise(res => {
-    const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return res(null);
-    const k = Math.min(1, 480 / Math.max(w, h)), c = document.createElement("canvas");
-    c.width = Math.round(w * k); c.height = Math.round(h * k);
-    try { c.getContext("2d").drawImage(video, 0, 0, c.width, c.height); c.toBlob(b => res(b), "image/jpeg", .78); } catch (e) { res(null); }
+// Every camera this phone can see right now: its own (when streaming) plus every tile with a picture.
+function clipSources() {
+  const out = [];
+  if (S && $("#camV").readyState >= 2) out.push({ court: S.court, video: $("#camV"), stream: S.stream });
+  for (const t of [...tiles.values()].sort((a, b) => a.court < b.court ? -1 : 1))
+    if (t.video.readyState >= 2 && t.video.videoWidth) out.push({ court: t.court, video: t.video, stream: t.video.srcObject });
+  return out.sort((a, b) => a.court < b.court ? -1 : 1);
+}
+// Draw all angles onto one frame: 1 = full, 2 = side by side, 3 or 4 = a 2x2 grid.
+function drawClip(g, srcs, at) {
+  g.fillStyle = "#0E1A15"; g.fillRect(0, 0, CW, CH);
+  const n = srcs.length, cols = n > 1 ? 2 : 1, rows = n > 2 ? 2 : 1, cw = CW / cols, ch = n === 2 ? CW / 2 * 9 / 16 : CH / rows, top = (CH - ch * rows) / 2;
+  srcs.slice(0, 4).forEach((s, i) => {
+    const x = (i % cols) * cw, y = top + Math.floor(i / cols) * ch, v = s.video, vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+    const k = Math.min(cw / vw, ch / vh), w = vw * k, h = vh * k;
+    g.fillStyle = "#000"; g.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+    try { g.drawImage(v, x + (cw - w) / 2, y + (ch - h) / 2, w, h); } catch (e) {}
+    const tag = label(s.court), fs = n > 1 ? 20 : 26;
+    g.font = "600 " + fs + "px Inter, system-ui, sans-serif"; const tw = g.measureText(tag).width;
+    g.fillStyle = "#000000a0"; g.beginPath(); g.roundRect ? g.roundRect(x + 12, y + 12, tw + 28, fs + 16, 99) : g.rect(x + 12, y + 12, tw + 28, fs + 16); g.fill();
+    g.fillStyle = "#fff"; g.fillText(tag, x + 26, y + 12 + fs + 3);
   });
+  if (!n) { g.fillStyle = "#B9C8BF"; g.font = "500 28px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText("Waiting for the cameras…", CW / 2, CH / 2); g.textAlign = "left"; }
+  // club mark and the time of the moment on screen
+  const shown = at - (!S && delayed() ? delaySec * 1000 : 0);   // a viewer in Replay sees the past
+  const tm = new Date(shown).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" });
+  g.font = "600 20px Inter, system-ui, sans-serif"; g.fillStyle = "#000000a0";
+  const mark = "3apes.club · " + tm, mw = g.measureText(mark).width;
+  g.beginPath(); g.roundRect ? g.roundRect(CW - mw - 40, CH - 48, mw + 28, 34, 99) : g.rect(CW - mw - 40, CH - 48, mw + 28, 34); g.fill();
+  g.fillStyle = "#E3B04B"; g.fillText(mark, CW - mw - 26, CH - 24);
 }
-function startClip(court, getStream, video, btn) {
-  if (clips.has(btn)) return;                      // already clipping: it stops by itself at 1:00
-  const type = clipType(), src = getStream();
+function startClip(btn) {
+  if (clips.size) return;                          // one clip at a time; it stops by itself at 1:00
+  const type = clipType();
   if (!type) { toast("This browser can't record clips. Try Chrome on Android or Safari on iPhone."); return; }
-  if (!src || !src.getVideoTracks().some(tr => tr.readyState === "live")) { toast("Wait for the picture, then tap Clip."); return; }
-  if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startClip(court, getStream, video, btn), { canClose: true, note: "Your name goes on the clip in the gallery." }); return; }
-  const rec = new MediaRecorder(new MediaStream(src.getTracks().filter(tr => tr.readyState === "live")), { mimeType: type, videoBitsPerSecond: 2500000, audioBitsPerSecond: 96000 });
-  const c = { rec, parts: [], at: Date.now(), court, thumb: null, w: video.videoWidth, h: video.videoHeight, timer: null };
+  const srcs = clipSources();
+  if (!srcs.length) { toast("Wait for the cameras to show a picture, then tap Clip."); return; }
+  if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startClip(btn), { canClose: true, note: "Your name goes on the clip in the gallery." }); return; }
+  const cv = document.createElement("canvas"); cv.width = CW; cv.height = CH;
+  const g = cv.getContext("2d"), at = Date.now();
+  drawClip(g, srcs, Date.now());
+  // Sound from the camera on screen: the full-screen one, else this phone's own, else the first.
+  const pick = (bigT && srcs.find(x => x.court === bigT.court)) || (S && srcs.find(x => x.court === S.court)) || srcs[0];
+  const aud = pick.stream ? pick.stream.getAudioTracks().filter(tr => tr.readyState === "live") : [];
+  const out = new MediaStream([...cv.captureStream(25).getVideoTracks(), ...aud]);
+  const rec = new MediaRecorder(out, { mimeType: type, videoBitsPerSecond: 4000000, audioBitsPerSecond: 96000 });
+  const c = { rec, parts: [], at, courts: new Set(srcs.map(x => x.court)), thumb: null, w: CW, h: CH, timer: null, draw: null };
   clips.set(btn, c);
+  c.draw = setInterval(() => { const now = clipSources(); now.forEach(x => c.courts.add(x.court)); drawClip(g, now, Date.now()); }, 40);
   rec.ondataavailable = e => { if (e.data && e.data.size) c.parts.push(e.data); };
-  rec.onstop = () => { clearInterval(c.timer); clips.delete(btn); clipBtn(btn, null); saveClip(c, type); };
+  rec.onstop = () => { clearInterval(c.timer); clearInterval(c.draw); out.getVideoTracks().forEach(tr => tr.stop()); clips.delete(btn); clipBtn(btn, null); render(); saveClip(c, type); };
   rec.onerror = () => { try { rec.stop(); } catch (e) {} };
   rec.start(1000);
   if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) {}
   clipBtn(btn, CLIP_SEC);
-  setTimeout(() => clipThumb(video).then(b => { c.thumb = b; }), 1500);
+  setTimeout(() => { const sm = document.createElement("canvas"); sm.width = 480; sm.height = 270; sm.getContext("2d").drawImage(cv, 0, 0, 480, 270); sm.toBlob(b => { c.thumb = b; }, "image/jpeg", .78); }, 1500);
   c.timer = setInterval(() => {
     const left = CLIP_SEC - (Date.now() - c.at) / 1000;
     if (left <= 0) { if (rec.state !== "inactive") rec.stop(); return; }
     clipBtn(btn, left);
-    if (!src.getVideoTracks().some(tr => tr.readyState === "live") && rec.state !== "inactive") rec.stop();   // camera or stream went away: keep what we have
   }, 250);
-  toast("Clipping the next minute of " + label(court) + ". It goes to the gallery by itself.", 3000);
+  toast("Clipping the next minute of " + (srcs.length > 1 ? "all " + srcs.length + " cameras" : label(srcs[0].court)) + ". It goes to the gallery by itself.", 3000);
 }
+const clipWhat = c => { const n = [...c.courts].sort().map(x => x.slice(1)); return n.length === 1 ? "Camera " + n[0] : "Cameras " + n.slice(0, -1).join(" ") + " and " + n[n.length - 1]; };
 async function saveClip(c, type) {
   const secs = Math.min(CLIP_SEC, (Date.now() - c.at) / 1000);
   if (!c.parts.length || secs < 1) { toast("That clip was too short to save."); return; }
@@ -672,7 +742,7 @@ async function saveClip(c, type) {
   saving++;
   try {
     if (blob.size > 95 * 1048576) throw new Error("Clip too big");
-    let thumb = c.thumb;
+    let thumb = c.thumb && c.thumb.size < 380 * 1024 ? c.thumb : null;
     if (!thumb) thumb = await new Promise(res => { const cv = document.createElement("canvas"); cv.width = 480; cv.height = 270; const g = cv.getContext("2d"); g.fillStyle = "#16271F"; g.fillRect(0, 0, 480, 270); g.fillStyle = "#E5484D"; g.beginPath(); g.arc(240, 135, 30, 0, 7); g.fill(); cv.toBlob(res, "image/jpeg", .8); });
     const id = clipId(), me = APES_ME.get() || "", tok = window.APES_AUTH ? await APES_AUTH.token().catch(() => "") : "";
     const head = { "X-By-Id": me, ...(tok ? { Authorization: "Bearer " + tok } : {}) };
@@ -682,9 +752,9 @@ async function saveClip(c, type) {
     };
     await up("thumb", thumb, { "Content-Type": "image/jpeg" });
     await up("media", blob, { "Content-Type": base, "X-By": encodeURIComponent(myName()), "X-Dur": secs.toFixed(1), "X-W": String(c.w || 0), "X-H": String(c.h || 0),
-      "X-Taken": String(c.at), "X-Shot": String(c.at), "X-Cam": encodeURIComponent("Live clip " + label(c.court)) });
-    audit("live.clip", "Clipped " + Math.round(secs) + " s of " + label(c.court) + " to the gallery", { court: c.court, id });
-    toast("Clip of " + label(c.court) + " saved to the gallery.");
+      "X-Taken": String(c.at), "X-Shot": String(c.at), "X-Cam": encodeURIComponent("Live clip " + clipWhat(c)) });
+    audit("live.clip", "Clipped " + Math.round(secs) + " s of " + clipWhat(c) + " to the gallery", { courts: [...c.courts].join(","), id });
+    toast("Clip of " + clipWhat(c) + " saved to the gallery.");
   } catch (e) { console.error(e); toast("Couldn't save the clip: " + (e && e.message || "no connection") + ".", 7000); }
   saving--;
 }
@@ -846,7 +916,7 @@ async function swapStream(ns) {
     if (tr) snd.replaceTrack(tr).catch(() => {});
   }
   old.getTracks().forEach(tr => { if (!ns.getTracks().includes(tr)) tr.stop(); });
-  updateMic();
+  updateMic(); $("#camZoom").hidden = true;
 }
 let reviving = false, mutedFor = 0;
 async function checkTracks() {
@@ -896,13 +966,41 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
   if (added) useCam(added.deviceId); else showCam();
 });
 cameras().then(l => { knownCams = l.map(d => d.deviceId); });
+// Camera zoom on the streaming phone: pinch the preview to zoom the camera itself (every viewer sees it).
+// Uses the camera's own zoom where the phone offers it (most Android phones, recent iPhones).
+const zoomCap = () => { const v = S && S.stream.getVideoTracks()[0]; try { const c = v && v.getCapabilities ? v.getCapabilities().zoom : null; return c && c.max > c.min ? c : null; } catch (e) { return null; } };
+const zoomNow = () => { const v = S && S.stream.getVideoTracks()[0]; try { return (v.getSettings().zoom) || (zoomCap() || {}).min || 1; } catch (e) { return 1; } };
+let camZ = null;
+function setCamZoom(z) {
+  const c = zoomCap(), v = S && S.stream.getVideoTracks()[0]; if (!c || !v) return;
+  z = Math.min(c.max, Math.max(c.min, z));
+  v.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {});
+  $("#camZoom").hidden = z <= c.min + .01; $("#camZoom").textContent = z.toFixed(1) + "× · tap to reset";
+}
+{
+  const pts = new Map(); let p0 = null;
+  $("#cam").addEventListener("pointerdown", e => {
+    if (e.target.closest("button,.wl")) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { if (!zoomCap()) { toast("This camera can't zoom."); return; } const [a, b] = [...pts.values()]; p0 = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoomNow() }; }
+  });
+  $("#cam").addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (p0 && pts.size >= 2) { const [a, b] = [...pts.values()], z = p0.z * Math.hypot(a.x - b.x, a.y - b.y) / p0.d;
+      if (!camZ) camZ = requestAnimationFrame(() => { camZ = null; setCamZoom(z); }); }
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) p0 = null; };
+  $("#cam").addEventListener("pointerup", up); $("#cam").addEventListener("pointercancel", up);
+  $("#camZoom").addEventListener("click", () => { const c = zoomCap(); if (c) setCamZoom(c.min); });
+}
 function updateMic() {
   const a = S && S.stream.getAudioTracks()[0], b = $("#camMic");
   b.hidden = !a; if (a) b.textContent = a.enabled ? "Mic on" : "Mic off";
 }
 $("#camMic").addEventListener("click", () => { const a = S && S.stream.getAudioTracks()[0]; if (a) { a.enabled = !a.enabled; updateMic(); } });
 $("#camStop").addEventListener("click", () => stopStream(false));
-$("#camClip").addEventListener("click", () => { if (S) startClip(S.court, () => S && S.stream, $("#camV"), $("#camClip")); });
+$("#camClip").addEventListener("click", () => { if (S) startClip($("#camClip")); });
+$("#viewClip").addEventListener("click", () => startClip($("#viewClip")));
 $("#camWatch").addEventListener("click", e => { e.stopPropagation(); if (S) toggleWho($("#camWho"), S.watchers); });
 
 async function stopStream(quiet) {
