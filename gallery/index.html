@@ -303,7 +303,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
   <h1>Gallery</h1>
   <p class="sub" id="sub">Photos and videos from the courts. Saved by the club, so nothing gets lost.</p>
   <div class="tabs" id="tabs" role="tablist">
-    <button class="on" data-f="all">All</button><button data-f="photo">Photos</button><button data-f="video">Videos</button><button data-f="fav">♥ Favourites</button><button data-f="mine">Mine</button>
+    <button class="on" data-f="all">All</button><button data-f="photo">Photos</button><button data-f="video">Videos</button><button data-f="clip">🔴 Clips</button><button data-f="fav">♥ Favourites</button><button data-f="mine">Mine</button>
   </div>
   <div id="days"><p class="sub" style="margin-top:24px">Loading…</p></div>
   <div class="store" id="store" hidden></div>
@@ -352,7 +352,7 @@ var ROSTER = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(
 var AUDIT = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/audit";
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-var S = { loaded: false, items: [], bytes: 0, filter: "all", shown: [], idx: -1, people: [], admin: null, limit: 90 };
+var S = { loaded: false, items: [], bytes: 0, filter: /[?&]f=clips?\b/.test(location.search) ? "clip" : "all", shown: [], idx: -1, people: [], admin: null, limit: 90 };
 var LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
 
 function toast(t) { var el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 3500); }
@@ -384,6 +384,8 @@ function stamp(ms) {
 function timeLabel(ms) { return new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toUpperCase(); }
 function dur(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function gb(b) { return b >= 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB"; }
+// Clips are one-minute videos saved from Live courts by the red Clip button (cam metadata "Live clip Camera N").
+function isClip(it) { return it.kind === "video" && /^Live clip/.test(it.cam || ""); }
 function thumb(it) { return API + "/f/thumbs/" + it.id + ".jpg"; }
 function full(it) { return API + "/f/media/" + it.file; }
 function nameOf(id) { var p = S.people.filter(function (x) { return x.id === id; })[0]; return p ? p.name : ""; }
@@ -404,11 +406,11 @@ function load() {
 function render() {
   if (!S.loaded) { $("#store").hidden = true; return; }
   var me = APES_ME.get(), f = S.filter;
-  S.shown = S.items.filter(function (it) { return f === "all" || (f === "mine" ? it.byId === me : f === "fav" ? isFav(it) : it.kind === f); });
+  S.shown = S.items.filter(function (it) { return f === "all" || (f === "mine" ? it.byId === me : f === "fav" ? isFav(it) : f === "clip" ? isClip(it) : it.kind === f); });
   var n = S.items.length, p = S.items.filter(function (i) { return i.kind === "photo"; }).length;
   $("#sub").textContent = n ? (p + (p === 1 ? " photo" : " photos") + " and " + (n - p) + ((n - p) === 1 ? " video" : " videos") + " from the courts. Saved by the club, so nothing gets lost.") : "Photos and videos from the courts. Saved by the club, so nothing gets lost.";
   if (!S.shown.length) {
-    $("#days").innerHTML = '<div class="empty"><b>' + (n ? "Nothing here yet" : "No photos yet") + "</b>" + (f === "mine" ? "Photos and videos you add show up here." : f === "fav" ? "Open a photo and swipe left to make it a favourite." : "Tap <b>Add photos or videos</b> to put the first ones in.") + "</div>";
+    $("#days").innerHTML = '<div class="empty"><b>' + (n ? "Nothing here yet" : "No photos yet") + "</b>" + (f === "mine" ? "Photos and videos you add show up here." : f === "fav" ? "Open a photo and swipe left to make it a favourite." : f === "clip" ? "Tap the red <b>Clip</b> button in Live courts and the next minute lands here by itself." : "Tap <b>Add photos or videos</b> to put the first ones in.") + "</div>";
   } else {
     var h = "", last = "", count = {};
     var list = S.shown.slice(0, S.limit);
@@ -429,6 +431,7 @@ function render() {
   }
   $("#store").hidden = !S.admin;
 }
+[].forEach.call($("#tabs").children, function (x) { x.classList.toggle("on", x.dataset.f === S.filter); });
 $("#days").addEventListener("click", function (e) { var b = e.target.closest("button[data-i]"); if (b) openViewer(+b.dataset.i); });
 $("#tabs").addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b) return;
