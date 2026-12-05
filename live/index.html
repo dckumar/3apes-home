@@ -247,11 +247,12 @@ window.APES_ME = {
     <button class="pill eye" type="button" id="camWatch" aria-expanded="false">0 watching</button>
     <span class="sp"></span>
     <span class="pill" id="camTime">0:00</span>
+    <span class="pill" id="camName" hidden></span>
   </div>
   <div class="wl" id="camWho" hidden></div>
   <div id="camNote" hidden></div>
   <div class="bar b">
-    <button class="btn glass" id="camFlip" type="button">Flip camera</button>
+    <button class="btn glass" id="camFlip" type="button">Switch camera</button>
     <button class="btn glass" id="camMic" type="button">Mic on</button>
     <button class="btn red" id="camStop" type="button">Stop streaming</button>
   </div>
@@ -615,12 +616,41 @@ function renderCourtBtns() {
 $("#goStream").addEventListener("click", () => { armed = ""; renderCourtBtns(); $("#sheet").hidden = false; });
 $("#shX").addEventListener("click", () => { $("#sheet").hidden = true; });
 
-const camConstraints = facing => ({ facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } });
-async function getCam(facing) {
-  try { return await navigator.mediaDevices.getUserMedia({ video: camConstraints(facing), audio: { echoCancellation: false, noiseSuppression: true } }); }
-  catch (e) { if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e; }
-  return navigator.mediaDevices.getUserMedia({ video: camConstraints(facing), audio: false });   // no mic: video only
+// A camera is picked by deviceId (any camera, USB webcams included) or, when none is known yet, by facing.
+// The last camera used on this phone is remembered, so a plugged-in webcam is chosen again next time.
+const camConstraints = sel => ({ ...(sel.id ? { deviceId: { exact: sel.id } } : { facingMode: { ideal: sel.facing || "environment" } }),
+  width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } });
+const savedCam = () => { try { return localStorage.getItem("liveCam") || ""; } catch (e) { return ""; } };
+const saveCam = id => { try { id ? localStorage.setItem("liveCam", id) : localStorage.removeItem("liveCam"); } catch (e) {} };
+async function openCam(sel) {
+  try { return await navigator.mediaDevices.getUserMedia({ video: camConstraints(sel), audio: { echoCancellation: false, noiseSuppression: true } }); }
+  catch (e) { if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e;
+    if (sel.id && e && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) throw e; }
+  return navigator.mediaDevices.getUserMedia({ video: camConstraints(sel), audio: false });   // no mic: video only
 }
+async function getCam(sel) {
+  try { return await openCam(sel); }
+  catch (e) {
+    if (!sel.id || (e && (e.name === "NotAllowedError" || e.name === "SecurityError"))) throw e;
+    if (sel.id === savedCam()) saveCam("");          // remembered camera is gone (webcam unplugged)
+    return openCam({ facing: "environment" });
+  }
+}
+const camId = st => { const v = st && st.getVideoTracks()[0]; return v && v.getSettings ? v.getSettings().deviceId || "" : ""; };
+async function cameras() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && d.deviceId); } catch (e) { return []; }
+}
+// Android labels look like "camera2 1, facing front"; anything not front or back is a plugged-in camera.
+function camName(d, list) {
+  const l = (d.label || "").toLowerCase(), same = f => list.filter(x => (x.label || "").toLowerCase().includes(f));
+  const n = (f, word) => { const g = same(f); return g.length > 1 ? word + " " + (g.indexOf(d) + 1) : word; };
+  if (l.includes("facing front")) return n("facing front", "Front camera");
+  if (l.includes("facing back")) return n("facing back", "Back camera");
+  if (l.includes("front")) return "Front camera";
+  if (l.includes("back") || l.includes("rear")) return "Back camera";
+  return d.label && !/^camera2? ?\d/.test(l) ? "USB camera · " + d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "") : "USB camera";
+}
+const isUsb = (d, list) => camName(d, list).startsWith("USB camera");
 
 async function startStream(court) {
   if (liveOff) { $("#sheet").hidden = true; toast("Live courts is switched off."); return; }
@@ -628,14 +658,14 @@ async function startStream(court) {
   if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("This browser can't stream. Try Chrome on Android or Safari on iPhone."); return; }
   if (S) await stopStream(true);
   let stream;
-  try { stream = await getCam("environment"); }
+  try { stream = await getCam(savedCam() ? { id: savedCam() } : { facing: "environment" }); }
   catch (e) { toast(e && e.name === "NotAllowedError" ? "Camera blocked. Allow camera access for 3apes.club in your browser settings, then try again." : "Couldn't open the camera.", 7000); return; }
   $("#sheet").hidden = true;
   const sid = rid();
-  S = { court, sid, stream, watchers: [], facing: "environment", pcs: new Map(), started: Date.now(), unsubC: null, unsubP: null, beatT: null, tickT: null };
+  S = { court, sid, stream, watchers: [], cam: { id: camId(stream) }, pcs: new Map(), started: Date.now(), unsubC: null, unsubP: null, beatT: null, tickT: null };
   const own = tiles.get(court); if (own) dropTile(own);
   $("#camV").srcObject = stream; $("#camCourt").textContent = "LIVE · " + label(court); $("#camTime").textContent = "0:00";
-  $("#cam").hidden = false; camNote("");
+  $("#cam").hidden = false; camNote(""); showCam();
   updateMic(); watching();
   holdWake(true);
   const ref = doc(db, "live", court);
@@ -727,17 +757,47 @@ async function checkTracks() {
   mutedFor = v && v.muted ? mutedFor + 1 : 0;
   if (v && v.readyState === "live" && mutedFor < 4) { if (!mutedFor) camNote(""); return; }
   reviving = true; mutedFor = 0; camNote("Camera paused. Restarting…");
-  try { await swapStream(await getCam(S.facing)); camNote(""); } catch (e) { camNote("Camera stopped. Tap Stop and start again."); }
+  try { const ns = await getCam(S.cam); S.cam = { id: camId(ns) }; await swapStream(ns); showCam(); camNote(""); } catch (e) { camNote("Camera stopped. Tap Stop and start again."); }
   reviving = false;
+}
+// "Switch camera" steps through every camera the phone offers: back, front and any USB webcam.
+async function showCam() {
+  const list = await cameras(), id = S && camId(S.stream), d = list.find(x => x.deviceId === id);
+  knownCams = list.map(x => x.deviceId);
+  $("#camName").textContent = d ? camName(d, list) : "Camera";
+  $("#camName").hidden = !d || list.length < 2;
+  $("#camFlip").textContent = list.length > 2 ? "Switch camera (" + list.length + ")" : "Switch camera";
+}
+async function useCam(id) {
+  const before = S.cam;
+  reviving = true;
+  try {
+    S.stream.getVideoTracks().forEach(t => t.stop());   // most phones can't open two cameras at once
+    let ns;
+    try { ns = await getCam({ id }); } catch (e) { ns = await getCam(before); toast("Couldn't open that camera."); }
+    S.cam = { id: camId(ns) }; saveCam(S.cam.id); await swapStream(ns);
+    const list = await cameras(), d = list.find(x => x.deviceId === S.cam.id);
+    if (d && S.cam.id === id) toast(camName(d, list));
+  } catch (e) { toast("Couldn't switch camera."); }
+  reviving = false; showCam(); checkTracks();
 }
 $("#camFlip").addEventListener("click", async () => {
   if (!S || reviving) return;
-  const f = S.facing === "environment" ? "user" : "environment";
-  reviving = true;
-  try { S.stream.getVideoTracks().forEach(t => t.stop()); const ns = await getCam(f); S.facing = f; await swapStream(ns); }
-  catch (e) { toast("Couldn't switch camera."); }
-  reviving = false; checkTracks();
+  const list = await cameras();
+  if (list.length < 2) { toast("This phone only shows one camera. Plug in a USB webcam to add another."); return; }
+  const i = list.findIndex(x => x.deviceId === camId(S.stream));
+  useCam(list[(i + 1) % list.length].deviceId);
 });
+// Plugging a webcam in while streaming: switch to it straight away. Unplugging it: checkTracks falls back.
+let knownCams = null;
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", async () => {
+  const list = await cameras(), was = knownCams || [];
+  knownCams = list.map(d => d.deviceId);
+  if (!S || reviving || !was.length) { if (S) showCam(); return; }
+  const added = list.find(d => !was.includes(d.deviceId) && isUsb(d, list));
+  if (added) useCam(added.deviceId); else showCam();
+});
+cameras().then(l => { knownCams = l.map(d => d.deviceId); });
 function updateMic() {
   const a = S && S.stream.getAudioTracks()[0], b = $("#camMic");
   b.hidden = !a; if (a) b.textContent = a.enabled ? "Mic on" : "Mic off";
