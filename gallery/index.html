@@ -92,6 +92,7 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .grid button{aspect-ratio:1;position:relative;border:0;padding:0;background:var(--tile);cursor:pointer;display:block;width:100%}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
 .vid{position:absolute;left:6px;bottom:6px;font:600 11px Inter,system-ui,sans-serif;color:#fff;background:#0009;border-radius:6px;padding:2px 6px;pointer-events:none}
+.dtw{position:absolute;left:6px;right:6px;top:50%;transform:translateY(-50%);text-align:center;font:700 13px Inter,system-ui,sans-serif;color:#F7F4EC;background:#16271Fcc;border:1px solid #E3B04B;border-radius:8px;padding:4px 6px;pointer-events:none}
 .empty{margin-top:28px;background:var(--card);border:1px dashed #D9D2C1;border-radius:18px;padding:28px 20px;text-align:center;color:var(--muted)}
 .empty b{display:block;font:500 20px Fraunces,Georgia,serif;color:var(--ink);margin-bottom:4px}
 .fab{white-space:nowrap;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:var(--fab);color:var(--fabink);font:600 16px Inter,system-ui,sans-serif;border-radius:999px;padding:14px 24px;box-shadow:0 6px 20px #7A5A1E44;border:0;cursor:pointer;z-index:5}
@@ -413,6 +414,8 @@ function group(items) {
   out.forEach(function (it) { if (it.grp) { it.angles = by[it.grp].sort(function (a, b) { return a.id < b.id ? -1 : 1; }); } });
   return out.map(function (it) { if (!it.angles) return it; var first = it.angles[0]; first.angles = it.angles; return first; });
 }
+// Cameras in a press, not counting the "Angle sweep" video the daily job adds.
+function camCount(it) { return (it.angles || []).filter(function (a) { return a.angle !== "Angle sweep"; }).length; }
 function angleOf(it) { return (it.angles && it.angles[S.ang || 0]) || it; }
 function load() {
   return fetch(API + "/list", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
@@ -434,7 +437,7 @@ function render() {
     list.forEach(function (it, i) {
       var k = dayKey(when(it));
       if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + dmy(when(it)) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
-      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + (it.angles && it.angles.length > 1 ? " · " + it.angles.length + " angles" : "") + "</span>" : "") + favBadge(it) + (it.shot ? stamp(it.shot) : "") + "</button>";
+      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + (camCount(it) > 1 ? " · " + camCount(it) + " angles" : "") + "</span>" : "") + (it.cam === "The Day That Was" ? '<span class="dtw">The Day That Was</span>' : "") + favBadge(it) + (it.shot ? stamp(it.shot) : "") + "</button>";
     });
     h += "</div>";
     if (S.shown.length > S.limit) h += '<button class="more" id="more">Show more (' + (S.shown.length - S.limit) + ")</button>";

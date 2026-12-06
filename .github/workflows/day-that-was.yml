@@ -1,0 +1,64 @@
+name: The Day That Was
+
+# Every day at 10:30 IST: angle sweeps for each Replay Record press, "The Day That Was" highlight (max 60 s),
+# and the purge of Replay Record clips older than the Admin wheel's days (club/live.purgeDays, default 30).
+# Uses the same secrets as the Worker deploy: CLOUDFLARE_API_TOKEN (needs Workers R2 Storage Edit) and CLOUDFLARE_ACCOUNT_ID.
+
+on:
+  schedule:
+    - cron: '0 5 * * *'   # 05:00 UTC = 10:30 IST
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'Day to make (YYYY-MM-DD, India). Empty = today'
+        required: false
+      force:
+        description: 'Rebuild even if it already exists'
+        type: boolean
+        default: false
+      dry:
+        description: 'Dry run (no uploads or deletes)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day-that-was
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check secrets
+        id: s
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not set yet; skipping." >> "$GITHUB_STEP_SUMMARY"; echo "ok=0" >> "$GITHUB_OUTPUT"
+          else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == '1'
+      - uses: actions/setup-node@v4
+        if: steps.s.outputs.ok == '1'
+        with:
+          node-version: 20
+      - name: Install ffmpeg + font
+        if: steps.s.outputs.ok == '1'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Install S3 client
+        if: steps.s.outputs.ok == '1'
+        working-directory: tools/day-that-was
+        run: npm install --no-save --no-audit --no-fund @aws-sdk/client-s3@3
+      - name: Make The Day That Was
+        if: steps.s.outputs.ok == '1'
+        env:
+          DAY: ${{ inputs.day }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+          DRY: ${{ inputs.dry && '1' || '' }}
+        run: node tools/day-that-was/run.mjs | tee -a "$GITHUB_STEP_SUMMARY"
