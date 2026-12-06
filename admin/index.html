@@ -187,7 +187,14 @@ const lockCard = () => { const on = !!S.lock.on, rows = players(), withEmail = r
 const soloCard = () => { if (!isSuper()) return ""; const solo = !!S.lock.on && S.lock.only === "super";
   return `<div class="row" style="border:0;padding:14px 0 0;justify-content:space-between"><h2>Only me</h2><span class="tag ${solo ? "on" : "none"}">${solo ? "On" : "Off"}</span></div>
     <p class="note">${solo ? "On: every club app is closed to everyone except you, including players on the list, other admins and TVs. Nothing is deleted." : "Off: players on the list can get in as normal."}</p>
-    <button type="button" class="${solo ? "go" : "x"}" id="soloBtn">${solo ? "Reopen to club players" : "Close to everyone but me"}</button>`; };
+    <button type="button" class="${solo ? "go" : "x"}" id="soloBtn">${solo ? "Reopen to club players" : "Close to everyone but me"}</button>${pauseAllCard()}`; };
+// Pause all players: every email on the list except the Super Admin's gets off:true. They can still sign in, but every
+// app shows only "Paused". Let them back one by one with Allow in the list below. Super Admin only.
+const othersOnList = () => Object.entries(S.access).filter(([e, a]) => a && e !== ME.email);
+const pauseAllCard = () => { const all = othersOnList(), live = all.filter(([, a]) => !a.off).length;
+  return `<div class="row" style="border:0;padding:14px 0 0;justify-content:space-between"><h2>Pause all players</h2><span class="tag ${live ? "on" : "off"}">${live} of ${all.length} can sign in</span></div>
+    <p class="note">Pauses everyone on the list except you. They can still sign in, but every app only says they're paused and to contact the Super Admin. Then let players back one at a time with Allow below. Roles are kept.</p>
+    <button type="button" class="x" id="pauseAll"${live ? "" : " disabled"}>${live ? `Pause all ${live}` : "Everyone is paused"}</button>`; };
 // Live courts on/off: club/live = { on } (missing = on). Super Admin only (Chethan's own login); the rules check the same.
 const SUPER_UID = "tW5ulAmhJSXZt63CGYc5S1B2z8n2";
 const isSuper = () => ME && ME.uid === SUPER_UID;
@@ -615,6 +622,11 @@ document.addEventListener("click", async e => {
       if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
       await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
+    if (t.id === "pauseAll") { if (!isSuper()) return; const live = othersOnList().filter(([, a]) => !a.off);
+      if (!live.length || !confirm(`Pause all ${live.length} players? They can still sign in but will only see "Paused, please contact the Super Admin". You can allow them back one by one.`)) return;
+      const b = writeBatch(db), at = Date.now(); live.forEach(([e]) => b.set(doc(db, "access", e), { off: true, at }, { merge: true }));
+      try { await b.commit(); } catch (err) { toast("Couldn't pause everyone: " + (err.code || err.message)); return; }
+      audit("access.pauseall", `Super Admin paused all ${live.length} players`, { n: live.length }); toast(`Paused ${live.length} players`); return; }
     if (t.id === "soloBtn") { if (!isSuper()) return; const solo = !(S.lock.on && S.lock.only === "super");
       if (!confirm(solo ? "Close every club app to everyone but you?" : "Reopen the club apps to players on the list?")) return;
       await setDoc(doc(db, "club/lock"), { on: true, only: solo ? "super" : "", at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });

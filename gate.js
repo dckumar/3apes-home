@@ -193,8 +193,8 @@
       if (why === "closed") { screen('<h2 id="gT">Closed for now</h2><p class="g-c">The club apps are closed to everyone for now. Check back later.</p>' +
         '<button type="button" class="g-go" id="gAgain">Check again</button><button type="button" class="g-gg" id="gOther">Use a different account</button>');
         $g("#gAgain").onclick = function () { location.reload(); }; $g("#gOther").onclick = function () { signOut(); }; return; }
-      screen('<h2 id="gT">' + (why === "off" ? "Access paused" : "Not on the club list") + '</h2><p class="g-c"><b>' + esc(email || "This account") + "</b> " +
-        (why === "off" ? "has been paused by the admin." : "isn't on the club list yet. Ask the admin to add it under Admin, Players.") + "</p>" +
+      screen('<h2 id="gT">' + (why === "off" ? "Paused" : "Not on the club list") + '</h2><p class="g-c"><b>' + esc(email || "This account") + "</b> " +
+        (why === "off" ? "is paused. Please contact the Super Admin." : "isn't on the club list yet. Ask the admin to add it under Admin, Players.") + "</p>" +
         '<button type="button" class="g-go" id="gAgain">Check again</button><button type="button" class="g-gg" id="gOther">Use a different account</button>');
       $g("#gAgain").onclick = function () { location.reload(); };
       $g("#gOther").onclick = function () { signOut(); };
