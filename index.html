@@ -71,6 +71,32 @@ a.app:active:not(:has(button:active)){transform:translateY(2px) scale(.985);box-
 .step{display:flex;gap:14px;align-items:flex-start}
 .num{flex:none;width:32px;height:32px;border-radius:16px;background:var(--green);color:var(--ivory);font-weight:600;display:flex;align-items:center;justify-content:center}
 .step p{margin:4px 0 0;font-size:15px}
+/* Record card: a big red button, live only while a camera streams */
+.app.rec .art{height:auto;min-height:250px;background:#16271F;flex-direction:column;gap:8px;padding-bottom:14px}
+.recwrap{position:relative;width:180px;height:180px;display:flex;align-items:center;justify-content:center;flex:none}
+.rings{position:absolute;inset:0;width:180px;height:180px;transform:rotate(-90deg);pointer-events:none}
+.rings circle{fill:none;stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .2s linear}
+.rings circle.sv{animation:ringsave 1s ease-in-out infinite}
+@keyframes ringsave{50%{stroke-opacity:.35}}
+.recbtn .lbl{display:flex;flex-direction:column;align-items:center;gap:3px}
+.recbtn .lbl small{font:600 11px Inter,system-ui,sans-serif;letter-spacing:0}
+.reclegend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:0 12px}
+.reclegend span{display:inline-flex;align-items:center;gap:6px;font:600 12px Inter,system-ui,sans-serif;color:#F7F4EC;background:#0E1A15;border:1px solid #2C4236;border-radius:999px;padding:5px 10px;font-variant-numeric:tabular-nums}
+.reclegend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.recres .rrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.recres .rrow b{font:600 13px Inter,system-ui,sans-serif;color:var(--ink)}
+.recres .rrow em{font:400 13px Inter,system-ui,sans-serif;color:var(--muted);font-style:normal}
+.recbtn{position:relative;width:104px;height:104px;border-radius:50%;border:5px solid #fff;background:#E5484D;color:#fff;font:700 15px/1 Inter,system-ui,sans-serif;letter-spacing:.8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-shadow:0 6px 22px #000a;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums;transition:transform .12s,opacity .2s}
+.recbtn:active:not(:disabled){transform:scale(.94)}
+.recbtn .dot{width:18px;height:18px;border-radius:50%;background:#fff}
+.recbtn:disabled{background:#3A4A42;border-color:#55665D;color:#9FB0A6;box-shadow:none;cursor:default}
+.recbtn:disabled .dot{background:#6E7F75}
+.recbtn.on{background:#E5484D;color:#fff}
+.recbtn.on .dot{animation:blink 1s infinite}
+.recnote{font:500 13px Inter,system-ui,sans-serif;color:#B9C8BF;text-align:center;padding:0 16px}
+.recres{display:grid;gap:8px}
+.recres a{font:600 13px Inter,system-ui,sans-serif;color:#B4232A;background:#FCE4E4;border-radius:999px;padding:6px 12px;text-decoration:none}
+.recres span{font:600 13px Inter,system-ui,sans-serif;color:#7A5A1E;background:#F6ECD8;border-radius:999px;padding:6px 12px}
 [hidden]{display:none!important}
 .cliprow{display:flex;gap:8px;padding:0 14px;width:100%;justify-content:center}
 .cliprow span{position:relative;flex:0 1 120px;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:#0E1A15 center/cover no-repeat;box-shadow:0 0 0 1px #ffffff22}
@@ -309,6 +335,30 @@ window.APES_ME = {
           <span class="go" style="color:#1F4D3A">Watch the courts <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
         </div>
       </a>
+      <div class="app rec" data-k="record" id="recCard">
+        <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Record"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
+        <div class="art">
+          <div class="recwrap"><svg class="rings" id="recRings" viewBox="0 0 180 180" aria-hidden="true"></svg>
+            <button type="button" class="recbtn" id="recBtn" disabled aria-label="Record the replay of every live camera"><span class="dot"></span><span class="lbl">REC</span></button></div>
+          <span class="recnote" id="recNote">Goes red when a court is live</span>
+          <div class="reclegend" id="recLegend" hidden></div>
+        </div>
+        <div class="body">
+          <div class="row"><h3>Record</h3><span class="chip" id="recChip" style="color:#4C5A52;background:#EEF2EC">Off air</span></div>
+          <p id="recTxt">Saw a great point? Tap the red button and every live camera saves it to the gallery.</p>
+          <div class="recres" id="recRes" hidden></div>
+        </div>
+        <div class="more" hidden>
+          <div class="row"><h3>Record</h3><button type="button" class="shut" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <p>Every phone streaming a court keeps the last few minutes of its own camera, so Record can save a moment after it happened.</p>
+          <ol class="howto" aria-label="How Record works">
+            <li><b>One tap</b> saves the replay delay you set in Admin, plus 5 seconds before it and 5 seconds after the tap.</li>
+            <li><b>Every camera</b> that is live saves its own angle. In the gallery they sit together, so you can switch angles on the same moment.</li>
+            <li><b>Tap again</b> while it records and another clip starts, up to 3 at once. Each shows as a ring round the button.</li>
+            <li>The clips arrive about 10 seconds after the tap.</li>
+          </ol>
+        </div>
+      </div>
       <a class="app clips" data-k="clips" href="gallery/?f=clips">
         <button type="button" class="info" aria-expanded="false" aria-label="Learn more about Clips"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>Learn more</button>
         <div class="art" id="clipArt" style="background:#16271F">
@@ -485,13 +535,14 @@ window.APES_ME = {
 // Clips card: the latest one-minute clips saved from Live courts (gallery videos tagged "Live clip Camera N").
 window.APES_CLIPS = function (items) {
   var API = window.GALLERY_API || "https://apes-gallery.chethan-kumar.workers.dev";
-  var c = (items || []).filter(function (it) { return it.kind === "video" && /^Live clip/.test(it.cam || ""); });
+  var seenGrp = {}; // Replay Record clips: one per press (the angles are grouped in the gallery)
+  var c = (items || []).filter(function (it) { if (it.kind !== "video") return false; if (it.grp) { if (seenGrp[it.grp]) return false; seenGrp[it.grp] = 1; return true; } return /^Live clip/.test(it.cam || ""); });
   var chip = document.getElementById("clipChip"), txt = document.getElementById("clipTxt"), row = document.getElementById("clipRow"), pic = document.getElementById("clipPic");
   if (!c.length) return;
   c.sort(function (a, b) { return (b.shot || b.at) - (a.shot || a.at); });
   var today = c.filter(function (it) { return Date.now() - (it.shot || it.at) < 864e5; }).length;
   chip.textContent = today ? today + " today" : c.length + (c.length === 1 ? " clip" : " clips");
-  var last = c[0], cam = last.cam.replace(/^Live clip\s*/, "");
+  var last = c[0], cam = last.grp ? "a Record of " + (last.angle || "the courts") : last.cam.replace(/^Live clip\s*/, "");
   txt.textContent = "Latest: " + (cam || "a camera") + (last.by ? ", clipped by " + last.by : "") + ". Tap to watch them all.";
   row.innerHTML = c.slice(0, 3).map(function (it) {
     var s = Math.round(it.dur || 0);
@@ -509,7 +560,9 @@ window.APES_CLIPS = function (items) {
     // The Super Admin can switch Live courts off in Admin (club/live = { on }): then hide the card and banner.
     fetch("https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents/club/live", { cache: "no-store" })
       .then(function (r) { return r.status === 404 ? {} : r.json(); })
-      .then(function (d) { var off = !!(d.fields && d.fields.on && d.fields.on.booleanValue === false); if (card) card.hidden = off; if (off) { box.hidden = true; return; } return liveNow(); })
+      .then(function (d) { var off = !!(d.fields && d.fields.on && d.fields.on.booleanValue === false); if (card) card.hidden = off;
+        var dl = d.fields && d.fields.delay ? +(d.fields.delay.integerValue || d.fields.delay.doubleValue || 0) : 60; window.APES_DELAY = dl || 60;
+        if (off) { box.hidden = true; if (window.APES_REC) APES_REC([], true); return; } return liveNow(); })
       .catch(liveNow);
   };
   var liveNow = function () {
@@ -520,6 +573,7 @@ window.APES_CLIPS = function (items) {
         return { court: doc.name.split("/").pop(), by: (f.by || {}).stringValue || "", fresh: (f.sid || {}).stringValue && now - Math.max(seen, 0) < 60000 && beat };
       }).filter(function (c) { return c.fresh; }).sort(function (a, b) { return a.court < b.court ? -1 : 1; });
       box.hidden = !on.length;
+      if (window.APES_REC) APES_REC(on.map(function (c) { return c.court; }), false);
       chip.className = on.length ? "chip live" : "chip";
       var nums = on.map(function (c) { return c.court.slice(1); });
       var courtsTxt = nums.length === 1 ? "Camera " + nums[0] : "Cameras " + nums.slice(0, -1).join(", ") + " & " + nums[nums.length - 1];
@@ -532,6 +586,96 @@ window.APES_CLIPS = function (items) {
   };
   check(); setInterval(check, 15000);
   document.addEventListener("visibilitychange", check);
+})();
+// Record card: the red button saves (replay delay + 5 s before, 5 s after) of EVERY live camera to the gallery.
+// A tap writes rec/{my uid}_{slot} = { rid, at, by, byId, delay, super, src:"home" }; each camera phone cuts its own clip from
+// its rolling recording and uploads it (live/roll.js, Worker /up with X-Clip). Up to 3 recordings run at once, one slot each,
+// drawn as concentric rings round the button (outer = clip 1, inner = clip 3); a 4th tap waits for a free slot.
+// Needs the live.record tick (gate.js hides the card otherwise). A watched player's tap still goes straight through (it must
+// be live), but their clips wait for the Super Admin's approval.
+(function () {
+  var API = window.GALLERY_API || "https://apes-gallery.chethan-kumar.workers.dev";
+  var COMMIT = "https://firestore.googleapis.com/v1/projects/apes-club/databases/(default)/documents:commit";
+  var COL = ["#E5484D", "#E3B04B", "#7FD1A8"], RAD = [82, 72, 62], CIRC = 2 * Math.PI;
+  var btn = document.getElementById("recBtn"), note = document.getElementById("recNote"), chip = document.getElementById("recChip"),
+    txt = document.getElementById("recTxt"), res = document.getElementById("recRes"), lbl = btn.querySelector(".lbl"),
+    rings = document.getElementById("recRings"), legend = document.getElementById("recLegend");
+  var live = [], offAir = true, slots = [null, null, null], queued = false, rows = [];
+  var mmss = function (s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  var cams = function (l) { var x = l.map(function (c) { return c.slice(1); }); return x.length === 1 ? "Camera " + x[0] : "Cameras " + x.slice(0, -1).join(", ") + " & " + x[x.length - 1]; };
+  var busy = function () { return slots.filter(Boolean).length; };
+  var draw = function () {
+    var on = live.length > 0 && !offAir, b = busy(), d = window.APES_DELAY || 60;
+    btn.disabled = !on && !b;
+    btn.classList.toggle("on", b > 0);
+    lbl.innerHTML = b ? "REC<small>" + b + " of 3</small>" : "REC";
+    chip.className = on ? "chip live" : "chip"; chip.style.cssText = on ? "" : "color:#4C5A52;background:#EEF2EC";
+    chip.innerHTML = on ? "<i></i>Ready · " + cams(live) : "Off air";
+    rings.innerHTML = slots.map(function (sl, k) {
+      if (!sl) return "";
+      var len = RAD[k] * CIRC, left = Math.max(0, 5 - (Date.now() - sl.t0) / 1000), frac = sl.saving ? 1 : 1 - left / 5;
+      return '<circle cx="90" cy="90" r="' + RAD[k] + '" stroke="' + COL[k] + '" stroke-opacity=".22"/>' +
+        '<circle class="' + (sl.saving ? "sv" : "") + '" cx="90" cy="90" r="' + RAD[k] + '" stroke="' + COL[k] + '" stroke-dasharray="' + len.toFixed(1) + '" stroke-dashoffset="' + (len * (1 - frac)).toFixed(1) + '"/>';
+    }).join("");
+    legend.innerHTML = slots.map(function (sl, k) {
+      if (!sl) return ""; var left = 5 - (Date.now() - sl.t0) / 1000;
+      return '<span style="--c:' + COL[k] + '"><i></i>Clip ' + (k + 1) + " · " + (sl.saving ? "saving" : mmss(Math.ceil(left)) + " left") + "</span>";
+    }).join("") + (queued ? '<span style="--c:#B9C8BF"><i></i>Next waits for a free ring</span>' : "");
+    legend.hidden = !b && !queued;
+    note.hidden = b > 0 || queued;
+    note.textContent = on ? "Saves " + mmss(d + 10) + ": the last " + mmss(d + 5) + " and the next 0:05" : "Goes red when a court is live";
+  };
+  window.APES_REC = function (courts, off) { live = courts || []; offAir = !!off; draw(); };
+  var rid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+  var showRows = function () {
+    res.innerHTML = rows.map(function (r) {
+      return '<div class="rrow"><b>' + r.at + "</b>" + (r.msg ? "<em>" + r.msg + "</em>" : "") + r.got.map(function (x) {
+        var a = (x.angle || x.id) + " · " + mmss(x.dur || 0);
+        return r.held ? "<span>" + a + "</span>" : '<a href="gallery/#' + x.id + '">▶ ' + a + "</a>";
+      }).join("") + "</div>";
+    }).join("");
+    res.hidden = !rows.length;
+  };
+  var free = function (k) { slots[k] = null; draw(); if (queued && busy() < 3) { queued = false; start(); } };
+  var finish = function (k, sl, got, msg) {
+    rows.unshift({ at: new Date(sl.t0).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" }), got: got, held: got.some(function (x) { return x.held; }), msg: msg }); rows = rows.slice(0, 3); showRows();
+    var held = rows[0].held;
+    txt.textContent = !got.length ? (msg || "No camera sent a clip.") : "Clip " + (k + 1) + ": saved " + (got.length < sl.courts.length ? got.length + " of " + sl.courts.length + " cameras" : got.length === 1 ? "1 angle" : got.length + " angles") +
+      (held ? ". Waiting for the Super Admin's approval before it shows in the gallery." : " to the gallery.");
+    // a slot can be used again 6 s after its last tap (the Firestore rules check this too)
+    setTimeout(function () { free(k); }, Math.max(0, 6200 - (Date.now() - sl.t0)));
+  };
+  var poll = function (k, sl, startAt) {
+    fetch(API + "/rec/" + sl.rid, { cache: "no-store" }).then(function (q) { return q.json(); }).then(function (j) {
+      var got = (j.items || []).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      if (got.length < sl.courts.length && Date.now() - startAt < 45000) { setTimeout(function () { poll(k, sl, startAt); }, 2500); return; }
+      finish(k, sl, got, got.length ? "" : "No camera sent a clip. The camera phones need this update (reload Live courts on them).");
+    }).catch(function () { if (Date.now() - startAt < 45000) setTimeout(function () { poll(k, sl, startAt); }, 3000); else finish(k, sl, [], "Couldn't check the clips. Look in the gallery."); });
+  };
+  var tick = null;
+  var ticking = function () { if (tick) return; tick = setInterval(function () { draw(); if (!busy()) { clearInterval(tick); tick = null; } }, 200); };
+  function start() {
+    var me = (window.APES_AUTH && APES_AUTH.me()) || null;
+    if (!me || !me.uid) { txt.textContent = "Sign in to record."; return; }
+    if (!(live.length && !offAir)) return;
+    var k = slots.indexOf(null); if (k < 0) { queued = true; draw(); return; }
+    var sl = { rid: rid(), t0: Date.now(), courts: live.slice(), saving: false }, d = Math.max(0, Math.min(240, window.APES_DELAY || 60));
+    slots[k] = sl; draw(); ticking();
+    if (navigator.vibrate) try { navigator.vibrate(40); } catch (er) {}
+    var body = { writes: [{ update: { name: "projects/apes-club/databases/(default)/documents/rec/" + me.uid + "_" + (k + 1), fields: {
+      rid: { stringValue: sl.rid }, by: { stringValue: String(me.name || "Admin").slice(0, 40) }, byId: { stringValue: String(me.pid || "").slice(0, 40) },
+      delay: { integerValue: String(d) }, "super": { booleanValue: !!me.super }, src: { stringValue: "home" } } },
+      updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }] };
+    APES_AUTH.token().then(function (tok) {
+      return fetch(COMMIT, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(body) });
+    }).then(function (rq) {
+      if (!rq.ok) throw new Error(rq.status === 403 ? "Record was refused. Live courts may be off, or your role can't record." : "Couldn't reach the database.");
+      txt.textContent = "Recording " + cams(sl.courts) + ": the last " + mmss(d + 5) + " and the next 5 seconds…";
+      setTimeout(function () { sl.saving = true; draw(); poll(k, sl, Date.now()); }, Math.max(0, 5000 - (Date.now() - sl.t0)));
+    }).catch(function (er) { slots[k] = null; draw(); txt.textContent = er && er.message || "Couldn't record. Check your connection."; });
+  }
+  btn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); if (btn.disabled || window.APES_ARRANGING) return; start(); });
+  draw();
 })();
 // "Who's playing": names tapped in today on 3apes.club/here (one doc per day, India time).
 (function () {

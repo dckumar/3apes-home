@@ -112,6 +112,12 @@ button.chip[aria-pressed="true"]{background:var(--green);border-color:var(--gree
 button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
 .seencount{font-size:13px}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+/* Record link */
+.trignew{display:grid;gap:8px;margin:8px 0;padding:12px;border-radius:12px;background:#FCE4E4}
+.trignew input{font:500 13px ui-monospace,Menlo,monospace}
+.triglog{margin:8px 0;padding:0;list-style:none;display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.triglog li.bad{color:#B4232A}.triglog small{opacity:.7}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
 /* replay delay wheel */
 .dl h3{margin:0;font:600 15px Inter,system-ui,sans-serif}
 .wheel{position:relative;height:200px;border-radius:14px;background:#FCFBF7;border:1px solid var(--line);overflow:hidden;outline:none}
@@ -159,7 +165,7 @@ button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, getDocs, getDoc, query, where, orderBy, limit, applyOps } from "../fs.js";
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, getDocs, getDoc, query, where, orderBy, limit, applyOps, Timestamp } from "../fs.js";
 const ME = await window.APES_GATE; // signed in (see gate.js); admins are flagged on the club list
 
 const app = initializeApp({
@@ -230,7 +236,27 @@ const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== fal
   return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>Live courts</h2><span class="tag ${on ? "on" : "off"}">${on ? "On" : "Off"}</span></div>
     <p class="note">${on ? "On: players can stream a court and watch at 3apes.club/live, and the home page shows the Live courts card." : "Off: 3apes.club/live shows \"Live streaming is off\", nobody can start a stream, and the Live courts card and Now live banner are hidden on the home page."} Only you (Super Admin) see this switch.</p>
     ${on ? delayBox() : ""}
+    ${on ? trigBox() : ""}
     <button type="button" class="${on ? "x" : "go"}" id="liveBtn">${on ? "Turn Live courts off" : "Turn Live courts on"}</button></section>`; };
+// Private Record link (Apple Watch / "Hey Siri, Record"): POST https://apes-gallery.../go/<token> fires a Record press,
+// the same as the red button on the home page, as the Super Admin (clips go straight to the gallery). Made here, in this
+// browser: a random token (the Worker keeps only its SHA-256) and a hash chain of 1000 one-time keys (the Worker keeps
+// them; Firestore rec/watch.key holds the last one, and the rules take a press only with the next key). Nothing secret is
+// in the repo or readable by players. Up to 3 recordings at once, like the red button; every try is logged. Making a new link kills the old one.
+const TRIG_N = 1000;
+const sha = async t => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))).map(b => b.toString(16).padStart(2, "0")).join("");
+const rand = n => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function loadTrig() { if (S.trigBusy) return; S.trigBusy = true;
+  fetch(GAL + "/trigger", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { S.trig = j || { on: false, err: true }; }).catch(() => { S.trig = { on: false, err: true }; })
+    .finally(() => { S.trigBusy = false; if (S.tab === "dash") render(); }); }
+const whenText = ms => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const trigBox = () => { if (!isSuper()) return ""; if (!S.trig) { loadTrig(); return `<div class="dl"><h3>Record link (Apple Watch)</h3><p class="note">Loading…</p></div>`; }
+  const t = S.trig, log = (t.log || []).slice(0, 6);
+  return `<div class="dl"><div class="row" style="border:0;padding:0;justify-content:space-between"><h3>Record link (Apple Watch)</h3><span class="tag ${t.on ? "on" : "none"}">${t.on ? t.left + " presses left" : "Off"}</span></div>
+    <p class="note">A private link that presses Record for you, from an iPhone Shortcut on your Apple Watch or "Hey Siri, Record". Only you see this. ${t.on ? `Made ${esc(whenText(t.made))}${t.last ? `, last pressed ${esc(whenText(t.last))}` : ""}. Lost it? Make a new one and the old link stops working.` : "Make one, copy it into the Shortcut, and it's shown only once."}</p>
+    ${S.trigNew ? `<div class="trignew"><p class="note"><b>Copy this now.</b> It won't be shown again.</p><input type="text" id="trigUrl" readonly value="${esc(S.trigNew)}"><button type="button" class="go" id="trigCopy">Copy link</button></div>` : ""}
+    ${log.length ? `<ul class="triglog">${log.map(e => `<li class="${e.ok ? "" : "bad"}">${esc(whenText(e.at))} · ${esc(e.msg)}${e.from ? ` <small>${esc(e.from)}</small>` : ""}</li>`).join("")}</ul>` : ""}
+    <div class="btns"><button type="button" class="go" id="trigNew">${t.on ? "Make a new link" : "Make a Record link"}</button>${t.on ? `<button type="button" class="x" id="trigOff">Turn the link off</button>` : ""}</div></div>`; };
 // TV page (3apes.club/tv): a view-only wall of the live cameras for the clubhouse TV, opened with one password set here.
 // Only a SHA-256 fingerprint is stored (tvkey/main, admins only). Changing the password signs every TV out.
 const tvFingerprint = async pw => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("3apes-tv:" + pw)))).map(b => b.toString(16).padStart(2, "0")).join("");
@@ -240,9 +266,9 @@ const tvCard = () => { if (!APES_AUTH.can("tv.manage")) return ""; const set = !
     <input type="text" id="tvPw" placeholder="${set ? "New TV password (10+ characters)" : "Choose a TV password (10+ characters)"}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
     <button type="button" class="go" id="tvSave">${set ? "Change TV password" : "Set TV password"}</button>
     ${set ? `<button type="button" class="x" id="tvOff">Turn the TV page off</button>` : ""}</section>`; };
-// Replay delay: club/live.delay in seconds (30 to 240, 30 s steps; missing = 60). Everyone watching 3apes.club/live sees
+// Replay delay: club/live.delay in seconds (0:15, then 30 to 240 in 30 s steps; missing = 60). Everyone watching 3apes.club/live sees
 // each camera this far behind, so line calls can be checked as they replay. Picked on a scroll wheel, saved with the button.
-const DELAYS = [30, 60, 90, 120, 150, 180, 210, 240];
+const DELAYS = [15, 30, 60, 90, 120, 150, 180, 210, 240];
 const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const savedDelay = () => DELAYS.includes(S.live.delay) ? S.live.delay : 60;
 const pickedDelay = () => S.delayPick != null ? S.delayPick : savedDelay();
@@ -346,6 +372,7 @@ const RISK = {
   "players.manage": ["high", "Opens Admin, adds new people to the club list (who then see every app) and pauses players.", "Keep it for yourself."],
   "live.stream": ["high", "Can take over or delete any court camera, show anything to every viewer and the TV, and cut viewers off.", "Keep it for yourself, or give it only to a role used on the court phone."],
   "gallery.delete": ["high", "Can delete anyone's photos and videos for good.", "Keep it for yourself."],
+  "live.record": ["low", "Can press Record on the home page while a court is live (up to 3 recordings at once). Watched players' clips wait for your approval.", "Fine for a trusted player at the court."],
   "shuttle.log": ["medium", "Can add fake games or delete real ones, which shifts everyone's shuttle costs.", "Give it only to someone you'd trust with money."],
   "here.checkin": ["medium", "Can check anyone in or out and rewrite past days, which skews your attendance stats.", "Fine for a helper at the court; untick for ordinary players."],
   "wins.edit": ["medium", "Can change anyone's win count and open or close months.", "Give it only to the scorer."],
@@ -393,7 +420,7 @@ async function saveRoles() { if (!amSuper || !S.rolesDraft) return; const before
 const SHORT = { "shuttle.log": "log games", "shuttle.quarters": "¼ counts", "shuttle.box": "box & buyer", "shuttle.pay": "payments",
   "canteen.order": "orders", "canteen.kot": "KOTs & day", "canteen.paid": "mark paid", "canteen.menu": "menu & waiters",
   "here.checkin": "check-ins", "wins.edit": "wins", "gallery.upload": "upload", "gallery.fav": "favourites", "gallery.delete": "delete",
-  "live.stream": "stream courts", "tv.manage": "TV password", "players.manage": "add & pause players" };
+  "live.stream": "stream courts", "live.record": "press Record", "tv.manage": "TV password", "players.manage": "add & pause players" };
 const canLines = can => { const on = ACTS.filter(a => can[a.id]); if (!on.length) return ["View only: can look at every app, can't change anything"];
   if (on.length === ACTS.length) return ["Can change everything in every app"];
   const apps = [...new Set(on.map(a => a.app))];
@@ -694,6 +721,23 @@ document.addEventListener("click", async e => {
       $("#tvPw").value = ""; audit("tv.password", "Admin set the TV password", {}); toast("TV password saved"); return; }
     if (t.id === "tvOff") { if (!confirm("Turn the TV page off? Every TV is signed out and nobody can open it until you set a new password.")) return;
       await deleteDoc(doc(db, "tvkey/main")); audit("tv.off", "Admin turned the TV page off", {}); toast("TV page is off"); return; }
+    if (t.id === "trigNew") { if (!isSuper()) return;
+      if (S.trig && S.trig.on && !confirm("Make a new Record link? The old one stops working, so you'll need to paste the new one into your Shortcut.")) return;
+      t.disabled = true; t.textContent = "Making…";
+      try {
+        const token = rand(32), chain = [await sha(rand(32))];
+        for (let i = 0; i < TRIG_N; i++) chain.push(await sha(chain[chain.length - 1]));
+        const head = chain.pop(), keys = chain.reverse();      // each press brings the key whose SHA-256 is the last one used
+        await setDoc(doc(db, "rec/watch"), { key: head, rid: "", at: Timestamp.fromMillis(Date.now() - 60000), super: true, by: ME.name || "Super Admin", src: "watch" });
+        const r = await fetch(GAL + "/trigger", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ th: await sha(token), keys, by: ME.name || "" }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Worker refused");
+        S.trigNew = GAL + "/go/" + token; S.trig = null; audit("live.link", "Super Admin made a new Record link (Apple Watch)", {}); toast("Record link made. Copy it now.");
+      } catch (e) { console.error(e); toast("Couldn't make the link: " + (e.message || e)); S.trig = null; }
+      render(); return; }
+    if (t.id === "trigCopy") { const u = $("#trigUrl"); navigator.clipboard.writeText(u.value).then(() => toast("Link copied. Paste it into the Shortcut."), () => { u.select(); toast("Select and copy it"); }); return; }
+    if (t.id === "trigOff") { if (!isSuper() || !confirm("Turn the Record link off? Your Shortcut stops working until you make a new link.")) return;
+      await setDoc(doc(db, "rec/watch"), { key: "", super: true }, { merge: true }); await fetch(GAL + "/trigger", { method: "DELETE" }).catch(() => {});
+      S.trigNew = ""; S.trig = null; audit("live.link", "Super Admin turned the Record link off", {}); toast("Record link is off"); render(); return; }
     if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
     if (t.id === "delaySave") { if (!isSuper()) return; const d = pickedDelay();
       await setDoc(doc(db, "club/live"), { on: S.live.on !== false, delay: d, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });

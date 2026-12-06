@@ -128,6 +128,7 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px}
 .pill.live .dot{background:#fff}
 #camNote{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);text-align:center;font-weight:600;text-shadow:0 1px 3px #000}
 #cam.dim video{opacity:.35}
+#cam .pill.rec{background:var(--red);color:#fff}
 /* Clip: one tap records the next minute and saves it to the gallery */
 .clip{position:relative;min-width:84px;min-height:84px;border-radius:50%;border:4px solid #fff;background:var(--red);color:#fff;font:700 16px/1 Inter,system-ui,sans-serif;letter-spacing:.6px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-shadow:0 4px 18px #000a;padding:0;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 .clip:active{transform:scale(.95)}
@@ -283,6 +284,7 @@ window.APES_ME = {
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "../fs.js";
+import { Roll } from "./roll.js";
 const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js)
 
 const db = getFirestore(initializeApp({
@@ -375,11 +377,11 @@ function whoChanged() {
 }
 
 // ================= REPLAY DELAY =================
-// Admin sets club/live.delay (seconds, 30 to 240 in 30 s steps; missing = 60). Every viewer then watches each camera
+// Admin sets club/live.delay (seconds: 15, or 30 to 240 in 30 s steps; missing = 60). Every viewer then watches each camera
 // that far behind, so a line call can be checked as it replays, with no buttons to press. This phone holds the
 // camera's video still compressed (as it arrived) in a worker and hands each frame to the player `delay` seconds late.
 // Nothing is recorded or uploaded; closing the page drops it. "Live" skips the wait for this phone only.
-const DELAYS = [30, 60, 90, 120, 150, 180, 210, 240];
+const DELAYS = [15, 30, 60, 90, 120, 150, 180, 210, 240];
 let delaySec = 60;
 let mode = (() => { try { return sessionStorage.getItem("live.mode") === "live" ? "live" : "replay"; } catch (e) { return "replay"; } })();
 const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
@@ -475,7 +477,7 @@ let liveOff = false;
 onSnapshot(doc(db, "club", "live"), s => {
   const off = s.exists() && s.data().on === false;
   const want = s.exists() && DELAYS.includes(s.data().delay) ? s.data().delay : 60;
-  if (want !== delaySec) { delaySec = want; renderMode(); if (delayed()) for (const t of tiles.values()) connect(t); }
+  if (want !== delaySec) { delaySec = want; renderMode(); if (delayed()) for (const t of tiles.values()) connect(t); if (S && S.roll) S.roll.setKeep(keepMs()); }
   if (off === liveOff) return;
   liveOff = off;
   if (off && S) { stopStream(true); toast("Live courts was switched off, so this phone stopped streaming.", 7000); }
@@ -760,6 +762,65 @@ async function saveClip(c, type) {
 }
 addEventListener("beforeunload", e => { if (clips.size || saving) { e.preventDefault(); e.returnValue = ""; } });
 
+// ================= REPLAY RECORD =================
+// A Record press (the red button on the 3apes.club home page, or the Super Admin's Apple Watch link) writes Firestore
+// rec/{who} = { rid, at, by, delay, super }. Every phone that is streaming a camera keeps recording its own camera in the
+// background (roll.js: WebM, only the last replay delay + 25 s kept in memory, nothing leaves the phone), and on a press
+// it waits 5 s, then cuts (replay delay + 5 s before the press) to (5 s after) and uploads it to the gallery as
+// {rid}-cam{N}. The gallery groups the angles of one press. Clips pressed by anyone but the Super Admin wait for approval.
+const keepMs = () => (delaySec + 25) * 1000;
+const recSeen = new Set();
+let recReady = false;
+function startRoll() {
+  if (!S) return;
+  if (S.roll) S.roll.stop();
+  S.roll = new Roll(S.stream, keepMs());
+  if (!S.roll.start()) S.roll = null;
+}
+let recN = 0;   // recordings this phone is busy with (up to 3 at once)
+const recBusy = add => { recN = Math.max(0, recN + add); recPill(recN ? "● REC" + (recN > 1 ? " ×" + recN : "") : ""); };
+function recPill(t) { let el = $("#camRec"); if (!el) { el = document.createElement("span"); el.id = "camRec"; el.className = "pill rec"; $("#cam .bar.t").insertBefore(el, $("#camTime")); } el.hidden = !t; el.textContent = t || ""; }
+onSnapshot(collection(db, "rec"), snap => {
+  const first = !recReady; recReady = true;
+  snap.docChanges().forEach(ch => {
+    if (ch.type === "removed") return;
+    const d = ch.doc.data() || {};
+    if (!d.rid || recSeen.has(d.rid)) return;
+    recSeen.add(d.rid);
+    if (first || ch.doc.metadata.hasPendingWrites) return;   // presses from before this page opened
+    if (S && S.roll) recordPress(ch.doc.id, d, Date.now());
+  });
+}, () => {});
+async function recordPress(docId, d, pressed) {
+  const s = S, roll = s.roll, court = s.court, delay = typeof d.delay === "number" && d.delay >= 0 ? Math.min(240, d.delay) : delaySec;
+  const from = pressed - delay * 1000 - 5000, to = pressed + 5000;
+  if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (e) {}
+  recBusy(1);
+  await new Promise(r => setTimeout(r, Math.max(0, to - Date.now()) + 400));
+  await roll.flush();
+  const c = roll.cut(from, to);
+  if (!c || c.dur < 1) { recBusy(-1); toast("Record: this camera has nothing recorded yet."); return; }
+  try {
+    const id = d.rid + "-cam" + court.slice(1), v = $("#camV");
+    const thumb = await new Promise(res => { const cv = document.createElement("canvas"); cv.width = 480; cv.height = 270; const g = cv.getContext("2d");
+      g.fillStyle = "#000"; g.fillRect(0, 0, 480, 270); try { const k = Math.min(480 / (v.videoWidth || 16), 270 / (v.videoHeight || 9)); g.drawImage(v, (480 - v.videoWidth * k) / 2, (270 - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k); } catch (e) {}
+      cv.toBlob(res, "image/jpeg", .78); });
+    const tok = window.APES_AUTH ? await APES_AUTH.token().catch(() => "") : "";
+    const head = { "X-Clip": docId + "." + d.rid, ...(tok ? { Authorization: "Bearer " + tok } : {}) };
+    const up = async (part, body, h) => {
+      const r = await fetch(GALLERY + "/up/" + id + "/" + part, { method: "PUT", body, headers: { ...head, ...h } });
+      let j = {}; try { j = await r.json(); } catch (e) {}
+      if (!r.ok) throw new Error(j.error || "Upload failed");
+      return j;
+    };
+    await up("thumb", thumb, { "Content-Type": "image/jpeg" });
+    const j = await up("media", c.blob, { "Content-Type": "video/webm", "X-Dur": c.dur.toFixed(1), "X-Shot": String(Math.round(c.start)),
+      "X-W": String(v.videoWidth || 0), "X-H": String(v.videoHeight || 0), "X-Angle": encodeURIComponent(label(court)) });
+    toast("Record: " + mmss(Math.round(c.dur)) + " of " + label(court) + (j.held ? " sent for the Super Admin's approval." : " saved to the gallery."));
+  } catch (e) { console.error(e); toast("Record: couldn't save " + label(court) + ": " + (e && e.message || "no connection") + ".", 7000); }
+  recBusy(-1);
+}
+
 // ================= STREAM =================
 
 // Buttons are made once and updated in place, so a tap never lands on a button that was just replaced.
@@ -835,7 +896,7 @@ async function startStream(court) {
   const own = tiles.get(court); if (own) dropTile(own);
   $("#camV").srcObject = stream; $("#camCourt").textContent = "LIVE · " + label(court); $("#camTime").textContent = "0:00";
   $("#cam").hidden = false; camNote(""); showCam();
-  updateMic(); watching();
+  updateMic(); watching(); startRoll();
   holdWake(true);
   const ref = doc(db, "live", court);
   const info = () => ({ sid, beat: Date.now(), started: S ? S.started : Date.now(), by: myName(), byId: APES_ME.get() || "", device, deviceId, watchers: S ? S.watchers : [] });
@@ -917,7 +978,7 @@ async function swapStream(ns) {
     if (tr) snd.replaceTrack(tr).catch(() => {});
   }
   old.getTracks().forEach(tr => { if (!ns.getTracks().includes(tr)) tr.stop(); });
-  updateMic(); $("#camZoom").hidden = true;
+  updateMic(); $("#camZoom").hidden = true; startRoll();   // a new camera means a new recording (Record covers from here on)
 }
 let reviving = false, mutedFor = 0;
 async function checkTracks() {
@@ -1007,7 +1068,7 @@ $("#camWatch").addEventListener("click", e => { e.stopPropagation(); if (S) togg
 async function stopStream(quiet) {
   if (!S) return;
   const s = S; S = null;
-  clearInterval(s.beatT); clearInterval(s.tickT);
+  clearInterval(s.beatT); clearInterval(s.tickT); if (s.roll) s.roll.stop();
   if (s.unsubC) s.unsubC(); if (s.unsubP) s.unsubP();
   for (const [id, p] of s.pcs) { p.pc.close(); deleteDoc(doc(db, "live", s.court, "peers", id)).catch(() => {}); }
   s.stream.getTracks().forEach(t => t.stop());

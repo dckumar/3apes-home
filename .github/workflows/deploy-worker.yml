@@ -1,0 +1,53 @@
+name: Deploy gallery Worker
+
+# Deploys gallery/worker to Cloudflare whenever it changes on main.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN  - scoped token: Workers Scripts Edit + Workers R2 Storage Edit, this account only
+#   CLOUDFLARE_ACCOUNT_ID - the Cloudflare account id
+# Existing Worker secrets (SIGN_KEY) are kept by wrangler deploy.
+
+on:
+  push:
+    branches: [main]
+    paths: ['gallery/worker/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check secrets
+        id: s
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not set yet; skipping deploy." >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == '1'
+      - uses: actions/setup-node@v4
+        if: steps.s.outputs.ok == '1'
+        with:
+          node-version: 20
+      - name: wrangler deploy
+        if: steps.s.outputs.ok == '1'
+        working-directory: gallery/worker
+        run: npx --yes wrangler@4 deploy
+      - name: Smoke test
+        if: steps.s.outputs.ok == '1'
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://apes-gallery.chethan-kumar.workers.dev/list)
+          echo "GET /list -> $code" >> "$GITHUB_STEP_SUMMARY"
+          test "$code" = "200" || test "$code" = "401" || test "$code" = "403"

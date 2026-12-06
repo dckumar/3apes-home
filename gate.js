@@ -43,6 +43,7 @@
     ["gallery.fav", "Gallery", "Favourite photos", [".decide", "#galFav", "#galSkip"]],
     ["gallery.delete", "Gallery", "Delete photos and videos", []],
     ["live.stream", "Live courts", "Stream a court from this phone", ["#goStream"]],
+    ["live.record", "Live courts", "Press Record (save the replay of every camera to the gallery)", ['.app[data-k="record"]']],
     ["tv.manage", "Admin", "Set the TV password", []],
     ["players.manage", "Admin", "Open Admin, add players and emails, pause players", ["#addForm", "#meChip", "#meBtn"]]
   ];

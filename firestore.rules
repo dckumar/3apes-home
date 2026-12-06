@@ -7,7 +7,7 @@ rules_version = '2';
 // unknown role or unlisted action = no). The Super Admin (Chethan's login) can always do everything, and only he
 // edits roles, assigns roles, and switches the lockdown and Live courts. Actions: shuttle.log, shuttle.quarters,
 // shuttle.box, shuttle.pay, canteen.order, canteen.kot, canteen.paid, canteen.menu, here.checkin, wins.edit,
-// gallery.upload, gallery.fav, gallery.delete (Worker), live.stream, tv.manage, players.manage.
+// gallery.upload, gallery.fav, gallery.delete (Worker), live.stream, live.record, tv.manage, players.manage.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.get('email', null) is string; }
@@ -40,7 +40,7 @@ service cloud.firestore {
       'here.in': 'here.checkin', 'here.out': 'here.checkin',
       'wins.add': 'wins.edit', 'wins.remove': 'wins.edit', 'wins.open': 'wins.edit', 'wins.close': 'wins.edit',
       'gallery.add': 'gallery.upload', 'gallery.delete': 'gallery.delete',
-      'live.start': 'live.stream', 'live.stop': 'live.stream', 'live.clip': 'live.stream',
+      'live.start': 'live.stream', 'live.stop': 'live.stream', 'live.clip': 'live.stream', 'live.record': 'live.record',
       'player.add': 'players.manage', 'player.edit': 'players.manage', 'player.remove': 'players.manage', 'player.upi': 'players.manage',
       'access.pause': 'players.manage', 'access.allow': 'players.manage' }; }
     function tickedLine() { return request.resource.data.get('action', '') is string && request.resource.data.get('action', '') in tickFor()
@@ -194,6 +194,34 @@ service cloud.firestore {
           && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
     }
+
+    // Replay Record (home card's red button, or the Super Admin's Apple Watch): rec/{uid}_{1..3} = { rid, at, by, byId, delay, super, src }.
+    // Every streaming camera phone sees it and saves its last (replay delay + 5 s) and the next 5 s to the gallery (the Worker
+    // checks the rec doc before it takes a clip). A Record press must be live to mean anything, so it is NOT held for approval
+    // like other writes of a watched player; instead their clips are held in the gallery until the Super Admin approves them
+    // (super:false). Up to 3 recordings at once per person (one doc per slot, each slot at most every 6 s). Needs the
+    // live.record tick (default deny).
+    function recOk(d) { return d.rid is string && d.rid.matches('^[a-z0-9]{8,16}$') && d.at == request.time
+      && d.by is string && d.by.size() <= 40 && noEmail(d) && d.byId is string && d.byId.size() <= 40
+      && d.delay is int && d.delay >= 0 && d.delay <= 240 && d.super == isSuper() && d.src == 'home'
+      && d.keys().hasOnly(['rid', 'at', 'by', 'byId', 'delay', 'super', 'src']); }
+    // rec/watch: the Super Admin's private Record link (Apple Watch / Siri Shortcut), served by the gallery Worker, which holds
+    // no Firestore login. The doc keeps `key`, the end of a hash chain only the Worker knows the rest of: a press must bring
+    // the key whose SHA-256 is the stored one, and that key then becomes the stored one. So a used key (readable here) is
+    // worthless, and only the Worker, holding the unused keys that Admin made for it, can fire a press. key "" = link off.
+    function watchPress() { return resource != null && resource.data.get('key', '') is string && resource.data.get('key', '').size() == 64
+      && request.resource.data.key is string && request.resource.data.key.size() == 64
+      && hashing.sha256(request.resource.data.key).toHexString().lower() == resource.data.key
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['key', 'rid', 'at', 'prev', 'prev2'])
+      // the two presses before stay valid (up to 3 recordings at once), passed down exactly
+      && request.resource.data.get('prev', '') == resource.data.get('rid', '') && request.resource.data.get('prev2', '') == resource.data.get('prev', '')
+      && request.resource.data.rid is string && request.resource.data.rid.matches('^[a-z0-9]{8,16}$')
+      && request.resource.data.at == request.time && request.time > resource.data.at + duration.value(2, 's') && liveOn(); }
+    match /rec/{id} { allow read: if player(); allow delete: if isSuper();
+      allow create, update: if (id != 'watch' && request.auth != null && id.matches(request.auth.uid + '_[1-3]') && can('live.record') && liveOn()
+          && recOk(request.resource.data) && (resource == null || request.time > resource.data.at + duration.value(6, 's')))
+        || (id == 'watch' && isSuper() && request.resource.data.get('key', '') is string && request.resource.data.get('super', false) == true)
+        || (id == 'watch' && watchPress()); }
 
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
     match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && canW('canteen.menu'); }
