@@ -445,7 +445,7 @@ function favs(it) { return it.favs || (it.favs = []); }
 function isFav(it) { var me = APES_ME.get(); return !!me && favs(it).indexOf(me) >= 0; }
 function favBadge(it) { var n = favs(it).length; return n ? '<span class="fh' + (isFav(it) ? " me" : "") + '">♥ ' + n + "</span>" : ""; }
 function setFav(it, on) {
-  var me = APES_ME.get(); if (!me) return;
+  var me = APES_ME.get(); if (!me || document.documentElement.classList.contains("apes-view")) return; // view only for players
   if (isFav(it) === on) return;
   var before = favs(it).slice();
   it.favs = favs(it).filter(function (x) { return x !== me; }); if (on) it.favs.push(me);

@@ -24,6 +24,21 @@
   var ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"]; // the original admin password login
   var LOGO = "https://3apes.club/icons/icon-192.png";
   var opts = window.APES_GATE_OPTS || {};
+  // View only: every club player can look; only admins (role "admin" on the club list, or the Super Admin) can change anything.
+  // html.apes-view hides every editing control on every page until this phone is confirmed as an admin.
+  var VIEW_CSS = [
+    // Shuttle
+    'section[aria-labelledby="h-game"]', "#newBoxSec", "#countWrap .qty button", "#games .end", "#toastUndo", "#upiForm", "#addForm",
+    'section[aria-labelledby="h-new"]', "#meChip",
+    // Canteen
+    "#action", "#view .step", "label.f:has(#note)", "#cancel", "[data-share]", "[data-unshare]", "#share", ".wsel", "[data-reopen]", "#toggleClose", 'a[data-tab="setup"]', 'a[data-tab="menu"]', "#meBtn",
+    // Who's playing, Gallery, Live, home gallery deck
+    "#tap", "#add", ".decide", "#goStream", "#camClip", ".clip", "#galFav", "#galSkip"
+  ].map(function (q) { return "html.apes-view " + q; }).join(",") + "{display:none!important}" +
+    "html.apes-view [data-paid],html.apes-view #buyer,html.apes-view #grid .p{pointer-events:none}";
+  try { var vs = document.createElement("style"); vs.textContent = VIEW_CSS; document.head.appendChild(vs); } catch (e) {}
+  var setView = function (me) { document.documentElement.classList.toggle("apes-view", !(me && me.admin)); };
+  setView(null);
   var OLD_ME = window.APES_ME || null; // the pre-sign-in name picker, used while the lock is off
   var ME = null, auth = null, A = null, resolve, linkMode = false, locked = true, settled = false;
   var ready = new Promise(function (r) { resolve = r; });
@@ -182,7 +197,7 @@
 
   // ---------- who is this ----------
   function done(me) {
-    ME = me; settled = true;
+    ME = me; settled = true; setView(me);
     ls.set("apes.gate", JSON.stringify(me));
     closeScreen();
     resolve(me);
@@ -225,8 +240,8 @@
         return get("club/roster", t).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (rd) {
           var pl = (((((rd.fields || {}).players || {}).mapValue || {}).fields || {})[pid] || {}).mapValue || {};
           var name = (((pl.fields || {}).name || {}).stringValue) || (pid ? "" : "Admin");
-          var me = { uid: user.uid, email: email, pid: pid, name: name, admin: adminUid || !!(f.admin && f.admin.booleanValue) };
-          if (ME) { ME = me; ls.set("apes.gate", JSON.stringify(me)); } else done(me);
+          var me = { uid: user.uid, email: email, pid: pid, name: name, admin: adminUid || ((f.role || {}).stringValue === "admin") || !!(f.admin && f.admin.booleanValue) };
+          if (ME) { ME = me; setView(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
           visit(me, t);
         });
       });
@@ -258,7 +273,7 @@
     .catch(function () { return ls.get("apes.lock") === "1"; });
 
   Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), lockCheck]).then(function (m) {
-    A = m[1]; locked = !!m[2] || !!opts.admin;
+    A = m[1]; locked = true; // sign-in is always required (2026-12-06)
     auth = A.getAuth(m[0].initializeApp(CFG));
     if (A.isSignInWithEmailLink(auth, location.href)) finishLink();
     A.getRedirectResult(auth).catch(function (err) { var msg = authError(err); if (msg) signInScreen(msg); });
@@ -272,7 +287,7 @@
     // The sign-in library didn't load (no signal and not saved yet). Use the last known player if there is one.
     console.error(e);
     var cached = null; try { cached = JSON.parse(ls.get("apes.gate") || "null"); } catch (x) {}
-    locked = ls.get("apes.lock") === "1" || !!opts.admin;
+    locked = true;
     if (cached) done(cached); else if (!locked) openDoor(); else offlineScreen(function () { location.reload(); });
   });
 })();
