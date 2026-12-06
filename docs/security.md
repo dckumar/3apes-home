@@ -1,0 +1,35 @@
+# Roles and zero trust (since 6 Dec 2026)
+
+Nobody is trusted except the Super Admin, which is Chethan's login (Firebase uid in `firestore.rules`, `gate.js` and the gallery Worker).
+
+## Roles
+- **`club/roles`** holds `{ roles: { id: { name, can: { action: true } } } }` and is edited only in Admin > Roles & access, by the Super Admin.
+- **`access/{email}`** holds `{ pid, name, role, off }`. `off` means Paused. A legacy `admin: true` counts as role `admin`.
+- **Actions** (listed in `gate.js` ACTIONS):
+  - Shuttle: `shuttle.log`, `shuttle.quarters`, `shuttle.box`, `shuttle.pay`
+  - Canteen: `canteen.order`, `canteen.kot`, `canteen.paid`, `canteen.menu`
+  - `here.checkin`, `wins.edit`
+  - Gallery: `gallery.upload`, `gallery.fav`, `gallery.delete`
+  - `live.stream`, `tv.manage`, `players.manage`
+- **Checks:** the rules (`can(a)`) and the Worker check every action and deny by default. The apps also hide controls a role can't use.
+- **Staff:** any role with at least one action ticked counts as staff, and only staff can read the history log (`audit`). Keep plain players at zero ticks.
+- **Diagram:** Admin > Roles & access shows a "Who can do what" diagram that redraws from the saved roles, with Copy image and Share buttons.
+
+## Zero-trust limits
+- **History log:** a view-only player can add only `audit/si_<pid>_<page>_<Y-M-D UTC>` (one "opened <app>" line per app per day). Staff lines must carry their own player id.
+- **No emails on public docs:** no emails go into history data or into the public `club/lock` and `club/live` docs.
+- **`players.manage`:** can add brand-new players (roster entry and email in one save) and pause or allow plain players. It can't rename players, change UPI IDs, remove players or reuse a player id.
+- **Verified email:** reading a club-list entry needs a verified email.
+- **TV:** each anonymous sign-in gets one password guess, and `tvsessions` can't be updated or deleted by the TV. TV passwords need 10+ characters.
+- **Gallery files:** `/f/` needs `?t=<expiry>.<HMAC>` from `/list`. Links expire within 1–2 days.
+- **Worker secret:** the Worker secret is `SIGN_KEY`. It is set in the Cloudflare dashboard and never in this repo.
+
+## Deploy order for rule/Worker changes
+1. Set any new Worker secret.
+2. Deploy the Worker (dashboard API keeps the R2 binding).
+3. Merge.
+4. Publish `firestore.rules` in the Firebase console.
+
+When a change adds a new doc that the rules guard, publish the rules before seeding that doc.
+
+Tests (emulator and Worker) live outside the repo, in the project's security-audit folder.
