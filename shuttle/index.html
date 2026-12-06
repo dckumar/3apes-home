@@ -782,7 +782,7 @@ window.APES_ME = {
     }
     $("dEarlierSec").hidden = !any;
     const openBoxes = [...new Set([...ea.querySelectorAll("small")].map(x => x.textContent.split(" ·")[0]))];
-    $("dEarlierHint").textContent = any ? `${openBoxes.join(", ")} ${openBoxes.length > 1 ? "are" : "is"} finished. Tap Pay to send your share, then Paid once it has gone.` : "";
+    $("dEarlierHint").textContent = any ? `${openBoxes.join(", ")} ${openBoxes.length > 1 ? "are" : "is"} finished. ${amAdmin ? "Tap Paid once the money has gone." : "Pay the buyer in your UPI app, then tell the admin, who marks it Paid."}` : "";
 
     // New box card: shown to everyone until the current box has a buyer.
     const needBuyer = !c.buyer && ps.length > 0;
