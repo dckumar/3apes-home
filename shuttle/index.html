@@ -586,7 +586,7 @@ window.APES_ME = {
   function fail(e) {
     status(e && e.code === "permission-denied" ? "The database refused the change. Check the Firestore rules." : "Could not save. Check your connection.");
   }
-  function queue(fn) { status("Saving…"); writing = writing.then(fn).then(() => status("Saved for everyone")).catch(fail); }
+  function queue(fn) { if (!amAdmin) { status("View only. Only the admin can change Shuttle."); return; } status("Saving…"); writing = writing.then(fn).then(() => status("Saved for everyone")).catch(fail); }
 
   function patchSettings(patch) {
     raw = merge(raw, patch); saveLocal(); render();
@@ -603,6 +603,7 @@ window.APES_ME = {
   const deviceId = lsGet("deviceId") || (() => { const d = uid(); lsSet("deviceId", d); return d; })();
   const deviceLabel = (() => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; })();
   function audit(action, text, data) {
+    if (!amAdmin) return; // view only: players change nothing, so they log nothing
     const whoId = whoGet(), e = { app: "shuttle", action, text, at: Date.now(),
       by: whoId ? nameOf(whoId) : "", byId: whoId, device: deviceLabel, deviceId };
     if (data !== undefined) e.data = JSON.parse(JSON.stringify(data));

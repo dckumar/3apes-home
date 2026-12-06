@@ -52,7 +52,9 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .removed{color:var(--muted);font-size:14px}
 .acc{display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
-.tag.on{background:#E9F0EA;color:var(--green)}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
+.tag.on{background:#E9F0EA;color:var(--green)}.tag.sup{background:#1F4D3A;color:#F7F4EC}
+.rtab{width:100%;border-collapse:collapse;font-size:14px}.rtab th,.rtab td{padding:8px 6px;border-top:1px solid #F0ECE1;text-align:left;vertical-align:top}.rtab th{font-size:12px;color:var(--muted);font-weight:600}.rtab td.c,.rtab th.c{text-align:center;width:46px;padding:8px 2px}.rtab th.c{font-size:11px}.rtab td:first-child{min-width:150px}.rtab .y{color:var(--green);font-weight:700}.rtab .n{color:#B9B2A3}
+.rrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0ECE1}.rrow .who{flex:1;min-width:0}.rrow .who b{display:block}.rrow .who small{color:var(--muted);overflow-wrap:anywhere}.rrow select{min-height:40px;border-radius:12px;border:1px solid #D9D2C1;padding:0 10px;font:inherit;background:#fff}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{border:1px solid var(--line);border-radius:14px;padding:12px;background:#FCFBF7}
@@ -111,6 +113,7 @@ button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
     <nav class="tabs" aria-label="Admin sections">
       <button type="button" data-tab="dash" aria-pressed="true">Dashboard</button>
       <button type="button" data-tab="players" aria-pressed="false">Players</button>
+      <button type="button" data-tab="roles" aria-pressed="false">Roles &amp; access</button>
       <button type="button" data-tab="waiters" aria-pressed="false">Waiters</button>
       <button type="button" data-tab="menu" aria-pressed="false">Canteen menu</button>
       <button type="button" data-tab="shuttle" aria-pressed="false">Shuttle</button>
@@ -215,6 +218,39 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); wheelTo(DELAYS.indexOf(pickedDelay()) + (e.key === "ArrowDown" ? 1 : -1));
 });
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
+// ---------- roles ----------
+// access/{email}.role = "admin" | "player"; off = paused. The Super Admin (Chethan's login) is fixed. Only the Super Admin
+// can make or unmake an admin; the Firestore rules enforce the same.
+const amSuper = isSuper();
+const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : (a.role === "admin" || a.admin) ? "admin" : "player";
+const ROLE_NAME = { super: "Super Admin", admin: "Admin", player: "Player", paused: "Paused", none: "No access" };
+const CAN = [
+  ["See every app: Shuttle, Canteen, Who's playing, Wins, Gallery, Live courts", 1, 1, 1, 0],
+  ["Log shuttles, change quarters, pick the box buyer", 1, 1, 0, 0],
+  ["Record payments (Shuttle and Canteen)", 1, 1, 0, 0],
+  ["Order food, send KOTs, close or reopen the canteen day", 1, 1, 0, 0],
+  ["Check players in and out on Who's playing", 1, 1, 0, 0],
+  ["Add wins, open and close months", 1, 1, 0, 0],
+  ["Upload photos and videos, favourite, delete", 1, 1, 0, 0],
+  ["Stream a court on Live courts", 1, 1, 0, 0],
+  ["Watch Live courts", 1, 1, 1, 0],
+  ["Add players and emails, pause players", 1, 1, 0, 0],
+  ["Make someone an Admin, lock the club to \"Only me\"", 1, 0, 0, 0],
+];
+const rolesView = () => {
+  const yes = v => v ? `<span class="y" aria-label="yes">✓</span>` : `<span class="n" aria-label="no">–</span>`;
+  const people = Object.keys(S.access).map(email => ({ email, ...S.access[email], name: ((S.roster.players || {})[S.access[email].pid] || {}).name || S.access[email].name || email }))
+    .map(a => ({ ...a, r: roleOf(a) })).sort((x, y) => ["super", "admin", "player", "paused"].indexOf(x.r) - ["super", "admin", "player", "paused"].indexOf(y.r) || byName(x, y));
+  const count = r => people.filter(p => p.r === r).length;
+  return `<section class="card"><h2>Who can do what</h2><p class="note">Players can look at everything but change nothing. Every change is made by an admin.</p>
+    <table class="rtab"><thead><tr><th>Action</th><th class="c">Super Admin</th><th class="c">Admin</th><th class="c">Player</th><th class="c">Paused</th></tr></thead>
+    <tbody>${CAN.map(c => `<tr><td>${esc(c[0])}</td>${c.slice(1).map(v => `<td class="c">${yes(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>
+  <section class="card"><h2>Roles</h2><p class="note">${count("super") + count("admin")} with admin rights · ${count("player")} players · ${count("paused")} paused. ${amSuper ? "Change a role and it applies at once, in every app." : "Only the Super Admin can make or unmake an admin."}</p>
+    ${people.map(p => { const fixed = p.r === "super" || (!amSuper && p.r === "admin");
+      return `<div class="rrow"><div class="who"><b>${esc(p.name)}</b><small>${esc(p.email)}</small></div>${fixed ? `<span class="tag ${p.r === "super" ? "sup" : "adm"}">${ROLE_NAME[p.r]}</span>`
+        : `<select data-role="${esc(p.email)}" aria-label="Role for ${esc(p.name)}">${["admin", "player", "paused"].map(r => `<option value="${r}"${r === p.r ? " selected" : ""}${r === "admin" && !amSuper ? " disabled" : ""}>${ROLE_NAME[r]}</option>`).join("")}</select>`}</div>`; }).join("") || `<p class="note">No sign-in emails yet. Add them on the Players tab.</p>`}
+  </section>`;
+};
 const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
 const emailsOf = pid => Object.keys(S.access).filter(k => S.access[k] && S.access[k].pid === pid);
 // Same check as Canteen's tip button: name@bank
@@ -233,6 +269,7 @@ function render() {
         <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && a.admin ? `<span class="tag adm">Admin</span>` : ""}</span>
         <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="sm" data-pause="${esc(p.id)}">${a.off ? "Allow" : "Pause"}</button>` : ""}<button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${mine ? " disabled" : ""}>Remove</button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
     <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
+  if (S.tab === "roles") v.innerHTML = rolesView();
   if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab. Add a waiter's UPI ID and players can tip them from Canteen.</p>
     <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><input class="grow" data-f="upi" value="${esc(w.upi || "")}" placeholder="UPI ID for tips" autocapitalize="off" spellcheck="false" aria-label="UPI ID for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
     <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><input class="grow" id="newWaiterUpi" placeholder="UPI ID for tips (optional)" autocapitalize="off" spellcheck="false" aria-label="Waiter's UPI ID"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
@@ -393,7 +430,7 @@ document.addEventListener("click", async e => {
       const b = writeBatch(db);
       b.set(doc(db, "club/roster"), { players: { [pid]: { name, upi } } }, { merge: true });
       emailsOf(pid).filter(e => e !== email).forEach(e => b.delete(doc(db, "access", e)));
-      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, admin: !!(old && old.admin), off: !!(old && old.off), at: Date.now() });
+      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, role: old && (old.role === "admin" || old.admin) ? "admin" : "player", admin: !!(old && old.admin), off: !!(old && old.off), at: Date.now() });
       await b.commit();
       const parts = [];
       if (was.name !== name) parts.push(`name → ${name}`);
@@ -444,7 +481,7 @@ document.addEventListener("click", async e => {
       if (email && S.access[email]) { toast(`That email is already used by ${(S.roster.players[S.access[email].pid] || {}).name || "another player"}.`); return; }
       const id = uid(), b = writeBatch(db);
       b.set(doc(db, "club/roster"), { players: { [id]: { name: n, order: Date.now() } } }, { merge: true });
-      if (email) b.set(doc(db, "access", email), { pid: id, name: n, admin: false, off: false, at: Date.now() });
+      if (email) b.set(doc(db, "access", email), { pid: id, name: n, role: "player", admin: false, off: false, at: Date.now() });
       await b.commit();
       audit("player.add", `Admin added player ${n}${email ? " with a sign-in email" : ""}`, { player: id }); $("#newPlayer").value = ""; $("#newEmail").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
     if (d.saveWaiter) { const r = t.closest("[data-wid]"), name = r.querySelector('[data-f="name"]').value.trim(), ph = waPhone(r.querySelector('[data-f="phone"]').value), upi = r.querySelector('[data-f="upi"]').value.trim();
@@ -473,6 +510,15 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("input", e => { const i = e.target.dataset && e.target.dataset.mi; if (i !== undefined && S.menu) S.menu[Number(i)].name = e.target.value; });
 document.addEventListener("change", async e => {
+  if (e.target.dataset && e.target.dataset.role) {
+    const email = e.target.dataset.role, a = S.access[email], r = e.target.value; if (!a) return;
+    const name = ((S.roster.players || {})[a.pid] || {}).name || a.name || email, was = roleOf({ email, ...a });
+    if (r === "admin" && !confirm(`Make ${name} an Admin? Admins can change everything in every app except roles and the lockdown.`)) { render(); return; }
+    try { await setDoc(doc(db, "access", email), { role: r === "admin" ? "admin" : "player", admin: r === "admin", off: r === "paused" }, { merge: true });
+      audit("access.role", `${ME.name || "Admin"} changed ${name}'s role: ${ROLE_NAME[was]} → ${ROLE_NAME[r]}`, { email, from: was, to: r }); toast(`${name} is now ${ROLE_NAME[r] === "Admin" ? "an Admin" : ROLE_NAME[r] === "Paused" ? "paused" : "a Player"}`); }
+    catch (err) { failed(err); render(); }
+    return;
+  }
   const id = e.target.dataset && e.target.dataset.photo; if (!id) return;
   const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
   toast("Saving photo…");

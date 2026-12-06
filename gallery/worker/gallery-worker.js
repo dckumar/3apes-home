@@ -1,11 +1,12 @@
 // 3apes.club gallery service: a Cloudflare Worker in front of the club's R2 bucket.
 //   GET    /list                 every photo and video, newest first, plus total bytes   (signed-in club player)
-//   PUT    /up/:id/thumb         small JPEG preview                                      (signed-in club player)
-//   PUT    /up/:id/media         the photo or video itself, credited to the signed-in player
+//   PUT    /up/:id/thumb         small JPEG preview                                      (admin only, since 2026-12-06)
+//   PUT    /up/:id/media         the photo or video itself, credited to the admin (admin only)
 //   GET    /f/media/:file        serve a file (supports Range for video; ?dl=1 downloads)
 //   GET    /f/thumbs/:id.jpg     serve a preview
 //   DELETE /item/:id             admin only
-//   PUT    /fav/:id              {on:true|false} favourite a photo for the signed-in player
+//   PUT    /fav/:id              {on:true|false} favourite a photo (admin only)
+// View only: players can list and look; every change is the admin's (Super Admin uid, or role "admin" on the club list).
 // While the club lock is on (Firestore club/lock = { on: true }, a switch in Admin), every call
 // except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
 // list (Firestore access/{email}). With the lock off, a roster player id in X-By-Id is enough, as before. The Worker asks Firestore for that player's own access entry with
@@ -16,7 +17,6 @@
 
 const PROJECT = "apes-club";
 const ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"];
-const ADMIN_EMAILS = ["admin@3apes.club"];
 const ORIGINS = ["https://3apes.club", "https://www.3apes.club"];
 const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/`;
 const JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -67,14 +67,9 @@ export default {
         return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
       }
 
-      let who = await member(req.headers.get("Authorization") || "");
-      if (!who) {
-        if (await lockOn()) return fail("Sign in on 3apes.club with an email on the club list", 401);
-        // Lock off: the old honour system, a roster player picked on the phone.
-        const byId = req.headers.get("X-By-Id") || "";
-        const names = await rosterNames("");
-        who = /^[A-Za-z0-9_-]{1,40}$/.test(byId) && names.get(byId) ? { pid: byId, name: names.get(byId), admin: false, token: "" } : { pid: "", name: "", admin: false, token: "" };
-      }
+      const who = await member(req.headers.get("Authorization") || "");
+      if (!who) return fail("Sign in on 3apes.club with an email on the club list", 401);
+      if (req.method !== "GET" && !who.admin) return fail("View only. Only the admin can add or change photos.", 403);
 
       if (req.method === "GET" && path === "/list") {
         const items = []; let bytes = 0, cursor;
@@ -109,8 +104,8 @@ export default {
         const [, id, part] = m;
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
-        const byId = who.pid, byName = (await rosterNames(who.token)).get(byId) || who.name || "";
-        if (!byId) return fail("Pick your name on 3apes.club first", 403);
+        const byId = who.pid || "admin", byName = (await rosterNames(who.token)).get(who.pid) || who.name || "Admin";
+        if (part === "media" && (await env.BUCKET.list({ prefix: `media/${id}.` })).objects.length) return fail("That photo already exists", 409);
         const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
         const len = +req.headers.get("Content-Length") || 0;
         if (!len) return fail("Empty file");
@@ -138,8 +133,8 @@ export default {
       if (req.method === "PUT" && (m = path.match(/^\/fav\/([a-z0-9-]+)$/))) {
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Only from 3apes.club", 403);
-        const byId = who.pid;
-        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Pick your name on 3apes.club first", 403);
+        const byId = who.pid || "admin";
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Bad player", 403);
         const on = !!((await req.json().catch(() => ({}))).on);
         const key = `favs/${byId}.json`, cur = await env.BUCKET.get(key);
         let ids = cur ? await cur.json().catch(() => []) : [];
@@ -177,10 +172,11 @@ async function member(auth) {
     if (!r.ok && r.status !== 403 && r.status !== 404 && r.status !== 401) throw new Error("Couldn't check the club list (" + r.status + ")");
     if (r.ok) {
       const f = (await r.json()).fields || {};
-      if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "", admin: !!(f.admin && f.admin.booleanValue), token: tok };
+      if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "", admin: ((f.role || {}).stringValue === "admin") || !!(f.admin && f.admin.booleanValue), token: tok };
     }
   }
   // The original admin password login may have no list entry: allow it to delete, after checking Google's signature.
+  if (who && !who.admin && ADMIN_UIDS.includes(body.user_id || body.sub) && (await verifyAdmin(auth))) who.admin = true;
   if (!who && (await verifyAdmin(auth))) who = { pid: "", name: "Admin", admin: true, token: tok };
   if (memberCache.size > 500) memberCache.clear();
   memberCache.set(tok, { until: Date.now() + 5 * 60 * 1000, who });
@@ -215,7 +211,7 @@ async function verifyAdmin(auth) {
   if (head.alg !== "RS256") return null;
   const now = Math.floor(Date.now() / 1000);
   if (body.aud !== PROJECT || body.iss !== `https://securetoken.google.com/${PROJECT}` || !(body.exp > now) || !(body.iat <= now + 300) || !body.sub) return null;
-  if (!ADMIN_UIDS.includes(body.sub) && !(body.email_verified !== false && ADMIN_EMAILS.includes(body.email))) return null;
+  if (!ADMIN_UIDS.includes(body.sub)) return null;
   if (!jwksCache.keys || Date.now() - jwksCache.at > 3600 * 1000) { jwksCache = { at: Date.now(), keys: (await (await fetch(JWKS)).json()).keys || [] }; }
   const jwk = jwksCache.keys.find(k => k.kid === head.kid); if (!jwk) return null;
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);

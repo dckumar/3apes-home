@@ -148,6 +148,7 @@ const renderSolo = () => {
   box.innerHTML = '<div class="who"><span class="av">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + '</b><span class="st">' +
     (h ? "Checked in at " + timeLong(h.at) : "Not checked in yet") + '</span></div></div>' +
     '<button type="button" class="big" id="tap"' + (busy ? " disabled" : "") + ">" + (h ? "Check out" : "Check in") + "</button>";
+  if (!(G && G.admin)) return; // view only
   $("#tap").onclick = async () => { busy = true; render(); await mark(me, !here[me]); busy = false; render(); };
 };
 
@@ -170,12 +171,12 @@ const mark = async (id, on) => {
 };
 
 if (SOLO) {
-  $("#sub").textContent = "Check in when you reach the court. Check out if you leave. The list clears at 9:30 AM.";
+  $("#sub").textContent = "See whether you're checked in today. The admin checks players in and out. The list clears at 9:30 AM.";
   $("#grid").hidden = true; $("#solo").hidden = false; $("#solo").innerHTML = '<div class="state" style="padding:16px 4px">Loading…</div>';
   $("#solo").insertAdjacentHTML("afterend", '<p class="hint">Only the admin sees everyone\'s names.</p>');
 }
 $("#grid").addEventListener("click", e => {
-  const b = e.target.closest(".p"); if (!b) return;
+  const b = e.target.closest(".p"); if (!b || !(G && G.admin)) return;
   mark(b.dataset.id, !here[b.dataset.id]);
 });
 

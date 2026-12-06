@@ -437,6 +437,7 @@ window.APES_ME = {
   function decide(on) {
     var it = queue[0], c = stack.querySelector(".pc.top"); if (!it || !c || busy) return;
     if (!me()) { toastless(); return; }
+    if (on && document.documentElement.classList.contains("apes-view")) on = false; // view only: players look, only admins favourite
     busy = true; markSeen(it.id);
     if (on) {
       it.favs = (it.favs || []).concat(me());

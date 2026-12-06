@@ -631,7 +631,7 @@ async function connect(t) {
     await gathered(pc);
     if (t.pc !== pc) return;
     const ref = doc(db, "live", t.court, "peers", pid);
-    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: myName() || device });
+    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: myName() || device, vuid: ((window.APES_AUTH && APES_AUTH.user()) || {}).uid || "" });
     if (t.pc !== pc) return;
     t.unsub = onSnapshot(ref, s => {
       if (t.pc !== pc) return;
@@ -821,6 +821,7 @@ function camName(d, list) {
 const isUsb = (d, list) => camName(d, list).startsWith("USB camera");
 
 async function startStream(court) {
+  if (!(ME && ME.admin)) { $("#sheet").hidden = true; toast("Only the admin can stream a court."); return; }
   if (liveOff) { $("#sheet").hidden = true; toast("Live courts is switched off."); return; }
   if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startStream(court), { canClose: true, note: "Your name shows on the court's screen." }); return; }
   if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("This browser can't stream. Try Chrome on Android or Safari on iPhone."); return; }

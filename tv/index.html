@@ -265,7 +265,7 @@ async function connect(t) {
     await gathered(pc);
     if (t.pc !== pc) return;
     const ref = doc(db, "live", t.court, "peers", pid);
-    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: "TV" });
+    await setDoc(ref, { sid: t.sid, offer: pc.localDescription.sdp, at: Date.now(), who: "TV", vuid: (auth.currentUser || {}).uid || "" });
     if (t.pc !== pc) return;
     t.unsub = onSnapshot(ref, s => {
       if (t.pc !== pc) return;
