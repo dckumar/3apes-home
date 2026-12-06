@@ -76,8 +76,8 @@ body.pointer{cursor:default}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, collection, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, collection, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
@@ -107,10 +107,15 @@ const user = () => new Promise((res, rej) => {
   const off = onAuthStateChanged(auth, u => { off(); if (u) return res(u); signInAnonymously(auth).then(c => res(c.user), rej); });
 });
 // -> "ok" | "wrong" | "setup" | "net"
+// Zero trust: each sign-in may file ONE fingerprint, right or wrong, and can't change it. So a wrong guess (or a password
+// the admin has since changed) signs this TV out, and the next try starts a fresh sign-in.
 async function claim(key) {
   let u; try { u = await user(); } catch (e) { console.error(e); return e && /operation-not-allowed|admin-restricted/.test(e.code || "") ? "setup" : "net"; }
-  try { await setDoc(doc(db, "tvsessions", u.uid), { key, at: Date.now() }); return "ok"; }
-  catch (e) { console.error(e); return e && e.code === "permission-denied" ? "wrong" : "net"; }
+  let mine = null; try { const s = await getDoc(doc(db, "tvsessions", u.uid)); mine = s.exists() ? s.data().key : null; } catch (e) { return "net"; }
+  if (mine && mine !== key) { await signOut(auth).catch(() => {}); try { u = await user(); } catch (e) { return "net"; } mine = null; }
+  if (!mine) { try { await setDoc(doc(db, "tvsessions", u.uid), { key, at: Date.now() }); } catch (e) { console.error(e); return e && e.code === "permission-denied" ? "wrong" : "net"; } }
+  try { await getDoc(doc(db, "live", "c1")); return "ok"; } // only a TV with the current password may read the cameras
+  catch (e) { if (e && e.code === "permission-denied") { await signOut(auth).catch(() => {}); return "wrong"; } return "net"; }
 }
 function showLock(msg) {
   stopAll(); $("#stage").hidden = true; $("#lock").hidden = false; $("#err").textContent = msg || ""; $("#go").disabled = false;

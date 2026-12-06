@@ -235,10 +235,12 @@
     var day = new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10), key = "apes.visit." + (page || "home");
     if (ls.get(key) === day + me.pid) return;
     var str = function (v) { return { stringValue: String(v) }; };
-    rawFetch(DOCS + "audit", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+    // Fixed id: one line per player, page and (UTC) day; the rules refuse any other id from a view-only player.
+    var u = new Date(), id = "si_" + me.pid + "_" + (page || "home") + "_" + u.getUTCFullYear() + "-" + (u.getUTCMonth() + 1) + "-" + u.getUTCDate();
+    rawFetch(DOCS + "audit?documentId=" + encodeURIComponent(id), { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
       body: JSON.stringify({ fields: { app: str("signin"), action: str("visit"), page: str(page || "home"), text: str((me.name || "A player") + " opened " + PAGES[page]),
         at: { integerValue: String(Date.now()) }, by: str(me.name || ""), byId: str(me.pid) } }) })
-      .then(function (r) { if (r.ok) ls.set(key, day + me.pid); }).catch(function () {});
+      .then(function (r) { if (r.ok || r.status === 409) ls.set(key, day + me.pid); }).catch(function () {});
   }
   // Lock off and this phone isn't signed in (or isn't on the list): carry on as before, quietly.
   function openDoor() { if (settled) return; settled = true; closeScreen(); resolve(null); }

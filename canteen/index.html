@@ -816,7 +816,7 @@ db.doc("tiffin/settings").onSnapshot(s => {
 }, e => setStatus("Could not load settings."));
 db.collection("dishpics").onSnapshot(s => { S.pics = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); }, e => console.warn("dish photos", e));
 db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
-  e => { S.auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; if (S.tab === "setup") render(); });
+  e => { S.auditErr = e && e.code === "permission-denied" ? "History is for the admin only." : "Couldn't load history."; if (S.tab === "setup") render(); });
 db.doc("club/roster").onSnapshot(s => {
   S.roster = s.exists ? s.data() : {};
   ready();

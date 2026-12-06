@@ -21,6 +21,11 @@ service cloud.firestore {
     // May this caller do action a? Super Admin always; otherwise the role on their club-list entry must allow it.
     function can(a) { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
       && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).get(a, false) == true); }
+    // Staff = any role with at least one action ticked (or the Super Admin). Only staff read the history log.
+    function staff() { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
+      && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).values().hasAny([true])); }
+    function today() { return string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()); }
+    function noEmail(d) { return !(d.get('by', '') is string) || !d.get('by', '').matches('.*@.*'); }
     function myPid() { return onList() ? myAccess().get('pid', '') : ''; }
     function keysChanged() { return request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys(); }
     function lockOn() { return exists(/databases/$(database)/documents/club/lock)
@@ -43,21 +48,31 @@ service cloud.firestore {
 
     // TV password fingerprint (SHA-256, never the password): only an admin can read or set it.
     match /tvkey/{id} { allow read, delete: if id == "main" && can('tv.manage');
-      allow create, update: if id == "main" && can('tv.manage') && request.resource.data.key is string && request.resource.data.key.size() == 64; }
+      allow create, update: if id == "main" && can('tv.manage') && request.resource.data.key is string && request.resource.data.key.size() == 64 && noEmail(request.resource.data); }
     // One doc per TV. A TV may only write its own, and only with the admin's current fingerprint.
+    // Zero trust: ONE guess per sign-in. The TV files its fingerprint once (no update, no delete of its own), right or wrong;
+    // tvOk() then decides. Another guess needs a brand-new anonymous sign-in, which Firebase Auth throttles per address.
     match /tvsessions/{uid} { allow get: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.key is string
-        && exists(/databases/$(database)/documents/tvkey/main) && request.resource.data.key == get(/databases/$(database)/documents/tvkey/main).data.key;
-      allow delete: if can('tv.manage') || (request.auth != null && request.auth.uid == uid); }
+      allow create: if request.auth != null && request.auth.uid == uid && request.resource.data.key is string && request.resource.data.key.size() == 64
+        && request.resource.data.keys().hasOnly(['key', 'at']);
+      allow update: if false;
+      allow delete: if can('tv.manage'); }
 
     // Who may sign in. A player can read only their own entry. players.manage may add, edit, pause or remove plain players;
     // only the Super Admin gives anyone another role.
     match /access/{email} {
-      allow get: if (signedIn() && email == myEmail() && !superOnly()) || can('players.manage');
+      // A player reads only their own entry, and only once Google or the email link has proved the address is theirs.
+      allow get: if (signedIn() && request.auth.token.email_verified == true && email == myEmail() && !superOnly()) || can('players.manage');
       allow list: if can('players.manage');
-      allow create, update: if request.resource.data.pid is string && email == email.lower() && request.resource.data.get('role', 'player') is string
-        && (isSuper() || (can('players.manage') && roleOf(request.resource.data) == 'player' && (resource == null || roleOf(resource.data) == 'player')
-          && email != myEmail()));
+      // players.manage (zero trust): may give an email only to a player added in the same save (so never someone's
+      // existing player id, such as the Super Admin's), and may otherwise only pause or allow plain players.
+      allow create: if request.resource.data.pid is string && email == email.lower() && request.resource.data.get('role', 'player') is string
+        && (isSuper() || (can('players.manage') && roleOf(request.resource.data) == 'player' && email != myEmail()
+          && !(request.resource.data.pid in get(/databases/$(database)/documents/club/roster).data.get('players', {}))
+          && (request.resource.data.pid in getAfter(/databases/$(database)/documents/club/roster).data.get('players', {}))));
+      allow update: if request.resource.data.pid is string && request.resource.data.get('role', 'player') is string
+        && (isSuper() || (can('players.manage') && roleOf(resource.data) == 'player' && email != myEmail()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['off', 'at'])));
       allow delete: if isSuper() || (can('players.manage') && roleOf(resource.data) == 'player' && email != myEmail());
     }
 
@@ -85,16 +100,28 @@ service cloud.firestore {
     // club/live (the Live courts on/off switch) is readable by everyone so the home page can hide the card.
     // club/roles (the role map) is readable by every player so each app knows what to show; only the Super Admin edits it.
     match /club/{id} { allow read: if id == "lock" || id == "live" || player();
-      allow write: if (id == "roster" && can('players.manage')) || (id == "lock" && isSuper() && request.resource.data.on is bool)
-        || (id == "live" && isSuper() && request.resource.data.on is bool)
+      // roster: the Super Admin edits anything; players.manage may only ADD new players (no renames, UPI IDs or removals).
+      allow write: if (id == "roster" && (isSuper() || (can('players.manage') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+          && request.resource.data.players.diff(resource.data.players).changedKeys().size() == 0
+          && request.resource.data.players.diff(resource.data.players).removedKeys().size() == 0)))
+        // lock and live are public (the sign-in screen reads them), so they must never carry an email
+        || (id == "lock" && isSuper() && request.resource.data.on is bool && noEmail(request.resource.data))
+        || (id == "live" && isSuper() && request.resource.data.on is bool && noEmail(request.resource.data))
         || (id == "roles" && isSuper() && request.resource.data.roles is map); }
 
     // Audit log for every app: add-only, never edited or deleted. Each line is signed with the writer's own player id
     // and stamped within 10 minutes of now.
-    match /audit/{id} { allow read: if player(); allow update, delete: if false;
+    // Zero trust: only staff read it (it records who changed what). A view-only player may add just ONE line per app per
+    // day, "<name> opened <app>", under the fixed id si_<their id>_<page>_<date>, so they can neither forge history nor flood it.
+    // Staff lines are signed with their own player id.
+    match /audit/{id} { allow read: if staff(); allow update, delete: if false;
       allow create: if player() && request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string
-        && math.abs(request.resource.data.at - request.time.toMillis()) < 600000
-        && (isSuper() || request.resource.data.get('byId', '') == myPid()); }
+        && request.resource.data.text.size() <= 300 && math.abs(request.resource.data.at - request.time.toMillis()) < 600000
+        && request.resource.data.keys().hasOnly(['app', 'action', 'page', 'text', 'at', 'by', 'byId', 'device', 'deviceId', 'data'])
+        && (isSuper() || (myPid() != '' && request.resource.data.get('byId', '') == myPid() && (
+          (request.resource.data.app == 'signin' && request.resource.data.get('action', '') == 'visit'
+            && id.matches('si_' + myPid() + '_(home|here|shuttle|canteen|gallery|live|wins)_' + today()))
+          || (request.resource.data.app != 'signin' && staff())))); }
 
     // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Needs here.checkin.
     match /here/{date} { allow read: if player(); allow delete: if false;
@@ -120,7 +147,7 @@ service cloud.firestore {
       match /peers/{pid} { allow read: if player() || tvOk();
         allow delete: if can('live.stream') || (request.auth != null && resource.data.get('vuid', '') == request.auth.uid);
         allow create, update: if (can('live.stream') || ((player() || tvOk()) && request.resource.data.get('vuid', '') == request.auth.uid
-            && (resource == null || (resource.data.get('vuid', '') == request.auth.uid && !('answer' in request.resource.data.diff(resource.data).affectedKeys())))))
+            && ((resource == null && !('answer' in request.resource.data)) || (resource != null && resource.data.get('vuid', '') == request.auth.uid && !('answer' in request.resource.data.diff(resource.data).affectedKeys())))))
           && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
     }

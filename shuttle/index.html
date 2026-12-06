@@ -1186,7 +1186,7 @@ window.APES_ME = {
     settingsRef = db.doc(SETTINGS); gamesCol = db.collection("games"); paysCol = db.collection("payments");
     auditCol = db.collection("audit");
     if (auditCol.recent) auditCol.recent("at", 200, s => { auditDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); auditErr = ""; renderAudit(); },
-      e => { auditErr = e && e.code === "permission-denied" ? "History isn't switched on in the database yet." : "Couldn't load history."; renderAudit(); });
+      e => { auditErr = e && e.code === "permission-denied" ? "History is for the admin only." : "Couldn't load history."; renderAudit(); });
     rosterRef = db.doc("club/roster");
     rosterRef.onSnapshot(snap => {
       rosterLive = snap.exists; roster = snap.exists && isObj((snap.data() || {}).players) ? snap.data().players : {};

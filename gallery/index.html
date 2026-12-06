@@ -386,8 +386,9 @@ function dur(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + Stri
 function gb(b) { return b >= 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB"; }
 // Clips are one-minute videos saved from Live courts by the red Clip button (cam metadata "Live clip Camera N").
 function isClip(it) { return it.kind === "video" && /^Live clip/.test(it.cam || ""); }
-function thumb(it) { return API + "/f/thumbs/" + it.id + ".jpg"; }
-function full(it) { return API + "/f/media/" + it.file; }
+// File links are signed by the gallery service and stop working after a day or two (it.t).
+function thumb(it) { return API + "/f/thumbs/" + it.id + ".jpg?t=" + encodeURIComponent(it.t || ""); }
+function full(it) { return API + "/f/media/" + it.file + "?t=" + encodeURIComponent(it.t || ""); }
 function nameOf(id) { var p = S.people.filter(function (x) { return x.id === id; })[0]; return p ? p.name : ""; }
 function device() { var u = navigator.userAgent; return /iPad/.test(u) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; }
 function audit(action, text, data) {
@@ -477,7 +478,7 @@ function openViewer(i, from) {
   var vd = it.kind === "video" ? " · " + dur(it.dur) : "";
   S.whenTxt = dmy(when(it)) + vd;
   paintFav(it);
-  $("#vSave").href = full(it) + "?dl=1";
+  $("#vSave").href = full(it) + "&dl=1";
   $("#vDel").hidden = !S.admin;
   $("#viewer").hidden = false; document.body.style.overflow = "hidden";
   if (location.hash !== "#" + it.id) history.replaceState(null, "", "#" + it.id);
