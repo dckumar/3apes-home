@@ -585,6 +585,7 @@ window.APES_ME = {
   const pill = r => { const s = statusOf(r); return s ? el("span", { class: "pill " + s[0], text: s[1] }) : null; };
 
   function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ raw, gameDocs, payDocs })); } catch (e) {} }
+  const superMe = () => !!(window.APES_AUTH && (APES_AUTH.me() || {}).super);
   function status(t) { $("sync").textContent = t; }
   function fail(e) {
     status(e && e.code === "permission-denied" ? "The database refused the change. Check the Firestore rules." : "Could not save. Check your connection.");
@@ -642,7 +643,7 @@ window.APES_ME = {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderAudit(); });
   function renderAudit() {
     { const me0 = whoGet(); $("meChip").textContent = me0 && allPlayers()[me0] ? nameOf(me0) : "Pick your name"; }
-    const w = $("auditWho"), me = whoGet(), signed = !!(window.APES_AUTH && APES_AUTH.me()); w.disabled = signed;
+    const w = $("auditWho"), me = whoGet(), signed = !!(window.APES_AUTH && APES_AUTH.me()); w.disabled = signed; $("whoSave").hidden = signed;
     const n = me && allPlayers()[me] ? nameOf(me) : "";
     $("whoHint").textContent = whoDirty ? "Tap Save to keep this choice." : n ? (signed ? `You're signed in as ${n}, so changes from this phone are recorded as ${n}.` : `Changes from this phone are recorded as ${n}.`) : "Pick your name and tap Save, so your changes show who made them.";
     if (!whoDirty && document.activeElement !== w) w.replaceChildren(el("option", { value: "", text: "Not set" }),
@@ -955,6 +956,7 @@ window.APES_ME = {
         : "That doesn't look like a UPI ID. It should look like name@bank, for example 9876543210@okaxis.";
     }
     const sel = $("buyer"); sel.replaceChildren(el("option", { value: "", text: "Pick a player" }));
+    sel.disabled = !(window.APES_AUTH && APES_AUTH.can("shuttle.box")); sel.title = sel.disabled ? "Set in Admin" : "";
     ps.forEach(p => { const o = el("option", { value: p.id, text: p.name }); if (p.id === c.buyer) o.selected = true; sel.append(o); });
     const pc = $("playerChips"); pc.replaceChildren();
     if (!ps.length) pc.append(el("p", { class: "empty", text: "No players yet. The admin adds them in Admin." }));
@@ -1113,7 +1115,7 @@ window.APES_ME = {
     $("newName").focus();
   });
   $("logBtn").addEventListener("click", logGame);
-  $("buyer").addEventListener("change", e => { const was = boxInfo(box()).buyer;
+  $("buyer").addEventListener("change", e => { if (!(window.APES_AUTH && APES_AUTH.can("shuttle.box"))) { render(); return; } const was = boxInfo(box()).buyer;
     audit("box.buyer", `Buyer of box ${box()}: ${was ? nameOf(was) : "none"} → ${e.target.value ? nameOf(e.target.value) : "none"}`, { box: box(), before: was, after: e.target.value });
     patchSettings(setBox({ buyer: e.target.value })); });
   $("upi").addEventListener("input", () => { upiDirty = true; upiSaved = false; render(); });
@@ -1134,7 +1136,7 @@ window.APES_ME = {
       .catch(() => { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Text selected, copy it"; });
   });
 
-  $("exportBtn").addEventListener("click", () => {
+  $("exportBtn").addEventListener("click", () => { if (!superMe()) { $("backupMsg").textContent = "Backups are for the Super Admin only."; return; }
     const data = { app: "shuttle-split", version: 1, exportedAt: new Date().toISOString(), settings: raw,
       games: gameDocs.map(({ id, p, at, box }) => ({ id, p, at, box })), payments: payDocs.map(({ id, player, amount, at, box, due, by, byId }) => ({ id, player, amount, at, box, due, by, byId })) };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -1145,6 +1147,7 @@ window.APES_ME = {
   });
   $("importFile").addEventListener("change", async e => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    if (!superMe()) { $("backupMsg").textContent = "Backups are for the Super Admin only."; return; }
     try {
       const d = JSON.parse(await f.text());
       if (!d || d.app !== "shuttle-split" || !isObj(d.settings)) throw new Error("not a Shuttle Split backup");

@@ -51,11 +51,15 @@
       return a[3].map(function (q) { return c + q; }).join(",") + "{display:none!important}"; }).join("") +
     "html.apes-no-canteen-paid [data-paid],html.apes-no-shuttle-box #buyer,html.apes-no-here-checkin #grid .p{pointer-events:none}";
   try { var vs = document.createElement("style"); vs.textContent = VIEW_CSS; document.head.appendChild(vs); } catch (e) {}
+  // Super Admin only, whatever the role's ticks: Shuttle backup save/load (the file holds everyone's payments).
+  var SUPER_ONLY = ['section[aria-labelledby="h-backup"]'];
+  try { var ss = document.createElement("style"); ss.textContent = SUPER_ONLY.map(function (q) { return "html.apes-not-super " + q; }).join(",") + "{display:none!important}"; document.head.appendChild(ss); } catch (e) {}
   var canDo = function (me, a) { return !!(me && (me.super || (me.can && me.can[a]))); };
   var setView = function (me) {
     var h = document.documentElement, any = false;
     ACTIONS.forEach(function (a) { var ok = canDo(me, a[0]); any = any || ok; h.classList.toggle("apes-no-" + a[0].replace(".", "-"), !ok); });
     h.classList.toggle("apes-view", !any);
+    h.classList.toggle("apes-not-super", !(me && me.super));
   };
   setView(null);
   var OLD_ME = window.APES_ME || null; // the pre-sign-in name picker, used while the lock is off
@@ -71,8 +75,12 @@
   // Only honoured for the Super Admin's own sign-in; anyone else has it cleared.
   var VIEWAS = (function () { try { return opts.admin ? "" : localStorage.getItem("apes.viewas") || ""; } catch (e) { return ""; } })();
   var isWrite = function (u, method) { method = String(method || "GET").toUpperCase();
-    if (/google\.firestore\.v1\.Firestore\/Write\//.test(u) || /documents:(commit|batchWrite)/.test(u)) return true;
-    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && (u.indexOf("firestore.googleapis.com") >= 0 || u.indexOf(GALLERY) === 0); };
+    if (u.indexOf("firestore.googleapis.com") >= 0) {
+      if (/google\.firestore\.v1\.Firestore\//.test(u)) return /Firestore\/Write\//.test(u); // SDK: Listen = reads (POST too), Write = saves
+      if (/documents:(commit|batchWrite)/.test(u)) return true;
+      if (/documents(\/[^?]*)?:(runQuery|batchGet|runAggregationQuery|listen)/.test(u)) return false; // REST reads that POST
+    } else if (u.indexOf(GALLERY) !== 0) return false;
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS"; };
   var viewToast = function () { try { var t = document.getElementById("apesViewToast"); if (!t) return; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(function () { t.hidden = true; }, 2200); } catch (e) {} };
   if (VIEWAS) {
     var xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
