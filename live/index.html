@@ -821,7 +821,7 @@ function camName(d, list) {
 const isUsb = (d, list) => camName(d, list).startsWith("USB camera");
 
 async function startStream(court) {
-  if (!(ME && ME.admin)) { $("#sheet").hidden = true; toast("Only the admin can stream a court."); return; }
+  if (!(window.APES_AUTH && APES_AUTH.can("live.stream"))) { $("#sheet").hidden = true; toast("Your role can't stream a court. Ask the admin."); return; }
   if (liveOff) { $("#sheet").hidden = true; toast("Live courts is switched off."); return; }
   if (!APES_ME.get() && people.length) { APES_ME.ask(people, () => startStream(court), { canClose: true, note: "Your name shows on the court's screen." }); return; }
   if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("This browser can't stream. Try Chrome on Android or Safari on iPhone."); return; }

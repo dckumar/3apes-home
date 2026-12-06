@@ -24,20 +24,39 @@
   var ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"]; // the original admin password login
   var LOGO = "https://3apes.club/icons/icon-192.png";
   var opts = window.APES_GATE_OPTS || {};
-  // View only: every club player can look; only admins (role "admin" on the club list, or the Super Admin) can change anything.
-  // html.apes-view hides every editing control on every page until this phone is confirmed as an admin.
-  var VIEW_CSS = [
-    // Shuttle
-    'section[aria-labelledby="h-game"]', "#newBoxSec", "#countWrap .qty button", "#games .end", "#toastUndo", "#upiForm", "#addForm",
-    'section[aria-labelledby="h-new"]', "#meChip",
-    // Canteen
-    "#action", "#view .step", "label.f:has(#note)", "#cancel", "[data-share]", "[data-unshare]", "#share", ".wsel", "[data-reopen]", "#toggleClose", 'a[data-tab="setup"]', 'a[data-tab="menu"]', "#meBtn",
-    // Who's playing, Gallery, Live, home gallery deck
-    "#tap", "#add", ".decide", "#goStream", "#camClip", ".clip", "#galFav", "#galSkip"
-  ].map(function (q) { return "html.apes-view " + q; }).join(",") + "{display:none!important}" +
-    "html.apes-view [data-paid],html.apes-view #buyer,html.apes-view #grid .p{pointer-events:none}";
+  // Roles (Admin > Roles & access): club/roles = { roles: { roleId: { name, can: { action: true } } } }, one role per email
+  // (access/{email}.role). Every player on the list can look; each action below needs a role that allows it.
+  // The Super Admin (Chethan's login) can always do everything; roles, the lockdown and the Live switch are his alone.
+  // html.apes-no-<action> hides that action's controls on every page (until this phone's role is known, all are hidden).
+  var ACTIONS = [
+    ["shuttle.log", "Shuttle", "Log, edit or delete shuttles", ['section[aria-labelledby="h-game"]', "#games .end", "#toastUndo"]],
+    ["shuttle.quarters", "Shuttle", "Add or remove \u00bc shuttle counts", ["#countWrap .qty button"]],
+    ["shuttle.box", "Shuttle", "Pick the box buyer, start a new box, set its price", ["#newBoxSec", 'section[aria-labelledby="h-new"]', "#upiForm"]],
+    ["shuttle.pay", "Shuttle", "Record and undo payments", []],
+    ["canteen.order", "Canteen", "Place, change or cancel food orders", ["#action", "#view .step", "label.f:has(#note)", "#cancel", "[data-share]", "[data-unshare]"]],
+    ["canteen.kot", "Canteen", "Send KOTs, close or reopen the day", ["#share", ".wsel", "[data-reopen]", "#toggleClose"]],
+    ["canteen.paid", "Canteen", "Mark food orders paid", []],
+    ["canteen.menu", "Canteen", "Edit the menu, dish photos and waiters", ['a[data-tab="setup"]', 'a[data-tab="menu"]']],
+    ["here.checkin", "Who's playing", "Check players in and out", ["#tap"]],
+    ["wins.edit", "Wins", "Add wins, open and close months and years", []],
+    ["gallery.upload", "Gallery", "Upload photos and videos (and Live clips)", ["#add", "#camClip", ".clip"]],
+    ["gallery.fav", "Gallery", "Favourite photos", [".decide", "#galFav", "#galSkip"]],
+    ["gallery.delete", "Gallery", "Delete photos and videos", []],
+    ["live.stream", "Live courts", "Stream a court from this phone", ["#goStream"]],
+    ["tv.manage", "Admin", "Set the TV password", []],
+    ["players.manage", "Admin", "Open Admin, add players and emails, pause players", ["#addForm", "#meChip", "#meBtn"]]
+  ];
+  var VIEW_CSS = ACTIONS.filter(function (a) { return a[3].length; }).map(function (a) {
+      var c = "html.apes-no-" + a[0].replace(".", "-") + " ";
+      return a[3].map(function (q) { return c + q; }).join(",") + "{display:none!important}"; }).join("") +
+    "html.apes-no-canteen-paid [data-paid],html.apes-no-shuttle-box #buyer,html.apes-no-here-checkin #grid .p{pointer-events:none}";
   try { var vs = document.createElement("style"); vs.textContent = VIEW_CSS; document.head.appendChild(vs); } catch (e) {}
-  var setView = function (me) { document.documentElement.classList.toggle("apes-view", !(me && me.admin)); };
+  var canDo = function (me, a) { return !!(me && (me.super || (me.can && me.can[a]))); };
+  var setView = function (me) {
+    var h = document.documentElement, any = false;
+    ACTIONS.forEach(function (a) { var ok = canDo(me, a[0]); any = any || ok; h.classList.toggle("apes-no-" + a[0].replace(".", "-"), !ok); });
+    h.classList.toggle("apes-view", !any);
+  };
   setView(null);
   var OLD_ME = window.APES_ME || null; // the pre-sign-in name picker, used while the lock is off
   var ME = null, auth = null, A = null, resolve, linkMode = false, locked = true, settled = false;
@@ -237,10 +256,17 @@
         var f = (d && d.fields) || {}, off = !!(f.off && f.off.booleanValue);
         if ((!d || off) && !(opts.admin && adminUid)) { ME = null; ls.set("apes.gate", null); if (!locked && !opts.admin) return openDoor(); blockedScreen(email, off ? "off" : "none"); return; }
         var pid = (f.pid && f.pid.stringValue) || "";
-        return get("club/roster", t).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (rd) {
+        var json = function (r) { return r.ok ? r.json() : {}; }, none = function () { return {}; };
+        return Promise.all([get("club/roster", t).then(json).catch(none), get("club/roles", t).then(json).catch(none)]).then(function (both) {
+          var rd = both[0], rl = both[1];
           var pl = (((((rd.fields || {}).players || {}).mapValue || {}).fields || {})[pid] || {}).mapValue || {};
           var name = (((pl.fields || {}).name || {}).stringValue) || (pid ? "" : "Admin");
-          var me = { uid: user.uid, email: email, pid: pid, name: name, admin: adminUid || ((f.role || {}).stringValue === "admin") || !!(f.admin && f.admin.booleanValue) };
+          var role = ((f.role || {}).stringValue) || (f.admin && f.admin.booleanValue ? "admin" : "player");
+          var can = {}, rf = ((((((rl.fields || {}).roles || {}).mapValue || {}).fields || {})[role] || {}).mapValue || {}).fields || {};
+          var cf = ((rf.can || {}).mapValue || {}).fields || {};
+          Object.keys(cf).forEach(function (k) { if (cf[k].booleanValue) can[k] = true; });
+          var me = { uid: user.uid, email: email, pid: pid, name: name, role: adminUid ? "super" : role, roleName: adminUid ? "Super Admin" : ((rf.name || {}).stringValue || role),
+            super: adminUid, can: can, admin: adminUid || !!can["players.manage"] };
           if (ME) { ME = me; setView(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
           visit(me, t);
         });
@@ -253,7 +279,9 @@
   }
 
   window.APES_GATE = ready;
-  window.APES_AUTH = { ready: ready, token: token, user: function () { return auth && auth.currentUser; }, me: function () { return ME; }, signOut: signOut, account: accountSheet };
+  window.APES_AUTH = { ready: ready, token: token, user: function () { return auth && auth.currentUser; }, me: function () { return ME; }, signOut: signOut, account: accountSheet,
+    can: function (a) { return canDo(ME, a); } };
+  window.APES_ACTIONS = ACTIONS.map(function (a) { return { id: a[0], app: a[1], label: a[2] }; });
   window.APES_ME = {
     get: function () { return ME ? ME.pid : (!locked && OLD_ME && OLD_ME.get) ? OLD_ME.get() : ""; },
     set: function (id) { if (!ME && !locked && OLD_ME && OLD_ME.set) OLD_ME.set(id); },

@@ -437,7 +437,7 @@ window.APES_ME = {
   function decide(on) {
     var it = queue[0], c = stack.querySelector(".pc.top"); if (!it || !c || busy) return;
     if (!me()) { toastless(); return; }
-    if (on && document.documentElement.classList.contains("apes-view")) on = false; // view only: players look, only admins favourite
+    if (on && !(window.APES_AUTH && APES_AUTH.can("gallery.fav"))) on = false; // role must allow favourites
     busy = true; markSeen(it.id);
     if (on) {
       it.favs = (it.favs || []).concat(me());
@@ -555,7 +555,7 @@ window.APES_CLIPS = function (items) {
         chip.innerHTML = "<i></i>" + on.length + " playing";
         // Signed-in players who aren't admins see only the count; admins see the names.
         var g = window.APES_AUTH && APES_AUTH.me && APES_AUTH.me();
-        if (g && g.pid && !g.admin) {
+        if (g && g.pid && !APES_AUTH.can("here.checkin")) {
           var mine = Object.keys(f).some(function (id) { var v = (f[id].mapValue || {}).fields || {}; return id === g.pid && win(+((v.at || {}).integerValue || (v.at || {}).doubleValue || 0)) === w; });
           txt.textContent = (on.length === 1 ? "1 player is" : on.length + " players are") + " at the court today." + (mine ? " You're checked in." : "");
           txt.hidden = false; box.hidden = true; return;

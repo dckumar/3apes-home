@@ -235,15 +235,17 @@ window.APES_ME = {
 <script type="module">
 import { openDb, setStatus } from "./db.js";
 const GATE = await window.APES_GATE; // signed in as an approved club player (see 3apes.club/gate.js)
-// View only: players can look at the menu and today's orders; only the admin orders, sends KOTs, marks paid or changes anything.
-const VIEW_ONLY = !(GATE && GATE.admin);
+// Each action needs a role that allows it (Admin > Roles & access); the Firestore rules check the same.
+const can = a => !!(window.APES_AUTH && APES_AUTH.can(a));
 document.addEventListener("click", e => {
-  if (!VIEW_ONLY) return;
   const t = e.target.closest("button,a,input,select"); if (!t) return;
-  const d = t.dataset, ids = ["place", "cancel", "share", "shareDone", "toggleClose", "addDish", "saveMenu", "addWaiter", "addPerson", "saveSetup", "meAdd", "pickMe", "switchMe", "meBtn", "waiterSend"];
-  if (d.inc || d.dec || d.share || d.unshare || d.paid || d.reopen || d.del || d.rm || d.rmwaiter || d.snap || d.me || ids.includes(t.id) || (d.tab && d.tab !== "order" && d.tab !== "orders")) {
-    e.preventDefault(); e.stopImmediatePropagation(); setStatus("View only. Ask the admin to order or change anything.");
-  }
+  const d = t.dataset, id = t.id;
+  const need = d.paid ? "canteen.paid"
+    : (d.reopen || ["share", "toggleClose", "waiterSend"].includes(id)) ? "canteen.kot"
+    : (d.del || d.rmwaiter || d.snap || ["addDish", "saveMenu", "addWaiter", "saveSetup"].includes(id) || d.tab === "setup" || d.tab === "menu") ? "canteen.menu"
+    : (d.rm || ["addPerson", "meAdd"].includes(id)) ? "players.manage"
+    : (d.inc || d.dec || d.share || d.unshare || d.me || ["place", "cancel", "shareDone", "pickMe", "switchMe", "meBtn"].includes(id)) ? "canteen.order" : "";
+  if (need && !can(need)) { e.preventDefault(); e.stopImmediatePropagation(); setStatus("Your role can't do that. Ask the admin."); }
 }, true);
 
 // ---------- helpers ----------

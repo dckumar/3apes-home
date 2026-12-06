@@ -153,7 +153,7 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, setDoc, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js); null while the lock is off and nobody is signed in
-const ADMIN = !!(ME && ME.admin);
+const ADMIN = !!(window.APES_AUTH && APES_AUTH.can("wins.edit")); // role allows keeping score (Admin > Roles & access)
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
