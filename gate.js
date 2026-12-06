@@ -29,7 +29,7 @@
   // The Super Admin (Chethan's login) can always do everything; roles, the lockdown and the Live switch are his alone.
   // html.apes-no-<action> hides that action's controls on every page (until this phone's role is known, all are hidden).
   var ACTIONS = [
-    ["shuttle.log", "Shuttle", "Log, edit or delete shuttles", ['section[aria-labelledby="h-game"]', "#games .end", "#toastUndo"]],
+    ["shuttle.log", "Shuttle", "Log, edit or delete shuttles", ['section[aria-labelledby="h-game"]', 'a.primary[href="#log"]', "#games .end", "#toastUndo"]],
     ["shuttle.quarters", "Shuttle", "Add or remove \u00bc shuttle counts", ["#countWrap .qty button"]],
     ["shuttle.box", "Shuttle", "Pick the box buyer, start a new box, set its price", ["#newBoxSec", 'section[aria-labelledby="h-new"]', "#upiForm"]],
     ["shuttle.pay", "Shuttle", "Record and undo payments", []],
@@ -65,8 +65,29 @@
     set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} } };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
+  // ---------- View as (Super Admin testing a role) ----------
+  // Admin > "View as" sets apes.viewas to a role id (or "paused"). Pages then render as that role, and NOTHING is saved:
+  // every write to Firestore (REST or the SDK's Write channel) and the gallery Worker is dropped on this phone.
+  // Only honoured for the Super Admin's own sign-in; anyone else has it cleared.
+  var VIEWAS = (function () { try { return opts.admin ? "" : localStorage.getItem("apes.viewas") || ""; } catch (e) { return ""; } })();
+  var isWrite = function (u, method) { method = String(method || "GET").toUpperCase();
+    if (/google\.firestore\.v1\.Firestore\/Write\//.test(u) || /documents:(commit|batchWrite)/.test(u)) return true;
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && (u.indexOf("firestore.googleapis.com") >= 0 || u.indexOf(GALLERY) === 0); };
+  var viewToast = function () { try { var t = document.getElementById("apesViewToast"); if (!t) return; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(function () { t.hidden = true; }, 2200); } catch (e) {} };
+  if (VIEWAS) {
+    var xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
+    // A blocked SDK write is pointed at an address that fails at once, so the SDK sees a network error (and retries later).
+    XMLHttpRequest.prototype.open = function (m, u) { var a = Array.prototype.slice.call(arguments);
+      if (isWrite(String(u || ""), m)) { this._apesBlock = true; a[1] = "data:text/plain,blocked"; a[0] = "POST"; } return xo.apply(this, a); };
+    XMLHttpRequest.prototype.send = function () { if (this._apesBlock) viewToast(); return xs.apply(this, this._apesBlock ? [] : arguments); };
+  }
+
   // ---------- token on every club API call ----------
-  var rawFetch = window.fetch.bind(window);
+  var rawFetch0 = window.fetch.bind(window);
+  var rawFetch = function (input, init) { var u = typeof input === "string" ? input : (input && input.url) || String(input || "");
+    if (VIEWAS && isWrite(u, (init && init.method) || (typeof input === "object" && input.method))) { viewToast();
+      return Promise.resolve(new Response('{"error":{"message":"View as: nothing is saved"}}', { status: 403, headers: { "Content-Type": "application/json" } })); }
+    return rawFetch0(input, init); };
   var token = function () { return auth && auth.currentUser ? auth.currentUser.getIdToken().catch(function () { return ""; }) : Promise.resolve(""); };
   var needsToken = function (u) { return u.indexOf(DOCS) === 0 || (u.indexOf(GALLERY) === 0 && u.indexOf(GALLERY + "f/") !== 0); };
   window.fetch = function (input, init) {
@@ -198,6 +219,7 @@
         '<button type="button" class="g-go" id="gAgain">Check again</button><button type="button" class="g-gg" id="gOther">Use a different account</button>');
       $g("#gAgain").onclick = function () { location.reload(); };
       $g("#gOther").onclick = function () { signOut(); };
+      if (VIEWAS) { var o = $g("#gOther"); o.textContent = "Exit View as"; o.onclick = exitViewAs; }
     });
   }
   function offlineScreen(retry) {
@@ -215,8 +237,21 @@
   }
 
   // ---------- who is this ----------
+  // The "Viewing as" bar: which role, that nothing is saved, and Exit (back to Admin).
+  function exitViewAs() { ls.set("apes.viewas", null); ls.set("apes.gate", null); location.href = "/admin/#roles"; }
+  function viewBanner(me) {
+    if (!VIEWAS) return;
+    whenBody(function () {
+      var b = document.getElementById("apesViewBar"); if (!b) { b = document.createElement("div"); b.id = "apesViewBar"; document.body.appendChild(b);
+        var st = document.createElement("style"); st.textContent = "#apesViewBar{position:fixed;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:2147482000;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border-radius:999px;background:#7A2E1F;color:#fff;font:500 13px/1.2 Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:calc(100% - 16px)}#apesViewBar b{font-weight:700}#apesViewBar button{min-height:32px;padding:0 12px;border:0;border-radius:999px;background:#fff;color:#7A2E1F;font:700 13px Inter,system-ui,sans-serif;cursor:pointer}#apesViewToast{position:fixed;left:50%;transform:translateX(-50%);top:calc(50px + env(safe-area-inset-top));z-index:2147482001;background:#1C2420;color:#fff;padding:10px 16px;border-radius:12px;font:500 14px Inter,system-ui,sans-serif}";
+        document.head.appendChild(st);
+        var t = document.createElement("div"); t.id = "apesViewToast"; t.hidden = true; t.textContent = "View as: nothing is saved"; document.body.appendChild(t); }
+      b.innerHTML = "<span>Viewing as <b>" + esc(me && me.roleName || "Paused") + "</b> \u00b7 not saved</span><button type=\"button\">Exit</button>";
+      b.querySelector("button").onclick = exitViewAs;
+    });
+  }
   function done(me) {
-    ME = me; settled = true; setView(me);
+    ME = me; settled = true; setView(me); viewBanner(me);
     ls.set("apes.gate", JSON.stringify(me));
     closeScreen();
     resolve(me);
@@ -269,8 +304,15 @@
           Object.keys(cf).forEach(function (k) { if (cf[k].booleanValue) can[k] = true; });
           var me = { uid: user.uid, email: email, pid: pid, name: name, role: adminUid ? "super" : role, roleName: adminUid ? "Super Admin" : ((rf.name || {}).stringValue || role),
             super: adminUid, can: can, admin: adminUid || !!can["players.manage"] };
-          if (ME) { ME = me; setView(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
-          visit(me, t);
+          if (VIEWAS && !adminUid) { ls.set("apes.viewas", null); location.reload(); return; }
+          if (VIEWAS && adminUid) {
+            if (VIEWAS === "paused") { ME = null; ls.set("apes.gate", null); blockedScreen(email, "off"); return; }
+            var vf = ((((((rl.fields || {}).roles || {}).mapValue || {}).fields || {})[VIEWAS] || {}).mapValue || {}).fields || {}, vc = {};
+            var vcf = ((vf.can || {}).mapValue || {}).fields || {}; Object.keys(vcf).forEach(function (k) { if (vcf[k].booleanValue) vc[k] = true; });
+            me = { uid: user.uid, email: email, pid: pid, name: name, role: VIEWAS, roleName: (vf.name || {}).stringValue || VIEWAS, super: false, can: vc, admin: !!vc["players.manage"], viewAs: true };
+          }
+          if (ME) { ME = me; setView(me); viewBanner(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
+          if (!me.viewAs) visit(me, t);
         });
       });
     }).catch(function (e) {
