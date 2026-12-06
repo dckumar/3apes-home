@@ -426,11 +426,11 @@ function render() {
     $("#days").innerHTML = h;
     var mo = $("#more"); if (mo) mo.onclick = function () { S.limit += 90; render(); };
   }
-  if (S.admin) {
+  if (S.sup) {
     var pct = Math.min(100, S.bytes / LIMIT_BYTES * 100);
     $("#store").innerHTML = "Club storage: <b>" + gb(S.bytes) + "</b> of 10 GB free space used" + '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
   }
-  $("#store").hidden = !S.admin;
+  $("#store").hidden = !S.sup;
 }
 [].forEach.call($("#tabs").children, function (x) { x.classList.toggle("on", x.dataset.f === S.filter); });
 $("#days").addEventListener("click", function (e) { var b = e.target.closest("button[data-i]"); if (b) openViewer(+b.dataset.i); });
@@ -795,7 +795,7 @@ document.addEventListener("visibilitychange", function () { if (document.visibil
 // Admin (admin on the club list, see gate.js): show Delete and the storage meter.
 APES_GATE.then(function (me) {
   var user = me && APES_AUTH.can("gallery.delete") ? APES_AUTH.user() : null; // role may delete (Admin > Roles & access)
-  S.admin = user || null;
+  S.admin = user || null; S.sup = !!(me && me.super); // storage meter: Super Admin only
   document.getElementById("adm").hidden = !user;
   render();
   if (S.idx >= 0) document.getElementById("vDel").hidden = !user;

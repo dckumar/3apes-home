@@ -273,16 +273,13 @@ const RISK = {
   "gallery.upload": ["medium", "Can post any photo or video (up to 95 MB) for everyone to see; uses gallery storage.", "Fine for trusted photographers; untick for ordinary players."],
   "tv.manage": ["medium", "Can change the TV password, locking the clubhouse TV out or letting another screen in.", "Keep it for yourself."],
   "canteen.order": ["low", "Can place or change food orders for anyone. Orders still need marking paid.", "Fine for a canteen helper."],
-  "gallery.fav": ["low", "Can only change their own favourites.", "Safe, but it still makes them staff (see below)."],
+  "gallery.fav": ["low", "Can only change their own favourites.", "Safe."],
 };
 const LV = { high: 3, medium: 2, low: 1 };
 function auditRoles(R) {
   const out = [], holders = id => Object.entries(S.access).filter(([e, a]) => a && !a.off && roleIdOf(a) === id && !(amSuper && e === ME.email)).length;
   for (const id of Object.keys(R || {})) { const role = R[id] || {}, can = role.can || {}, on = ACTS.filter(a => can[a.id]), n = holders(id), name = role.name || id;
-    for (const a of on) { const k = RISK[a.id]; if (k) out.push({ role: id, name, n, act: a.id, label: a.label, lv: k[0], why: k[1], tip: k[2] }); }
-    if (on.length) out.push({ role: id, name, n, act: "", label: "Any tick makes them staff", lv: id === "player" || n > 3 ? "high" : "medium",
-      why: "Everyone with this role can read the whole History log (who changed what, and older lines with emails) and add History lines under their own name.",
-      tip: id === "player" ? "Leave Player with no ticks so players are view only." : "Only give ticks to roles held by people you trust." }); }
+    for (const a of on) { const k = RISK[a.id]; if (k) out.push({ role: id, name, n, act: a.id, label: a.label, lv: k[0], why: k[1], tip: k[2] }); } }
   return out.sort((x, y) => LV[y.lv] - LV[x.lv] || y.n - x.n || x.name.localeCompare(y.name));
 }
 // Fix for me: untick every High and Medium action (all of them for Player), leaving the change unsaved for review.
@@ -422,7 +419,8 @@ function render() {
   const can = x => APES_AUTH.can(x), hide = { waiters: !can("canteen.menu"), menu: !can("canteen.menu"), shuttle: !can("shuttle.box") };
   document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[S.tab]) S.tab = "dash";
-  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + dashView(); wheelShow(true); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
+  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + (amSuper ? dashView() : `<section class="card"><h2>Players</h2><p class="note">Stats, last seen and sign-ins are for the Super Admin only.</p></section>`); wheelShow(true);
+    if (amSuper && !S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">

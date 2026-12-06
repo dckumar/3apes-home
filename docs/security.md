@@ -12,11 +12,11 @@ Nobody is trusted except the Super Admin, which is Chethan's login (Firebase uid
   - Gallery: `gallery.upload`, `gallery.fav`, `gallery.delete`
   - `live.stream`, `tv.manage`, `players.manage`
 - **Checks:** the rules (`can(a)`) and the Worker check every action and deny by default. The apps also hide controls a role can't use.
-- **Staff:** any role with at least one action ticked counts as staff, and only staff can read the history log (`audit`). Keep plain players at zero ticks.
+- **History is Super Admin only:** only the Super Admin reads the history log (`audit`), Admin Dashboard stats, last seen, sign-ins and the gallery storage meter. There is no "staff": a tick never unlocks anything beyond its own action.
 - **Diagram:** Admin > Roles & access shows a "Who can do what" diagram that redraws from the saved roles, with Copy image and Share buttons.
 
 ## Zero-trust limits
-- **History log:** a view-only player can add only `audit/si_<pid>_<page>_<Y-M-D UTC>` (one "opened <app>" line per app per day). Staff lines must carry their own player id.
+- **History log:** a view-only player can add only `audit/si_<pid>_<page>_<Y-M-D UTC>` (one "opened <app>" line per app per day). Any other line needs the one tick its action maps to (`tickFor()` in the rules) and must carry the writer's own player id; unknown actions are Super Admin only.
 - **No emails on public docs:** no emails go into history data or into the public `club/lock` and `club/live` docs.
 - **`players.manage`:** can add brand-new players (roster entry and email in one save) and pause or allow plain players. It can't rename players, change UPI IDs, remove players or reuse a player id.
 - **Verified email:** reading a club-list entry needs a verified email.

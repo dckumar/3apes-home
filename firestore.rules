@@ -21,9 +21,25 @@ service cloud.firestore {
     // May this caller do action a? Super Admin always; otherwise the role on their club-list entry must allow it.
     function can(a) { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
       && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).get(a, false) == true); }
-    // Staff = any role with at least one action ticked (or the Super Admin). Only staff read the history log.
-    function staff() { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
-      && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).values().hasAny([true])); }
+    // History lines (audit) a role may add: each action name maps to the ONE tick that allows it. A tick never opens
+    // History itself or any other action; anything not in this list is Super Admin only. (No "staff" any more.)
+    function tickFor() { return {
+      'shuttle.log': 'shuttle.log', 'shuttle.edit': 'shuttle.log', 'shuttle.delete': 'shuttle.log',
+      'count.adjust': 'shuttle.quarters',
+      'box.buyer': 'shuttle.box', 'box.cost': 'shuttle.box', 'box.finish': 'shuttle.box', 'box.reopen': 'shuttle.box', 'box.start': 'shuttle.box', 'settings.currency': 'shuttle.box',
+      'payment.add': 'shuttle.pay', 'payment.undo': 'shuttle.pay',
+      'order.add': 'canteen.order', 'order.edit': 'canteen.order', 'order.delete': 'canteen.order', 'share.add': 'canteen.order', 'share.remove': 'canteen.order',
+      'order.paid': 'canteen.paid', 'order.unpaid': 'canteen.paid',
+      'kot.send': 'canteen.kot', 'kot.reopen': 'canteen.kot', 'day.close': 'canteen.kot', 'day.reopen': 'canteen.kot',
+      'menu.edit': 'canteen.menu', 'photo.change': 'canteen.menu', 'settings.edit': 'canteen.menu', 'waiter.add': 'canteen.menu', 'waiter.edit': 'canteen.menu', 'waiter.remove': 'canteen.menu',
+      'here.in': 'here.checkin', 'here.out': 'here.checkin',
+      'wins.add': 'wins.edit', 'wins.remove': 'wins.edit', 'wins.open': 'wins.edit', 'wins.close': 'wins.edit',
+      'gallery.add': 'gallery.upload', 'gallery.delete': 'gallery.delete',
+      'live.start': 'live.stream', 'live.stop': 'live.stream', 'live.clip': 'live.stream',
+      'player.add': 'players.manage', 'player.edit': 'players.manage', 'player.remove': 'players.manage', 'player.upi': 'players.manage',
+      'access.pause': 'players.manage', 'access.allow': 'players.manage' }; }
+    function tickedLine() { return request.resource.data.get('action', '') is string && request.resource.data.get('action', '') in tickFor()
+      && can(tickFor()[request.resource.data.get('action', '')]); }
     function today() { return string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()); }
     function noEmail(d) { return !(d.get('by', '') is string) || !d.get('by', '').matches('.*@.*'); }
     function myPid() { return onList() ? myAccess().get('pid', '') : ''; }
@@ -111,17 +127,17 @@ service cloud.firestore {
 
     // Audit log for every app: add-only, never edited or deleted. Each line is signed with the writer's own player id
     // and stamped within 10 minutes of now.
-    // Zero trust: only staff read it (it records who changed what). A view-only player may add just ONE line per app per
-    // day, "<name> opened <app>", under the fixed id si_<their id>_<page>_<date>, so they can neither forge history nor flood it.
-    // Staff lines are signed with their own player id.
-    match /audit/{id} { allow read: if staff(); allow update, delete: if false;
+    // Zero trust: only the Super Admin reads it (it records who changed what). Anyone else may add just ONE line per app per
+    // day, "<name> opened <app>", under the fixed id si_<their id>_<page>_<date>, plus lines for actions their own role
+    // ticks allow (tickFor), signed with their own player id. A tick never lets anyone read History.
+    match /audit/{id} { allow read: if isSuper(); allow update, delete: if false;
       allow create: if player() && request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string
         && request.resource.data.text.size() <= 300 && math.abs(request.resource.data.at - request.time.toMillis()) < 600000
         && request.resource.data.keys().hasOnly(['app', 'action', 'page', 'text', 'at', 'by', 'byId', 'device', 'deviceId', 'data'])
         && (isSuper() || (myPid() != '' && request.resource.data.get('byId', '') == myPid() && (
           (request.resource.data.app == 'signin' && request.resource.data.get('action', '') == 'visit'
             && id.matches('si_' + myPid() + '_(home|here|shuttle|canteen|gallery|live|wins)_' + today()))
-          || (request.resource.data.app != 'signin' && staff())))); }
+          || (request.resource.data.app != 'signin' && tickedLine())))); }
 
     // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Needs here.checkin.
     match /here/{date} { allow read: if player(); allow delete: if false;
