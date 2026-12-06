@@ -68,6 +68,20 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .rscroll{overflow-x:auto;margin:0 -4px}.rtab tr.app td{font-weight:700;font-size:13px;color:var(--green);padding-top:14px;background:#FAF7EF}.rtab th.rh{min-width:50px;width:auto;vertical-align:bottom;font-size:11px;vertical-align:top!important}.rscroll .rtab td:first-child{min-width:118px}.rtab th.rh span{display:block;overflow-wrap:anywhere}.rtab input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);margin:0}.rdel{border:0;background:none;color:var(--red);font-size:13px;min-height:28px;padding:0 4px;cursor:pointer}.rdel:disabled{color:#CFC8B8;cursor:default}.rbar{margin-top:12px}.note.warn{color:var(--brown)}
 .rrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0ECE1}.rrow .who{flex:1;min-width:0}.rrow .who b{display:block}.rrow .who small{color:var(--muted);overflow-wrap:anywhere}.rrow select{min-height:40px;border-radius:12px;border:1px solid #D9D2C1;padding:0 10px;font:inherit;background:#fff}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
+/* Tape-deck keys: one Play/Pause key per player (green = allowed, red = paused) and an Eject key to remove. */
+button.tape{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 12px;border-radius:10px;font-weight:700;letter-spacing:.01em;border:1px solid;transition:transform .08s,box-shadow .08s}
+button.tape.on{background:#E4F1E8;border-color:#2F7A4F;color:#1F5C3A;box-shadow:inset 0 2px 5px rgba(31,92,58,.35);transform:translateY(2px)}
+button.tape.on .ic-play{color:#1E9E50}
+button.tape.paused{background:#fff;border-color:#C0392B;color:#9B2C1F;box-shadow:0 3px 0 #E6CFC9}
+button.tape.paused .ic-pause{color:#D62E1F}
+button.tape.paused:active{transform:translateY(3px);box-shadow:none}
+button.tape.big{width:100%;justify-content:center;min-height:52px;font-size:17px;border-width:2px}
+button.tape:disabled{background:#E9E3D6;border-color:#D9D2C1;color:#8A9389;box-shadow:none}
+button.eject{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;padding:0;border-radius:10px;background:#fff;border:1.5px solid #C0392B;color:#C0392B;box-shadow:0 3px 0 #E6CFC9}
+button.eject:active{transform:translateY(3px);box-shadow:none}button.eject:disabled{border-color:#E0D9C8;color:#C9C2B3;box-shadow:none}
+.ic-play{width:0;height:0;border-left:12px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.ic-pause{width:12px;height:14px;border-left:4px solid currentColor;border-right:4px solid currentColor;box-sizing:border-box}
+.ic-eject{width:16px;height:14px;position:relative}.ic-eject:before{content:"";position:absolute;left:1px;top:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:8px solid currentColor}.ic-eject:after{content:"";position:absolute;left:1px;right:1px;bottom:0;height:3px;background:currentColor}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{border:1px solid var(--line);border-radius:14px;padding:12px;background:#FCFBF7}
 .stat b{display:block;font:500 30px/1.1 Fraunces,Georgia,serif;color:var(--green)}
@@ -195,7 +209,7 @@ const othersOnList = () => Object.entries(S.access).filter(([e, a]) => a && e !=
 const pauseAllCard = () => { const all = othersOnList(), live = all.filter(([, a]) => !a.off).length;
   return `<div class="row" style="border:0;padding:14px 0 0;justify-content:space-between"><h2>Pause all players</h2><span class="tag ${live ? "on" : "off"}">${live} of ${all.length} can sign in</span></div>
     <p class="note">Pauses everyone on the list except you. They can still sign in, but every app only says they're paused and to contact the Super Admin. Then let players back one at a time with Allow below. Roles are kept.</p>
-    <button type="button" class="x" id="pauseAll"${live ? "" : " disabled"}>${live ? `Pause all ${live}` : "Everyone is paused"}</button>`; };
+    <button type="button" class="tape big paused" id="pauseAll"${live ? "" : " disabled"}><i class="ic-pause" aria-hidden="true"></i>${live ? `Pause all ${live}` : "Everyone is paused"}</button>`; };
 // Live courts on/off: club/live = { on } (missing = on). Super Admin only (Chethan's own login); the rules check the same.
 const SUPER_UID = "tW5ulAmhJSXZt63CGYc5S1B2z8n2";
 const isSuper = () => ME && ME.uid === SUPER_UID;
@@ -435,8 +449,8 @@ function render() {
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
-        <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && roleIdOf(a) !== "player" ? `<span class="tag adm">${esc(roleName(roleIdOf(a)))}</span>` : ""}</span>
-        <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="sm" data-pause="${esc(p.id)}">${a.off ? "Allow" : "Pause"}</button>` : ""}<button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${mine ? " disabled" : ""}>Remove</button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
+        <span class="acc">${!a ? `<span class="tag none">No access</span>` : mine ? `<span class="tag on">You</span>` : ""}${a && roleIdOf(a) !== "player" ? `<span class="tag adm">${esc(roleName(roleIdOf(a)))}</span>` : ""}</span>
+        <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="tape ${a.off ? "paused" : "on"}" data-pause="${esc(p.id)}" aria-pressed="${!a.off}" aria-label="${a.off ? `${esc(p.name)} is paused. Tap to allow` : `${esc(p.name)} is allowed. Tap to pause`}">${a.off ? `<i class="ic-pause" aria-hidden="true"></i>Paused` : `<i class="ic-play" aria-hidden="true"></i>Allowed`}</button>` : ""}<button type="button" class="eject" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove"${mine ? " disabled" : ""}><i class="ic-eject" aria-hidden="true"></i></button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
     <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
   if (S.tab === "roles") v.innerHTML = rolesView();
   if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab. Add a waiter's UPI ID and players can tip them from Canteen.</p>
@@ -608,7 +622,6 @@ document.addEventListener("click", async e => {
       audit("player.edit", `Admin changed player ${was.name}${parts.length ? ` (${parts.join(", ")})` : ""}`, { player: pid }); t.blur(); toast("Saved"); render(); return; }
     if (d.pause) { const pid = d.pause, a = accessOf(pid), p = S.roster.players[pid]; if (!a) return;
       if (a.email === ME.email) { toast("You can't pause your own access."); return; }
-      if (!a.off && !confirm(`Pause ${p.name}'s access? They're signed out of every club app straight away. You can allow them again any time.`)) return;
       await setDoc(doc(db, "access", a.email), { off: !a.off }, { merge: true });
       audit(a.off ? "access.allow" : "access.pause", `Admin ${a.off ? "allowed" : "paused"} ${p.name}'s access`, { player: pid }); toast(a.off ? `${p.name} can sign in again` : `Paused ${p.name}`); return; }
     if (d.rmPlayer) { const p = S.roster.players[d.rmPlayer]; if (!confirm(`Remove ${p.name}? Their past games and orders stay, and they can no longer sign in.`)) return;
