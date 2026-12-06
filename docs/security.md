@@ -42,3 +42,10 @@ Tests (emulator and Worker) live outside the repo, in the project's security-aud
 - Gallery Worker: a watched user's uploads go to `held/`, and favourites to `held/favs`. They are approved or rejected at `/held` (Super only).
 - `trail/{id}`: every page a watched user opens. Add-only, and only the Super Admin can read it.
 - Still direct for watched users: the once-a-day sign-in line, and a Live viewer's own handshake (watching only). Streaming a court is refused.
+
+## Admin tools (2026-12-06)
+- **View as** (Admin > Roles & access, Super only): opens the club apps as any role, or as Paused, on this phone (`localStorage apes.viewas`, honoured only for the Super Admin's sign-in). A "Viewing as" pill with Exit is shown. gate.js drops every save while viewing: Firestore REST writes, the SDK Write channel and gallery Worker writes. Reads, including the SDK Listen channel, still go through.
+- **Super-only controls:** `html.apes-not-super` hides the `SUPER_ONLY` selectors in gate.js (Shuttle Backup) from everyone else, and the handlers refuse them too.
+- **Admin > Players keys:** one tape-style key per player. ▶ Allowed (green, pressed in) and ⏸ Paused (red bars) are toggled with one tap. ⏏ Eject removes a player after a confirm. A big ⏸ key pauses everyone else. Super only: the 👁 Watched / Trusted key.
+- **Roles audit:** the Audit button, and Save roles, flag risky ticks (High, Medium or Low) with advice, plus Fix for me / Go back / Save anyway.
+- **Live state is what main holds:** firestore.rules (published 2026-12-06 from a819425) and gallery/worker/gallery-worker.js (deployed from the same source, with the R2 BUCKET and SIGN_KEY bindings kept).
