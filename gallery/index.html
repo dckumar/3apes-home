@@ -445,13 +445,15 @@ $("#tabs").addEventListener("click", function (e) {
 function favs(it) { return it.favs || (it.favs = []); }
 function isFav(it) { var me = APES_ME.get(); return !!me && favs(it).indexOf(me) >= 0; }
 function favBadge(it) { var n = favs(it).length; return n ? '<span class="fh' + (isFav(it) ? " me" : "") + '">♥ ' + n + "</span>" : ""; }
+// Watch list: a watched player's uploads and favourites wait for the Super Admin's approval (the Worker holds them).
+function watchedMe() { var m = window.APES_AUTH && APES_AUTH.me(); return !!(m && m.watch); }
 function setFav(it, on) {
   var me = APES_ME.get(); if (!me || !APES_AUTH.can("gallery.fav")) return; // role must allow favourites
   if (isFav(it) === on) return;
   var before = favs(it).slice();
   it.favs = favs(it).filter(function (x) { return x !== me; }); if (on) it.favs.push(me);
   fetch(API + "/fav/" + it.id, { method: "PUT", headers: { "Content-Type": "application/json", "X-By-Id": me }, body: JSON.stringify({ on: on }) })
-    .then(function (r) { if (!r.ok) throw 0; })
+    .then(function (r) { if (!r.ok) throw 0; if (watchedMe()) { it.favs = before; render(); if (S.shown[S.idx] === it) paintFav(it); toast("Sent to the Super Admin for approval"); } })
     .catch(function () { it.favs = before; toast("Couldn't save your favourite. Check your connection."); render(); if (S.shown[S.idx] === it) paintFav(it); });
 }
 function paintFav(it) {
@@ -743,6 +745,7 @@ function upload(files) {
     if (i >= files.length) {
       $("#upDone").disabled = false; $("#upDone").textContent = "Done";
       $("#upT").textContent = good === files.length ? (good === 1 ? "Added to the gallery" : "All " + good + " added") : good + " of " + files.length + " added";
+      if (good && watchedMe()) $("#upT").textContent = (good === 1 ? "Sent" : good + " sent") + " to the Super Admin for approval";
       if (good) { audit("gallery.add", name + " added " + [photos && photos + (photos === 1 ? " photo" : " photos"), videos && videos + (videos === 1 ? " video" : " videos")].filter(Boolean).join(" and "), { photos: photos, videos: videos }); load(); }
       return;
     }

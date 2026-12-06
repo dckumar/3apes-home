@@ -21,6 +21,11 @@ service cloud.firestore {
     // May this caller do action a? Super Admin always; otherwise the role on their club-list entry must allow it.
     function can(a) { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
       && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).get(a, false) == true); }
+    // Watch list (Chethan 2026-12-06): every non-super user on the list is WATCHED unless the Super Admin sets
+    // access/{email}.watch = false. A watched user can't change anything directly, whatever their role ticks:
+    // their apps send each change to pending/{id}, and it only happens once the Super Admin approves it in Admin.
+    function watched() { return !isSuper() && (!onList() || myAccess().get('watch', true) != false); }
+    function canW(a) { return can(a) && !watched(); }
     // History lines (audit) a role may add: each action name maps to the ONE tick that allows it. A tick never opens
     // History itself or any other action; anything not in this list is Super Admin only. (No "staff" any more.)
     function tickFor() { return {
@@ -39,7 +44,7 @@ service cloud.firestore {
       'player.add': 'players.manage', 'player.edit': 'players.manage', 'player.remove': 'players.manage', 'player.upi': 'players.manage',
       'access.pause': 'players.manage', 'access.allow': 'players.manage' }; }
     function tickedLine() { return request.resource.data.get('action', '') is string && request.resource.data.get('action', '') in tickFor()
-      && can(tickFor()[request.resource.data.get('action', '')]); }
+      && canW(tickFor()[request.resource.data.get('action', '')]); }
     function today() { return string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()); }
     function noEmail(d) { return !(d.get('by', '') is string) || !d.get('by', '').matches('.*@.*'); }
     function myPid() { return onList() ? myAccess().get('pid', '') : ''; }
@@ -63,8 +68,8 @@ service cloud.firestore {
     function player() { return isSuper() || (!superOnly() && onList()); }
 
     // TV password fingerprint (SHA-256, never the password): only an admin can read or set it.
-    match /tvkey/{id} { allow read, delete: if id == "main" && can('tv.manage');
-      allow create, update: if id == "main" && can('tv.manage') && request.resource.data.key is string && request.resource.data.key.size() == 64 && noEmail(request.resource.data); }
+    match /tvkey/{id} { allow read, delete: if id == "main" && canW('tv.manage');
+      allow create, update: if id == "main" && canW('tv.manage') && request.resource.data.key is string && request.resource.data.key.size() == 64 && noEmail(request.resource.data); }
     // One doc per TV. A TV may only write its own, and only with the admin's current fingerprint.
     // Zero trust: ONE guess per sign-in. The TV files its fingerprint once (no update, no delete of its own), right or wrong;
     // tvOk() then decides. Another guess needs a brand-new anonymous sign-in, which Firebase Auth throttles per address.
@@ -72,7 +77,7 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == uid && request.resource.data.key is string && request.resource.data.key.size() == 64
         && request.resource.data.keys().hasOnly(['key', 'at']);
       allow update: if false;
-      allow delete: if can('tv.manage'); }
+      allow delete: if canW('tv.manage'); }
 
     // Who may sign in. A player can read only their own entry. players.manage may add, edit, pause or remove plain players;
     // only the Super Admin gives anyone another role.
@@ -83,13 +88,13 @@ service cloud.firestore {
       // players.manage (zero trust): may give an email only to a player added in the same save (so never someone's
       // existing player id, such as the Super Admin's), and may otherwise only pause or allow plain players.
       allow create: if request.resource.data.pid is string && email == email.lower() && request.resource.data.get('role', 'player') is string
-        && (isSuper() || (can('players.manage') && roleOf(request.resource.data) == 'player' && email != myEmail()
-          && !(request.resource.data.pid in get(/databases/$(database)/documents/club/roster).data.get('players', {}))
+        && (isSuper() || (canW('players.manage') && roleOf(request.resource.data) == 'player' && email != myEmail()
+          && !('watch' in request.resource.data) && !(request.resource.data.pid in get(/databases/$(database)/documents/club/roster).data.get('players', {}))
           && (request.resource.data.pid in getAfter(/databases/$(database)/documents/club/roster).data.get('players', {}))));
       allow update: if request.resource.data.pid is string && request.resource.data.get('role', 'player') is string
-        && (isSuper() || (can('players.manage') && roleOf(resource.data) == 'player' && email != myEmail()
+        && (isSuper() || (canW('players.manage') && roleOf(resource.data) == 'player' && email != myEmail()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['off', 'at'])));
-      allow delete: if isSuper() || (can('players.manage') && roleOf(resource.data) == 'player' && email != myEmail());
+      allow delete: if isSuper() || (canW('players.manage') && roleOf(resource.data) == 'player' && email != myEmail());
     }
 
     // Shuttle Split (shuttle.3apes.club)
@@ -97,19 +102,19 @@ service cloud.firestore {
     // players = old roster copy (players.manage). Logging the 10th shuttle may open the next box (blank buyer, same price).
     match /splitter/{id} { allow read: if player();
       allow delete: if isSuper();
-      allow create: if id == "current" && (isSuper() || can('shuttle.box'));
+      allow create: if id == "current" && (isSuper() || canW('shuttle.box'));
       allow update: if id == "current" && (isSuper() || (
         keysChanged().hasOnly(['adj', 'box', 'boxes', 'buyer', 'boxCost', 'cur', 'players'])
-        && (!keysChanged().hasAny(['adj']) || can('shuttle.quarters'))
-        && (!keysChanged().hasAny(['players']) || can('players.manage'))
-        && (!keysChanged().hasAny(['box', 'boxes', 'buyer', 'boxCost', 'cur']) || can('shuttle.box')
-          || (can('shuttle.log') && keysChanged().hasOnly(['box', 'boxes', 'buyer']) && request.resource.data.box == resource.data.box + 1
+        && (!keysChanged().hasAny(['adj']) || canW('shuttle.quarters'))
+        && (!keysChanged().hasAny(['players']) || canW('players.manage'))
+        && (!keysChanged().hasAny(['box', 'boxes', 'buyer', 'boxCost', 'cur']) || canW('shuttle.box')
+          || (canW('shuttle.log') && keysChanged().hasOnly(['box', 'boxes', 'buyer']) && request.resource.data.box == resource.data.box + 1
             && request.resource.data.buyer == '' && request.resource.data.boxes.diff(resource.data.boxes).affectedKeys().hasOnly([string(request.resource.data.box)])
             && request.resource.data.boxes[string(request.resource.data.box)].buyer == '')))); }
-    match /games/{id} { allow read: if player(); allow delete: if can('shuttle.log');
-      allow create, update: if can('shuttle.log') && request.resource.data.p is list && request.resource.data.p.size() == 4; }
-    match /payments/{id} { allow read: if player(); allow delete: if can('shuttle.pay');
-      allow create, update: if can('shuttle.pay') && request.resource.data.amount is number && request.resource.data.amount > 0; }
+    match /games/{id} { allow read: if player(); allow delete: if canW('shuttle.log');
+      allow create, update: if canW('shuttle.log') && request.resource.data.p is list && request.resource.data.p.size() == 4; }
+    match /payments/{id} { allow read: if player(); allow delete: if canW('shuttle.pay');
+      allow create, update: if canW('shuttle.pay') && request.resource.data.amount is number && request.resource.data.amount > 0; }
 
     // Shared player list for every 3apes.club app
     // club/lock is readable by everyone so the sign-in screen knows whether to show.
@@ -117,7 +122,7 @@ service cloud.firestore {
     // club/roles (the role map) is readable by every player so each app knows what to show; only the Super Admin edits it.
     match /club/{id} { allow read: if id == "lock" || id == "live" || player();
       // roster: the Super Admin edits anything; players.manage may only ADD new players (no renames, UPI IDs or removals).
-      allow write: if (id == "roster" && (isSuper() || (can('players.manage') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+      allow write: if (id == "roster" && (isSuper() || (canW('players.manage') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
           && request.resource.data.players.diff(resource.data.players).changedKeys().size() == 0
           && request.resource.data.players.diff(resource.data.players).removedKeys().size() == 0)))
         // lock and live are public (the sign-in screen reads them), so they must never carry an email
@@ -139,18 +144,40 @@ service cloud.firestore {
             && id.matches('si_' + myPid() + '_(home|here|shuttle|canteen|gallery|live|wins)_' + today()))
           || (request.resource.data.app != 'signin' && tickedLine())))); }
 
+    // Approval queue for watched users. One doc per change (a list of Firestore writes), created by the watched user
+    // under their own uid and player id, always "pending". Only the Super Admin can approve, reject or delete one;
+    // approving applies the writes with the Super Admin's own rights. The writer may read their own entries.
+    match /pending/{id} {
+      allow get, list: if isSuper() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if player() && watched() && onList() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.pid == myPid() && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid', 'pid', 'name', 'app', 'page', 'summary', 'ops', 'at', 'status'])
+        && request.resource.data.ops is list && request.resource.data.ops.size() > 0 && request.resource.data.ops.size() <= 30
+        && request.resource.data.at is number && math.abs(request.resource.data.at - request.time.toMillis()) < 600000
+        && request.resource.data.get('summary', '') is string && request.resource.data.get('summary', '').size() <= 300;
+      allow update: if isSuper() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'note']);
+      allow delete: if isSuper();
+    }
+    // Trail: every page a watched user opens. Add-only; only the Super Admin reads it.
+    match /trail/{id} { allow read: if isSuper(); allow update, delete: if false;
+      allow create: if player() && watched() && onList() && request.resource.data.uid == request.auth.uid && request.resource.data.pid == myPid()
+        && request.resource.data.keys().hasOnly(['uid', 'pid', 'name', 'page', 'at', 'ua'])
+        && request.resource.data.page is string && request.resource.data.page.size() <= 40
+        && request.resource.data.get('ua', '') is string && request.resource.data.get('ua', '').size() <= 200
+        && request.resource.data.at is number && math.abs(request.resource.data.at - request.time.toMillis()) < 600000; }
+
     // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Needs here.checkin.
     match /here/{date} { allow read: if player(); allow delete: if false;
-      allow create, update: if can('here.checkin') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
+      allow create, update: if canW('here.checkin') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
 
     // Wins scoreboard (3apes.club/wins): one doc, wins/board = { w, cur, per, ycur, yr, wk, dy }. One point per game won; the admin opens and closes each month and year.
     // Everyone can see it; only an admin can change the score.
     match /wins/{id} { allow read: if player(); allow delete: if false;
-      allow create, update: if can('wins.edit') && id == "board" && request.resource.data.get('w', {}) is map; }
+      allow create, update: if canW('wins.edit') && id == "board" && request.resource.data.get('w', {}) is map; }
 
     // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
     match /dishpics/{id} { allow read: if player(); allow delete: if false;
-      allow create, update: if can('canteen.menu') && request.resource.data.img is string && request.resource.data.img.size() < 400000
+      allow create, update: if canW('canteen.menu') && request.resource.data.img is string && request.resource.data.img.size() < 400000
         && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
 
     // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
@@ -158,28 +185,28 @@ service cloud.firestore {
     // A TV with the right password (tvOk) may watch: read the cameras and file its own viewing handshake.
     // Only an admin streams a court. Each viewer (player or TV) files and removes only its own handshake (vuid = its sign-in id);
     // only an admin's camera answers it.
-    match /live/{court} { allow read: if player() || tvOk(); allow delete: if can('live.stream');
-      allow create, update: if can('live.stream') && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
+    match /live/{court} { allow read: if player() || tvOk(); allow delete: if canW('live.stream');
+      allow create, update: if canW('live.stream') && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
       match /peers/{pid} { allow read: if player() || tvOk();
-        allow delete: if can('live.stream') || (request.auth != null && resource.data.get('vuid', '') == request.auth.uid);
-        allow create, update: if (can('live.stream') || ((player() || tvOk()) && request.resource.data.get('vuid', '') == request.auth.uid
+        allow delete: if canW('live.stream') || (request.auth != null && resource.data.get('vuid', '') == request.auth.uid);
+        allow create, update: if (canW('live.stream') || ((player() || tvOk()) && request.resource.data.get('vuid', '') == request.auth.uid
             && ((resource == null && !('answer' in request.resource.data)) || (resource != null && resource.data.get('vuid', '') == request.auth.uid && !('answer' in request.resource.data.diff(resource.data).affectedKeys())))))
           && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
     }
 
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
-    match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && can('canteen.menu'); }
+    match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && canW('canteen.menu'); }
     // days/{date}: KOT numbers, sending, closed = canteen.kot. On an order: paid = canteen.paid, sent (KOT copies) = canteen.kot,
     // everything else (items, note, shared cups...) = canteen.order (or canteen.kot, which moves items into a KOT).
     match /days/{date} {
       allow read: if player();
-      allow create, update: if can('canteen.kot') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.items is map;
-      match /orders/{pid} { allow read: if player(); allow delete: if can('canteen.order');
+      allow create, update: if canW('canteen.kot') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.items is map;
+      match /orders/{pid} { allow read: if player(); allow delete: if canW('canteen.order');
         allow create, update: if request.resource.data.items is map
-          && (!keysChanged().hasAny(['paid']) || can('canteen.paid') || (resource == null && request.resource.data.paid == false))
-          && (!keysChanged().hasAny(['sent']) || can('canteen.kot'))
-          && (keysChanged().difference(['paid', 'sent'].toSet()).size() == 0 || can('canteen.order') || can('canteen.kot')); }
+          && (!keysChanged().hasAny(['paid']) || canW('canteen.paid') || (resource == null && request.resource.data.paid == false))
+          && (!keysChanged().hasAny(['sent']) || canW('canteen.kot'))
+          && (keysChanged().difference(['paid', 'sent'].toSet()).size() == 0 || canW('canteen.order') || canW('canteen.kot')); }
     }
   }
 }

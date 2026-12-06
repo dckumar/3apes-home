@@ -77,6 +77,13 @@ button.tape.paused .ic-pause{color:#D62E1F}
 button.tape.paused:active{transform:translateY(3px);box-shadow:none}
 button.tape.big{width:100%;justify-content:center;min-height:52px;font-size:17px;border-width:2px}
 button.tape:disabled{background:#E9E3D6;border-color:#D9D2C1;color:#8A9389;box-shadow:none}
+button.watchk{min-height:40px;padding:0 12px;border-radius:999px;font-weight:700;border:1.5px solid}
+button.watchk.on{background:#FFF4D6;border-color:#B7862A;color:#6E4C0E}button.watchk.off{background:#fff;border-color:#D9D2C1;color:#5E6B63}
+.ap{border:1px solid #E6DFCF;border-radius:16px;padding:12px 14px;margin:10px 0;background:#fff}.ap h3{margin:0 0 4px;font:600 16px/1.3 Inter,system-ui,sans-serif}
+.ap .meta{color:var(--muted);font-size:13px}.ap .op{margin-top:8px;padding:8px 10px;border-radius:10px;background:#F7F4EC;font:13px/1.45 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.ap .op b{font-family:Inter,system-ui,sans-serif}.ap .op .add{color:#1F6E3A}.ap .op .del{color:#9B2C1F;text-decoration:line-through}.ap .op .warn{color:#9B2C1F;font-weight:700;font-family:Inter,system-ui,sans-serif}
+.ap .acts{display:flex;gap:8px;margin-top:10px}.ap .acts button{flex:1}.ap img{width:72px;height:72px;object-fit:cover;border-radius:10px;float:right;margin-left:10px}
+.ap.done{opacity:.6}.trail{font-size:13px;color:var(--muted);padding:6px 0;border-top:1px solid #F0ECE1}
 button.eject{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;padding:0;border-radius:10px;background:#fff;border:1.5px solid #C0392B;color:#C0392B;box-shadow:0 3px 0 #E6CFC9}
 button.eject:active{transform:translateY(3px);box-shadow:none}button.eject:disabled{border-color:#E0D9C8;color:#C9C2B3;box-shadow:none}
 .ic-play{width:0;height:0;border-left:12px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent}
@@ -143,6 +150,7 @@ button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
       <button type="button" data-tab="waiters" aria-pressed="false">Waiters</button>
       <button type="button" data-tab="menu" aria-pressed="false">Canteen menu</button>
       <button type="button" data-tab="shuttle" aria-pressed="false">Shuttle</button>
+      <button type="button" data-tab="approvals" aria-pressed="false" hidden>Approvals</button>
     </nav>
     <div id="view"></div>
   </div>
@@ -151,7 +159,7 @@ button.chip.sort{background:#F6ECD8;border-color:#EAD9B5;color:var(--brown)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, getDocs, getDoc, query, where, orderBy, limit, applyOps } from "../fs.js";
 const ME = await window.APES_GATE; // signed in (see gate.js); admins are flagged on the club list
 
 const app = initializeApp({
@@ -189,6 +197,11 @@ else {
   S.unsubs.push(onSnapshot(doc(db, "tvkey/main"), s => { S.tv = s.exists() ? s.data() : null; render(); }, () => {}));
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
   S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
+  if (ME.super) { // Watch list: requests waiting for approval, and the trail of pages watched players opened
+    S.unsubs.push(onSnapshot(query(collection(db, "pending"), orderBy("at", "desc"), limit(200)), s => { S.pending = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
+    S.unsubs.push(onSnapshot(query(collection(db, "trail"), orderBy("at", "desc"), limit(150)), s => { S.trail = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
+    setTimeout(loadHeld, 0);
+  }
 }
 
 // ---------- views ----------
@@ -269,6 +282,48 @@ const roleIdOf = a => a.role || (a.admin ? "admin" : "player");
 const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : roleIdOf(a);
 const roleName = r => r === "super" ? "Super Admin" : r === "paused" ? "Paused" : r === "none" ? "No access" : ((S.roles.roles || {})[r] || {}).name || (r === "admin" ? "Admin" : r === "player" ? "Player" : r + " (deleted)");
 const rolesDirty = () => !!S.rolesDraft && JSON.stringify(S.rolesDraft) !== JSON.stringify(S.roles.roles || {});
+// ---------- Watch list approvals (Super Admin only) ----------
+// pending/{id} = { uid, pid, name, app, page, summary, ops: [{ op: set|update|delete, path, data, merge }], at, status }.
+// Approve applies the writes with your own rights (fs.js applyOps); reject only marks it. Gallery uploads and
+// favourites wait in the gallery Worker (GET /held) and are approved there.
+const GAL = "https://apes-gallery.chethan-kumar.workers.dev";
+const SENSITIVE = /^(access\/|club\/(roles|lock|live)|tvkey\/|pending\/|trail\/)/;
+async function galFetch(path, opts) { const t = await APES_AUTH.token(); return fetch(GAL + path, { ...(opts || {}), headers: { Authorization: "Bearer " + t } }); }
+async function loadHeld() { try { const r = await galFetch("/held"); S.held = r.ok ? (await r.json()).items || [] : []; } catch (e) { S.held = []; } render(); }
+const showVal = v => esc(JSON.stringify(v && typeof v === "object" && typeof v.__fv === "string" ? `${v.__fv}(${v.v == null ? "" : JSON.stringify(v.v)})` : v));
+function flat(o, pre, out) { out = out || {}; if (o && typeof o === "object" && !Array.isArray(o) && typeof o.__fv !== "string") { const ks = Object.keys(o); if (!ks.length && pre) out[pre] = {}; ks.forEach(k => flat(o[k], pre ? pre + "." + k : k, out)); } else out[pre] = o; return out; }
+const opBox = (x, i, o) => `<div class="op" id="op_${esc(x.id)}_${i}"><b>${esc(o.op === "delete" ? "Delete" : o.op === "update" ? "Change" : o.merge ? "Change" : "Replace")}</b> ${esc(o.path)}${SENSITIVE.test(o.path) ? ` <span class="warn">sensitive</span>` : ""}<div class="d">Loading what it changes…</div></div>`;
+function approvalsView() {
+  const open = (S.pending || []).filter(x => x.status === "pending"), done = (S.pending || []).filter(x => x.status !== "pending").slice(0, 20), held = S.held || [];
+  const when = t => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return `<section class="card"><h2>Waiting for your approval</h2><p class="note">Everyone on the watch list (every player unless you tap Trusted in Players) can't change anything directly. Each change they try comes here, showing exactly what it would change. Nothing happens until you approve it.</p>
+    ${open.map(x => `<div class="ap" data-pend="${esc(x.id)}"><h3>${esc(x.name || x.pid || "?")}: ${esc(x.summary || "")}</h3><div class="meta">${esc(x.app || "")} · ${esc(when(x.at))} · ${(x.ops || []).length} change${(x.ops || []).length === 1 ? "" : "s"}</div>
+      ${(x.ops || []).map((o, i) => opBox(x, i, o)).join("")}
+      <div class="acts"><button type="button" class="x" data-reject="${esc(x.id)}">Reject</button><button type="button" class="go" data-approve="${esc(x.id)}">Approve</button></div></div>`).join("") || `<p class="note">Nothing waiting.</p>`}</section>
+  <section class="card"><h2>Gallery, waiting</h2>${held.map(h => `<div class="ap"><img alt="" src="${esc(GAL)}/f/${h.kind === "upload" ? "held/thumbs" : "thumbs"}/${esc(h.id)}.jpg?t=${esc(h.t || "")}"><h3>${esc(h.by || h.byId || "?")}: ${h.kind === "upload" ? `wants to add a ${esc(h.type || "photo")}` : h.on ? "wants to favourite a photo" : "wants to unfavourite a photo"}</h3><div class="meta">${esc(when(h.at))}</div>
+      <div class="acts"><button type="button" class="x" data-hrej="${esc(h.key)}">Reject</button><button type="button" class="go" data-hok="${esc(h.key)}">Approve</button></div></div>`).join("") || `<p class="note">Nothing waiting.</p>`}<button type="button" class="sm" id="heldReload">Check again</button></section>
+  <section class="card"><h2>Decided</h2>${done.map(x => `<div class="trail">${x.status === "approved" ? "✓ Approved" : "✗ Rejected"} · ${esc(x.name || "")}: ${esc(x.summary || "")} · ${esc(when(x.decidedAt || x.at))}</div>`).join("") || `<p class="note">None yet.</p>`}</section>
+  <section class="card"><h2>Trail</h2><p class="note">Every page a watched player opened, newest first.</p>${(S.trail || []).map(t => `<div class="trail"><b>${esc(t.name || t.pid)}</b> opened ${esc(t.page)} · ${esc(when(t.at))}</div>`).join("") || `<p class="note">Nothing yet.</p>`}</section>`;
+}
+// Fill in each request's before → after, read live now (not what the phone claimed).
+const diffCache = {};
+async function diffAll() {
+  for (const x of (S.pending || []).filter(p => p.status === "pending")) (x.ops || []).forEach(async (o, i) => {
+    const k = x.id + "_" + i, el = () => document.querySelector(`#op_${CSS.escape(x.id)}_${i} .d`);
+    if (!diffCache[k]) { let before = null; try { const d = await getDoc(doc(db, o.path)); before = d.exists() ? d.data() : null; } catch (e) { before = undefined; }
+      const b = flat(before || {}), a = o.op === "delete" ? {} : flat(o.data || {}), rows = [];
+      const keys = o.op === "delete" ? Object.keys(b) : Object.keys(a);
+      if (before === undefined) rows.push(`<span class="warn">Couldn't read the current value</span>`);
+      if (o.op === "delete") rows.push(`<span class="del">the whole document (${keys.length} fields)</span>`);
+      else keys.forEach(f => { const was = Object.prototype.hasOwnProperty.call(b, f) ? b[f] : undefined, now = a[f];
+        if (JSON.stringify(was) === JSON.stringify(now)) return;
+        rows.push(`${esc(f)}: ${was === undefined ? "" : `<span class="del">${showVal(was)}</span> → `}<span class="add">${showVal(now)}</span>`); });
+      if (o.op === "set" && !o.merge && before) Object.keys(b).filter(f => !Object.prototype.hasOwnProperty.call(a, f)).forEach(f => rows.push(`${esc(f)}: <span class="del">${showVal(b[f])}</span> (removed)`));
+      diffCache[k] = rows.join("<br>") || "No visible change"; }
+    const e = el(); if (e) e.innerHTML = diffCache[k];
+  });
+}
+
 // ---------- View as (Super Admin only) ----------
 // Opens the club apps as a chosen role on this phone: they show only what that role can see and do, with a
 // "Viewing as" bar and Exit. gate.js drops every save while it's on, so testing changes nothing.
@@ -450,9 +505,12 @@ function render() {
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
         <span class="acc">${!a ? `<span class="tag none">No access</span>` : mine ? `<span class="tag on">You</span>` : ""}${a && roleIdOf(a) !== "player" ? `<span class="tag adm">${esc(roleName(roleIdOf(a)))}</span>` : ""}</span>
-        <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="tape ${a.off ? "paused" : "on"}" data-pause="${esc(p.id)}" aria-pressed="${!a.off}" aria-label="${a.off ? `${esc(p.name)} is paused. Tap to allow` : `${esc(p.name)} is allowed. Tap to pause`}">${a.off ? `<i class="ic-pause" aria-hidden="true"></i>Paused` : `<i class="ic-play" aria-hidden="true"></i>Allowed`}</button>` : ""}<button type="button" class="eject" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove"${mine ? " disabled" : ""}><i class="ic-eject" aria-hidden="true"></i></button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
+        <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="tape ${a.off ? "paused" : "on"}" data-pause="${esc(p.id)}" aria-pressed="${!a.off}" aria-label="${a.off ? `${esc(p.name)} is paused. Tap to allow` : `${esc(p.name)} is allowed. Tap to pause`}">${a.off ? `<i class="ic-pause" aria-hidden="true"></i>Paused` : `<i class="ic-play" aria-hidden="true"></i>Allowed`}</button>` : ""}${a && !mine && amSuper ? `<button type="button" class="watchk ${a.watch === false ? "off" : "on"}" data-watch="${esc(a.email)}" aria-pressed="${a.watch !== false}" title="${a.watch === false ? "Trusted: changes go straight in. Tap to watch" : "Watched: every change waits for your approval. Tap to trust"}">${a.watch === false ? "Trusted" : "&#128065; Watched"}</button>` : ""}<button type="button" class="eject" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove"${mine ? " disabled" : ""}><i class="ic-eject" aria-hidden="true"></i></button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
     <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
   if (S.tab === "roles") v.innerHTML = rolesView();
+  { const ab = document.querySelector('[data-tab="approvals"]'), n = (S.pending || []).filter(x => x.status === "pending").length + (S.held || []).length;
+    ab.hidden = !amSuper; ab.textContent = n ? `Approvals (${n})` : "Approvals"; }
+  if (S.tab === "approvals" && amSuper) { v.innerHTML = approvalsView(); diffAll(); }
   if (S.tab === "waiters") v.innerHTML = `<section class="card"><h2>Waiters</h2><p class="note">Canteen sends each KOT to the waiter picked on the Orders tab. Add a waiter's UPI ID and players can tip them from Canteen.</p>
     <div>${waiters().map(w => `<div class="row" data-wid="${esc(w.id)}"><input class="grow" data-f="name" value="${esc(w.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="phone" type="tel" value="${esc(w.phone || "")}" aria-label="WhatsApp number for ${esc(w.name)}"><input class="grow" data-f="upi" value="${esc(w.upi || "")}" placeholder="UPI ID for tips" autocapitalize="off" spellcheck="false" aria-label="UPI ID for ${esc(w.name)}"><button type="button" class="sm" data-save-waiter="${esc(w.id)}">Save</button><button type="button" class="sm x" data-rm-waiter="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">Remove</button></div>`).join("") || `<p class="note">No waiters yet.</p>`}</div>
     <div class="row"><input class="grow" id="newWaiter" placeholder="Waiter's name" maxlength="30" aria-label="Waiter's name"><input class="grow" id="newWaiterPhone" type="tel" placeholder="WhatsApp number" aria-label="Waiter's WhatsApp number"><input class="grow" id="newWaiterUpi" placeholder="UPI ID for tips (optional)" autocapitalize="off" spellcheck="false" aria-label="Waiter's UPI ID"><button type="button" class="go" id="addWaiter">Add</button></div></section>`;
@@ -613,7 +671,7 @@ document.addEventListener("click", async e => {
       const b = writeBatch(db);
       b.set(doc(db, "club/roster"), { players: { [pid]: { name, upi } } }, { merge: true });
       emailsOf(pid).filter(e => e !== email).forEach(e => b.delete(doc(db, "access", e)));
-      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, role: old ? roleIdOf(old) : "player", admin: !!(old && roleIdOf(old) === "admin"), off: !!(old && old.off), at: Date.now() });
+      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, role: old ? roleIdOf(old) : "player", admin: !!(old && roleIdOf(old) === "admin"), off: !!(old && old.off), at: Date.now(), ...(amSuper && old && old.watch === false ? { watch: false } : {}) });
       await b.commit();
       const parts = [];
       if (was.name !== name) parts.push(`name → ${name}`);
@@ -644,6 +702,21 @@ document.addEventListener("click", async e => {
       if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
       await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
+    if (d.approve && amSuper) { const x = (S.pending || []).find(p => p.id === d.approve); if (!x) return; t.disabled = true;
+      try { await applyOps(db, x.ops || []); await updateDoc(doc(db, "pending", x.id), { status: "approved", decidedAt: Date.now() });
+        audit("pending.approve", `Super Admin approved ${x.name || x.pid}'s change: ${x.summary || ""}`.slice(0, 300), { id: x.id }); toast("Approved and applied"); }
+      catch (err) { t.disabled = false; toast("Couldn't apply it: " + (err.code || err.message)); } return; }
+    if (d.reject && amSuper) { const x = (S.pending || []).find(p => p.id === d.reject); if (!x) return;
+      await updateDoc(doc(db, "pending", x.id), { status: "rejected", decidedAt: Date.now() });
+      audit("pending.reject", `Super Admin rejected ${x.name || x.pid}'s change: ${x.summary || ""}`.slice(0, 300), { id: x.id }); toast("Rejected. Nothing changed."); return; }
+    if ((d.hok || d.hrej) && amSuper) { const key = d.hok || d.hrej; t.disabled = true;
+      const r = await galFetch(`/held/${encodeURIComponent(key)}/${d.hok ? "approve" : "reject"}`, { method: "POST" });
+      toast(r.ok ? (d.hok ? "Approved" : "Rejected") : "Couldn't do that. Try again."); if (r.ok) audit(d.hok ? "pending.approve" : "pending.reject", `Super Admin ${d.hok ? "approved" : "rejected"} a gallery request`, { key }); loadHeld(); return; }
+    if (t.id === "heldReload") { loadHeld(); return; }
+    if (d.watch && amSuper) { const a = S.access[d.watch]; if (!a) return; const on = a.watch === false;
+      if (!on && !confirm(`Trust ${a.name || d.watch}? Their changes will go straight in again, without your approval.`)) return;
+      await setDoc(doc(db, "access", d.watch), { watch: on }, { merge: true });
+      audit("access.watch", `Super Admin ${on ? "put" : "took"} ${a.name || "a player"} ${on ? "on" : "off"} the watch list`, {}); toast(on ? "Watched: their changes need your approval" : "Trusted"); return; }
     if (t.id === "viewAsGo") { if (!amSuper) return; const r = $("#viewAsRole").value; if (!r) return;
       try { localStorage.setItem("apes.viewas", r); localStorage.removeItem("apes.gate"); } catch (e) {} location.href = "/"; return; }
     if (t.id === "pauseAll") { if (!isSuper()) return; const live = othersOnList().filter(([, a]) => !a.off);

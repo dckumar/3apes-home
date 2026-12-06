@@ -8,7 +8,7 @@ async function connect() {
   await window.APES_GATE; // signed in as an approved club player (see 3apes.club/gate.js)
   if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return null;
   const { initializeApp } = await import(SDK + "firebase-app.js");
-  const F = await import(SDK + "firebase-firestore.js");
+  const F = await import("../fs.js"); // Firestore with the Watch list (approval queue)
   const app = initializeApp(firebaseConfig);
   let fs;
   try { fs = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }

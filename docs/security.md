@@ -33,3 +33,12 @@ Nobody is trusted except the Super Admin, which is Chethan's login (Firebase uid
 When a change adds a new doc that the rules guard, publish the rules before seeding that doc.
 
 Tests (emulator and Worker) live outside the repo, in the project's security-audit folder.
+
+## Watch list (2026-12-06)
+- Every user on the club list except the Super Admin is **watched** unless the Super Admin sets `access/{email}.watch = false` (Admin > Players: Watched / Trusted). Only the Super Admin can change it.
+- Rules: every write that needs a role tick uses `canW(a) = can(a) && !watched()`, so a watched user can't change anything directly, whatever their ticks.
+- Pages import Firestore from `/fs.js`. For a watched user it packs each burst of writes into one `pending/{id}` entry (uid, pid, status "pending", up to 30 ops), and shows "Sent to the Super Admin for approval". Writers can't approve, edit or delete entries, and can read only their own.
+- Admin > Approvals (Super only) shows each entry's before and after values, read live. Approve applies the writes with the Super Admin's rights, and Reject marks it rejected. Both are written to History.
+- Gallery Worker: a watched user's uploads go to `held/`, and favourites to `held/favs`. They are approved or rejected at `/held` (Super only).
+- `trail/{id}`: every page a watched user opens. Add-only, and only the Super Admin can read it.
+- Still direct for watched users: the once-a-day sign-in line, and a Live viewer's own handshake (watching only). Streaming a court is refused.
