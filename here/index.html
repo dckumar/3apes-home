@@ -84,7 +84,8 @@ import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "h
 const G = await window.APES_GATE;
 // A signed-in player who isn't an admin sees only their own Check in / Check out button.
 // Admins (and phones not signed in while the lock is off) get the full list of names, as before.
-const SOLO = !!(G && G.pid && !G.admin);
+const CHECKIN = !!(window.APES_AUTH && APES_AUTH.can("here.checkin"));
+const SOLO = !!(G && G.pid && !CHECKIN);
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyD1q2guT5sfQ9Hq--8zsxAb9mmc8ADBCqE", authDomain: "apes-club.firebaseapp.com", projectId: "apes-club",
@@ -148,7 +149,7 @@ const renderSolo = () => {
   box.innerHTML = '<div class="who"><span class="av">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + '</b><span class="st">' +
     (h ? "Checked in at " + timeLong(h.at) : "Not checked in yet") + '</span></div></div>' +
     '<button type="button" class="big" id="tap"' + (busy ? " disabled" : "") + ">" + (h ? "Check out" : "Check in") + "</button>";
-  if (!(G && G.admin)) return; // view only
+  if (!CHECKIN) return; // view only
   $("#tap").onclick = async () => { busy = true; render(); await mark(me, !here[me]); busy = false; render(); };
 };
 
@@ -176,7 +177,7 @@ if (SOLO) {
   $("#solo").insertAdjacentHTML("afterend", '<p class="hint">Only the admin sees everyone\'s names.</p>');
 }
 $("#grid").addEventListener("click", e => {
-  const b = e.target.closest(".p"); if (!b || !(G && G.admin)) return;
+  const b = e.target.closest(".p"); if (!b || !CHECKIN) return;
   mark(b.dataset.id, !here[b.dataset.id]);
 });
 

@@ -1,11 +1,13 @@
 rules_version = '2';
 // One database for every 3apes.club app. Only approved club players get in: they sign in with
 // Google or an emailed link (3apes.club/gate.js), and their email must be on the admin's list,
-// access/{email} = { pid, name, role?: "admin" | "player", off? }  (off = paused).
-// VIEW ONLY (2026-12-06): players can look at everything; every change is admin-only. The only things a
-// player's phone still writes are its own once-a-day "opened the app" audit line and, to watch Live courts,
-// its own viewing handshake. Admin = the Super Admin (Chethan) or a list entry with role "admin";
-// only the Super Admin can make or unmake an admin (Admin > Roles & access).
+// access/{email} = { pid, name, role?, off? }  (off = paused).
+// ROLES (Admin > Roles & access): club/roles = { roles: { roleId: { name, can: { action: true } } } }. Everyone on the
+// list can look at every app; each change needs a role whose `can` allows that action (default deny: no roles doc,
+// unknown role or unlisted action = no). The Super Admin (Chethan's login) can always do everything, and only he
+// edits roles, assigns roles, and switches the lockdown and Live courts. Actions: shuttle.log, shuttle.quarters,
+// shuttle.box, shuttle.pay, canteen.order, canteen.kot, canteen.paid, canteen.menu, here.checkin, wins.edit,
+// gallery.upload, gallery.fav, gallery.delete (Worker), live.stream, tv.manage, players.manage.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.get('email', null) is string; }
@@ -14,10 +16,13 @@ service cloud.firestore {
     function onList() { return signedIn() && request.auth.token.email_verified == true
       && exists(/databases/$(database)/documents/access/$(myEmail())) && myAccess().get('off', false) != true; }
     // The Super Admin, or a player flagged admin on the club list. (admin@3apes.club removed 2026-12-06: anyone could sign up with it.)
-    function isAdmin() { return isSuper() || (!superOnly() && onList() && (myAccess().get('role', '') == 'admin' || myAccess().get('admin', false) == true)); }
+    function roleOf(d) { return d.get('role', d.get('admin', false) == true ? 'admin' : 'player'); }
+    function rolesDoc() { return get(/databases/$(database)/documents/club/roles).data; }
+    // May this caller do action a? Super Admin always; otherwise the role on their club-list entry must allow it.
+    function can(a) { return isSuper() || (!superOnly() && onList() && exists(/databases/$(database)/documents/club/roles)
+      && rolesDoc().get('roles', {}).get(roleOf(myAccess()), {}).get('can', {}).get(a, false) == true); }
     function myPid() { return onList() ? myAccess().get('pid', '') : ''; }
-    function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
-    function grantsAdmin(d) { return d.get('role', '') == 'admin' || d.get('admin', false) == true; }
+    function keysChanged() { return request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys(); }
     function lockOn() { return exists(/databases/$(database)/documents/club/lock)
       && get(/databases/$(database)/documents/club/lock).data.get('on', false) == true; }
     // Super Admin (Chethan's own login).
@@ -34,63 +39,75 @@ service cloud.firestore {
       && exists(/databases/$(database)/documents/tvkey/main)
       && get(/databases/$(database)/documents/tvsessions/$(request.auth.uid)).data.key == get(/databases/$(database)/documents/tvkey/main).data.key; }
     // May look at the club apps: players on the list (the lock's Off position no longer opens anything).
-    function player() { return isSuper() || (!superOnly() && (onList() || isAdmin())); }
+    function player() { return isSuper() || (!superOnly() && onList()); }
 
     // TV password fingerprint (SHA-256, never the password): only an admin can read or set it.
-    match /tvkey/{id} { allow read, delete: if id == "main" && isAdmin();
-      allow create, update: if id == "main" && isAdmin() && request.resource.data.key is string && request.resource.data.key.size() == 64; }
+    match /tvkey/{id} { allow read, delete: if id == "main" && can('tv.manage');
+      allow create, update: if id == "main" && can('tv.manage') && request.resource.data.key is string && request.resource.data.key.size() == 64; }
     // One doc per TV. A TV may only write its own, and only with the admin's current fingerprint.
     match /tvsessions/{uid} { allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.key is string
         && exists(/databases/$(database)/documents/tvkey/main) && request.resource.data.key == get(/databases/$(database)/documents/tvkey/main).data.key;
-      allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid); }
+      allow delete: if can('tv.manage') || (request.auth != null && request.auth.uid == uid); }
 
-    // Who may sign in. A player can read only their own entry; only an admin can see or change the list.
+    // Who may sign in. A player can read only their own entry. players.manage may add, edit, pause or remove plain players;
+    // only the Super Admin gives anyone another role.
     match /access/{email} {
-      allow get: if (signedIn() && email == myEmail() && !superOnly()) || isAdmin();
-      allow list: if isAdmin();
-      allow create, update: if isAdmin() && request.resource.data.pid is string && email == email.lower()
-        && request.resource.data.get('role', 'player') in ['admin', 'player']
-        && (isSuper() || (!grantsAdmin(request.resource.data) && (resource == null || !grantsAdmin(resource.data))));
-      allow delete: if isSuper() || (isAdmin() && !grantsAdmin(resource.data));
+      allow get: if (signedIn() && email == myEmail() && !superOnly()) || can('players.manage');
+      allow list: if can('players.manage');
+      allow create, update: if request.resource.data.pid is string && email == email.lower() && request.resource.data.get('role', 'player') is string
+        && (isSuper() || (can('players.manage') && roleOf(request.resource.data) == 'player' && (resource == null || roleOf(resource.data) == 'player')
+          && email != myEmail()));
+      allow delete: if isSuper() || (can('players.manage') && roleOf(resource.data) == 'player' && email != myEmail());
     }
 
     // Shuttle Split (shuttle.3apes.club)
+    // splitter/current: adj = quarter fixes (shuttle.quarters); box, boxes, buyer, boxCost, cur = the box (shuttle.box);
+    // players = old roster copy (players.manage). Logging the 10th shuttle may open the next box (blank buyer, same price).
     match /splitter/{id} { allow read: if player();
-      allow write: if id == "current" && isAdmin(); }
-    match /games/{id} { allow read: if player(); allow delete: if isAdmin();
-      allow create, update: if isAdmin() && request.resource.data.p is list && request.resource.data.p.size() == 4; }
-    // Only an admin records, changes or undoes a payment (players were marking themselves paid).
-    match /payments/{id} { allow read: if player(); allow delete: if isAdmin();
-      allow create, update: if isAdmin() && request.resource.data.amount is number && request.resource.data.amount > 0; }
+      allow delete: if isSuper();
+      allow create: if id == "current" && (isSuper() || can('shuttle.box'));
+      allow update: if id == "current" && (isSuper() || (
+        keysChanged().hasOnly(['adj', 'box', 'boxes', 'buyer', 'boxCost', 'cur', 'players'])
+        && (!keysChanged().hasAny(['adj']) || can('shuttle.quarters'))
+        && (!keysChanged().hasAny(['players']) || can('players.manage'))
+        && (!keysChanged().hasAny(['box', 'boxes', 'buyer', 'boxCost', 'cur']) || can('shuttle.box')
+          || (can('shuttle.log') && keysChanged().hasOnly(['box', 'boxes', 'buyer']) && request.resource.data.box == resource.data.box + 1
+            && request.resource.data.buyer == '' && request.resource.data.boxes.diff(resource.data.boxes).affectedKeys().hasOnly([string(request.resource.data.box)])
+            && request.resource.data.boxes[string(request.resource.data.box)].buyer == '')))); }
+    match /games/{id} { allow read: if player(); allow delete: if can('shuttle.log');
+      allow create, update: if can('shuttle.log') && request.resource.data.p is list && request.resource.data.p.size() == 4; }
+    match /payments/{id} { allow read: if player(); allow delete: if can('shuttle.pay');
+      allow create, update: if can('shuttle.pay') && request.resource.data.amount is number && request.resource.data.amount > 0; }
 
     // Shared player list for every 3apes.club app
     // club/lock is readable by everyone so the sign-in screen knows whether to show.
     // club/live (the Live courts on/off switch) is readable by everyone so the home page can hide the card.
+    // club/roles (the role map) is readable by every player so each app knows what to show; only the Super Admin edits it.
     match /club/{id} { allow read: if id == "lock" || id == "live" || player();
-      allow write: if (id == "roster" && isAdmin()) || (id == "lock" && isAdmin() && request.resource.data.on is bool
-          && (isSuper() || request.resource.data.get('only', '') == (resource == null ? '' : resource.data.get('only', ''))))
-        || (id == "live" && isSuper() && request.resource.data.on is bool); }
+      allow write: if (id == "roster" && can('players.manage')) || (id == "lock" && isSuper() && request.resource.data.on is bool)
+        || (id == "live" && isSuper() && request.resource.data.on is bool)
+        || (id == "roles" && isSuper() && request.resource.data.roles is map); }
 
-    // Audit log for every app: add-only, never edited or deleted. A player can only file a line signed with their own id
-    // (the once-a-day "opened the app" note), stamped within 10 minutes of now.
+    // Audit log for every app: add-only, never edited or deleted. Each line is signed with the writer's own player id
+    // and stamped within 10 minutes of now.
     match /audit/{id} { allow read: if player(); allow update, delete: if false;
       allow create: if player() && request.resource.data.app is string && request.resource.data.at is number && request.resource.data.text is string
         && math.abs(request.resource.data.at - request.time.toMillis()) < 600000
-        && (isAdmin() || (request.resource.data.get('byId', '') == myPid() && request.resource.data.app == 'signin')); }
+        && (isSuper() || request.resource.data.get('byId', '') == myPid()); }
 
-    // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. The admin checks players in.
+    // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Needs here.checkin.
     match /here/{date} { allow read: if player(); allow delete: if false;
-      allow create, update: if isAdmin() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
+      allow create, update: if can('here.checkin') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.p is map && request.resource.data.p.size() <= 200; }
 
     // Wins scoreboard (3apes.club/wins): one doc, wins/board = { w, cur, per, ycur, yr, wk, dy }. One point per game won; the admin opens and closes each month and year.
     // Everyone can see it; only an admin can change the score.
     match /wins/{id} { allow read: if player(); allow delete: if false;
-      allow create, update: if isAdmin() && id == "board" && request.resource.data.get('w', {}) is map; }
+      allow create, update: if can('wins.edit') && id == "board" && request.resource.data.get('w', {}) is map; }
 
     // Canteen dish photos taken in the app: one small JPEG per dish, stored as a data URL
     match /dishpics/{id} { allow read: if player(); allow delete: if false;
-      allow create, update: if isAdmin() && request.resource.data.img is string && request.resource.data.img.size() < 400000
+      allow create, update: if can('canteen.menu') && request.resource.data.img is string && request.resource.data.img.size() < 400000
         && request.resource.data.img.matches('data:image/jpeg;base64,.*'); }
 
     // Live courts (3apes.club/live): one doc per streaming phone, plus the WebRTC handshake for each viewer.
@@ -98,23 +115,28 @@ service cloud.firestore {
     // A TV with the right password (tvOk) may watch: read the cameras and file its own viewing handshake.
     // Only an admin streams a court. Each viewer (player or TV) files and removes only its own handshake (vuid = its sign-in id);
     // only an admin's camera answers it.
-    match /live/{court} { allow read: if player() || tvOk(); allow delete: if isAdmin();
-      allow create, update: if isAdmin() && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
+    match /live/{court} { allow read: if player() || tvOk(); allow delete: if can('live.stream');
+      allow create, update: if can('live.stream') && liveOn() && court.matches('^c[1-4]$') && request.resource.data.sid is string && request.resource.data.beat is number;
       match /peers/{pid} { allow read: if player() || tvOk();
-        allow delete: if isAdmin() || (request.auth != null && resource.data.get('vuid', '') == request.auth.uid);
-        allow create, update: if (isAdmin() || ((player() || tvOk()) && request.resource.data.get('vuid', '') == request.auth.uid
+        allow delete: if can('live.stream') || (request.auth != null && resource.data.get('vuid', '') == request.auth.uid);
+        allow create, update: if (can('live.stream') || ((player() || tvOk()) && request.resource.data.get('vuid', '') == request.auth.uid
             && (resource == null || (resource.data.get('vuid', '') == request.auth.uid && !('answer' in request.resource.data.diff(resource.data).affectedKeys())))))
           && request.resource.data.sid is string && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
           && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000)); }
     }
 
     // Canteen (canteen.3apes.club; paths keep the old tiffin names)
-    match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && isAdmin(); }
+    match /tiffin/{id} { allow read: if player(); allow write: if id == "settings" && can('canteen.menu'); }
+    // days/{date}: KOT numbers, sending, closed = canteen.kot. On an order: paid = canteen.paid, sent (KOT copies) = canteen.kot,
+    // everything else (items, note, shared cups...) = canteen.order (or canteen.kot, which moves items into a KOT).
     match /days/{date} {
       allow read: if player();
-      allow create, update: if isAdmin() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.items is map;
-      match /orders/{pid} { allow read: if player(); allow delete: if isAdmin();
-        allow create, update: if isAdmin() && request.resource.data.items is map; }
+      allow create, update: if can('canteen.kot') && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && request.resource.data.items is map;
+      match /orders/{pid} { allow read: if player(); allow delete: if can('canteen.order');
+        allow create, update: if request.resource.data.items is map
+          && (!keysChanged().hasAny(['paid']) || can('canteen.paid') || (resource == null && request.resource.data.paid == false))
+          && (!keysChanged().hasAny(['sent']) || can('canteen.kot'))
+          && (keysChanged().difference(['paid', 'sent'].toSet()).size() == 0 || can('canteen.order') || can('canteen.kot')); }
     }
   }
 }

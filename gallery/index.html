@@ -445,7 +445,7 @@ function favs(it) { return it.favs || (it.favs = []); }
 function isFav(it) { var me = APES_ME.get(); return !!me && favs(it).indexOf(me) >= 0; }
 function favBadge(it) { var n = favs(it).length; return n ? '<span class="fh' + (isFav(it) ? " me" : "") + '">♥ ' + n + "</span>" : ""; }
 function setFav(it, on) {
-  var me = APES_ME.get(); if (!me || document.documentElement.classList.contains("apes-view")) return; // view only for players
+  var me = APES_ME.get(); if (!me || !APES_AUTH.can("gallery.fav")) return; // role must allow favourites
   if (isFav(it) === on) return;
   var before = favs(it).slice();
   it.favs = favs(it).filter(function (x) { return x !== me; }); if (on) it.favs.push(me);
@@ -793,7 +793,7 @@ document.addEventListener("visibilitychange", function () { if (document.visibil
 <script>
 // Admin (admin on the club list, see gate.js): show Delete and the storage meter.
 APES_GATE.then(function (me) {
-  var user = me && me.admin ? APES_AUTH.user() : null;
+  var user = me && APES_AUTH.can("gallery.delete") ? APES_AUTH.user() : null; // role may delete (Admin > Roles & access)
   S.admin = user || null;
   document.getElementById("adm").hidden = !user;
   render();
