@@ -120,6 +120,9 @@ h1{margin:6px 0 2px;font:500 34px/1.1 Fraunces,Georgia,serif}
 .vt .prev{font-size:28px;width:40px;margin-left:-12px}
 .vt .prev:disabled{opacity:.3}
 .card{position:relative;max-width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;will-change:transform}
+.angles{position:absolute;left:8px;max-width:70%;top:8px;z-index:4;display:flex;gap:6px;flex-wrap:wrap}
+.angles button{min-height:34px;padding:0 12px;border:1px solid #ffffff55;border-radius:999px;background:#000a;color:#fff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+.angles button[aria-pressed=true]{background:#E5484D;border-color:#E5484D}
 .card.fly{transition:transform .28s ease-in,opacity .28s ease-in}
 .card.back{transition:transform .2s ease-out}
 .edge{position:absolute;top:50%;width:84px;height:84px;margin-top:-42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;pointer-events:none;opacity:.0;transition:opacity .15s,transform .15s;z-index:3}
@@ -385,7 +388,7 @@ function timeLabel(ms) { return new Date(ms).toLocaleTimeString("en-IN", { hour:
 function dur(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function gb(b) { return b >= 1e9 ? (b / 1073741824).toFixed(1) + " GB" : Math.max(0, Math.round(b / 1048576)) + " MB"; }
 // Clips are one-minute videos saved from Live courts by the red Clip button (cam metadata "Live clip Camera N").
-function isClip(it) { return it.kind === "video" && /^Live clip/.test(it.cam || ""); }
+function isClip(it) { return it.kind === "video" && (/^Live clip/.test(it.cam || "") || !!it.grp); }
 // File links are signed by the gallery service and stop working after a day or two (it.t).
 function thumb(it) { return API + "/f/thumbs/" + it.id + ".jpg?t=" + encodeURIComponent(it.t || ""); }
 function full(it) { return API + "/f/media/" + it.file + "?t=" + encodeURIComponent(it.t || ""); }
@@ -399,9 +402,21 @@ function audit(action, text, data) {
 }
 
 // ---------- list ----------
+// Replay Record clips: one Record press saves one video per live camera ({rid}-cam1, -cam2...), all with grp = rid.
+// The grid shows one tile per press; the viewer has a chip per angle to switch between them on the same moment.
+function group(items) {
+  var by = {}, out = [];
+  items.forEach(function (it) {
+    if (!it.grp) { out.push(it); return; }
+    var g = by[it.grp]; if (!g) { g = by[it.grp] = []; out.push(it); } g.push(it);
+  });
+  out.forEach(function (it) { if (it.grp) { it.angles = by[it.grp].sort(function (a, b) { return a.id < b.id ? -1 : 1; }); } });
+  return out.map(function (it) { if (!it.angles) return it; var first = it.angles[0]; first.angles = it.angles; return first; });
+}
+function angleOf(it) { return (it.angles && it.angles[S.ang || 0]) || it; }
 function load() {
   return fetch(API + "/list", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-    S.loaded = true; S.items = (d.items || []).sort(function (a, b) { return when(b) - when(a); }); S.bytes = d.bytes || 0; render();
+    S.loaded = true; S.items = group((d.items || []).sort(function (a, b) { return when(b) - when(a); })); S.bytes = d.bytes || 0; render();
   }).catch(function () { $("#days").innerHTML = '<div class="empty"><b>Couldn\'t load the gallery</b>Check your connection and pull down to try again.</div>'; });
 }
 function render() {
@@ -419,7 +434,7 @@ function render() {
     list.forEach(function (it, i) {
       var k = dayKey(when(it));
       if (k !== last) { if (last) h += "</div>"; var L = dayLabel(k); h += '<div class="day"><h2>' + esc(L[0]) + "</h2><small>" + dmy(when(it)) + " · " + count[k] + '</small></div><div class="grid">'; last = k; }
-      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + "</span>" : "") + favBadge(it) + (it.shot ? stamp(it.shot) : "") + "</button>";
+      h += '<button data-i="' + i + '" aria-label="' + (it.kind === "video" ? "Video" : "Photo") + " by " + esc(it.by || "a player") + '"><img loading="lazy" decoding="async" alt="" src="' + thumb(it) + '">' + (it.kind === "video" ? '<span class="vid">▶ ' + dur(it.dur) + (it.angles && it.angles.length > 1 ? " · " + it.angles.length + " angles" : "") + "</span>" : "") + favBadge(it) + (it.shot ? stamp(it.shot) : "") + "</button>";
     });
     h += "</div>";
     if (S.shown.length > S.limit) h += '<button class="more" id="more">Show more (' + (S.shown.length - S.limit) + ")</button>";
@@ -465,12 +480,15 @@ function paintFav(it) {
 }
 
 // ---------- viewer ----------
-function openViewer(i, from) {
+function openViewer(i, from, ang) {
+  if (S.idx !== i || ang != null) S.ang = ang || 0;
   S.idx = i; var it = S.shown[i]; if (!it) return;
+  var grp = it.angles && it.angles.length > 1 ? it.angles : null; it = angleOf(it);
   var pic = $("#vPic"), old = pic.querySelector("video"); if (old) old.pause();
   pic.innerHTML = '<span class="edge fav">' + $("#vFav").innerHTML + '</span><span class="edge skip">' + $("#vSkip").innerHTML + '</span><div class="card" id="vCard">' + (it.kind === "video"
     ? '<video src="' + full(it) + '" poster="' + thumb(it) + '" controls playsinline preload="metadata"></video>'
-    : '<img alt="" draggable="false" src="' + full(it) + '">') + (it.shot ? stamp(it.shot) : "") + "</div>";
+    : '<img alt="" draggable="false" src="' + full(it) + '">') + (it.shot ? stamp(it.shot) : "") +
+    (grp ? '<div class="angles" role="group" aria-label="Camera angle">' + grp.map(function (a, k) { return '<button type="button" data-ang="' + k + '" aria-pressed="' + (k === (S.ang || 0)) + '">' + esc(a.angle || "Camera " + (k + 1)) + "</button>"; }).join("") + "</div>" : "") + "</div>";
   if (matchMedia("(hover:hover)").matches) pic.insertAdjacentHTML("beforeend", (i > 0 ? '<button class="nav l" data-d="-1" aria-label="Previous">‹</button>' : "") + (i < S.shown.length - 1 ? '<button class="nav r" data-d="1" aria-label="Next">›</button>' : ""));
   if (from) { var c = $("#vCard"); c.style.transform = "translateY(24px) scale(.96)"; c.style.opacity = ".4"; requestAnimationFrame(function () { c.classList.add("back"); c.style.transform = ""; c.style.opacity = ""; }); }
   $("#viewer").style.setProperty("--ph", 'url("' + thumb(it) + '")'); // blurred backdrop in some themes
@@ -516,6 +534,17 @@ $("#vSkip").onclick = function () { decide(false); };
 $("#vPrev").onclick = function () { if (S.idx > 0) openViewer(S.idx - 1); };
 $("#vX").onclick = closeViewer;
 $("#vPic").addEventListener("click", function (e) { var b = e.target.closest(".nav"); if (b) openViewer(S.idx + +b.dataset.d); });
+// Switch angle: same press, another camera, carrying on from the same moment.
+$("#vPic").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-ang]"); if (!b) return; e.stopPropagation();
+  var it = S.shown[S.idx]; if (!it || !it.angles) return;
+  var v = $("#vPic video"), t = v ? v.currentTime : 0, playing = v && !v.paused, k = +b.dataset.ang, a = it.angles[k]; if (!a || k === S.ang) return;
+  S.ang = k;
+  [].forEach.call($("#vPic").querySelectorAll("[data-ang]"), function (x) { x.setAttribute("aria-pressed", String(+x.dataset.ang === k)); });
+  if (v) { v.poster = thumb(a); v.src = full(a); v.addEventListener("loadedmetadata", function f() { v.removeEventListener("loadedmetadata", f); try { v.currentTime = Math.min(t, (v.duration || t) - .1); } catch (er) {} if (playing) v.play().catch(function () {}); }); }
+  $("#vSave").href = full(a) + "&dl=1"; $("#vBy").textContent = "Added by " + (nameOf(a.byId) || a.by || "a player");
+  if (location.hash !== "#" + a.id) history.replaceState(null, "", "#" + a.id);
+});
 document.addEventListener("keydown", function (e) {
   if ($("#viewer").hidden) return;
   if (e.key === "Escape") closeViewer();
@@ -563,13 +592,13 @@ $("#vShare").onclick = function () {
   } else plain();
 };
 $("#vDel").onclick = function () {
-  var it = S.shown[S.idx]; if (!it || !S.admin) return;
+  var it = S.shown[S.idx]; if (!it || !S.admin) return; var grouped = it.angles && it.angles.length > 1; it = angleOf(it);
   if (!confirm("Delete this " + it.kind + " for everyone? This can't be undone.")) return;
   S.admin.getIdToken().then(function (tok) {
     return fetch(API + "/item/" + it.id, { method: "DELETE", headers: { Authorization: "Bearer " + tok } });
   }).then(function (r) { if (!r.ok) throw 0;
     audit("gallery.delete", "Deleted a " + it.kind + " added by " + (it.by || "a player"), { id: it.id, file: it.file, by: it.by || "" });
-    S.items = S.items.filter(function (x) { return x.id !== it.id; }); S.bytes -= it.size; closeViewer(); render(); toast("Deleted");
+    S.items = S.items.filter(function (x) { return x.id !== it.id; }); S.bytes -= it.size; closeViewer(); if (grouped) load(); else render(); toast("Deleted");
   }).catch(function () { toast("Couldn't delete. Are you signed in as admin?"); });
 };
 
@@ -791,7 +820,7 @@ fetch(ROSTER).then(function (r) { return r.json(); }).then(function (d) {
     .filter(function (p) { return p.name && !p.removed; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
   if (S.items.length) render();
 }).catch(function () {});
-load().then(function () { var id = location.hash.slice(1); if (id) { var i = S.shown.findIndex(function (x) { return x.id === id; }); if (i >= 0) openViewer(i); } });
+load().then(function () { var id = location.hash.slice(1); if (id) { var k = 0, i = S.shown.findIndex(function (x) { if (x.id === id) return true; var j = x.angles ? x.angles.findIndex(function (a) { return a.id === id; }) : -1; if (j >= 0) { k = j; return true; } return false; }); if (i >= 0) openViewer(i, false, k); } });
 document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && $("#viewer").hidden && $("#dim").hidden) load(); });
 </script>
 <script>

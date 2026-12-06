@@ -9,6 +9,12 @@
 //   GET    /held                 uploads and favourites waiting for approval            (Super Admin)
 //   POST   /held/:key/approve    put a held upload in the gallery / apply a held favourite (Super Admin)
 //   POST   /held/:key/reject     throw a held upload or favourite away                  (Super Admin)
+//   PUT    /up/:id/...  + X-Clip a Replay Record clip from a streaming camera phone (live.stream); see REPLAY RECORD below
+//   GET    /rec/:rid             which cameras' clips of one Record press have arrived  (signed-in club player)
+//   GET    /trigger              the Super Admin's private Record link: on?, presses left, recent log (Super Admin)
+//   PUT    /trigger              set a new link (Admin makes it in the browser; the old one stops working) (Super Admin)
+//   DELETE /trigger              turn the link off                                       (Super Admin)
+//   POST   /go/:token            the private Record link itself (Apple Watch / Siri Shortcut): fires a Record press
 // Watch list: a WATCHED player (access/{email}.watch not false; everyone but the Super Admin by default) never changes
 // the gallery directly. Their uploads go to held/media + held/thumbs and their favourites to held/favs, and nothing
 // shows in the gallery until the Super Admin approves it in Admin > Approvals.
@@ -49,7 +55,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : ORIGINS[0],
       "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, X-By, X-By-Id, X-Kind, X-Dur, X-W, X-H, X-Taken, X-Shot, X-Cam",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, X-By, X-By-Id, X-Kind, X-Dur, X-W, X-H, X-Taken, X-Shot, X-Cam, X-Clip, X-Angle",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
       "Access-Control-Max-Age": "86400", "Vary": "Origin",
     };
@@ -78,6 +84,9 @@ export default {
         return new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
       }
 
+      // The private Record link needs no sign-in: the token in the path is the secret (only its hash is stored).
+      if (req.method === "POST" && (m = path.match(/^\/go\/([A-Za-z0-9_-]{20,80})$/))) return json(...(await goPress(env, m[1], req)));
+
       const who = await member(req.headers.get("Authorization") || "");
       if (!who) return fail("Sign in on 3apes.club with an email on the club list", 401);
       const can = async a => who.super || !!(await rolesFor(who.token))[who.role]?.[a];
@@ -90,7 +99,7 @@ export default {
             bytes += o.size;
             const m = o.customMetadata || {}, file = o.key.slice(6), id = file.replace(/\.[a-z0-9]+$/, "");
             items.push({ id, file, kind: m.kind || "photo", size: o.size, at: +m.at || o.uploaded.getTime(), taken: +m.taken || 0, shot: +m.shot || 0, cam: m.cam || "",
-              by: m.by || "", byId: m.byId || "", dur: +m.dur || 0, w: +m.w || 0, h: +m.h || 0 });
+              by: m.by || "", byId: m.byId || "", dur: +m.dur || 0, w: +m.w || 0, h: +m.h || 0, grp: m.grp || "", angle: m.angle || "" });
           }
           cursor = r.truncated ? r.cursor : undefined;
         } while (cursor);
@@ -114,6 +123,8 @@ export default {
 
       if (req.method === "PUT" && (m = path.match(/^\/up\/([a-z0-9-]+)\/(thumb|media)$/))) {
         const [, id, part] = m;
+        const clipHdr = req.headers.get("X-Clip") || "";
+        if (clipHdr) return json(...(await clipUp(env, req, who, can, id, part, clipHdr, origin)));
         if (!(await can("gallery.upload"))) return fail("Your role can't add photos. Ask the admin.", 403);
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
@@ -167,7 +178,7 @@ export default {
         const out = [], exp = (Math.floor(Date.now() / DAY) + 2) * DAY;
         for (const o of (await env.BUCKET.list({ prefix: "held/media/", include: ["customMetadata"] })).objects) {
           const file = o.key.slice(11), id = file.replace(/\.[a-z0-9]+$/, ""), md = o.customMetadata || {};
-          out.push({ kind: "upload", key: "u_" + file, id, file, size: o.size, type: md.kind, by: md.by, byId: md.byId, at: +md.at || 0, t: await token(env, id, exp) });
+          out.push({ kind: "upload", key: "u_" + file, id, file, size: o.size, type: md.kind, by: md.by, byId: md.byId, at: +md.at || 0, angle: md.angle || "", grp: md.grp || "", dur: +md.dur || 0, t: await token(env, id, exp) });
         }
         for (const o of (await env.BUCKET.list({ prefix: "held/favs/" })).objects) {
           const d = await (await env.BUCKET.get(o.key)).json().catch(() => null); if (!d) continue;
@@ -202,6 +213,27 @@ export default {
           return json({ ok: true });
         }
         return fail("Bad key");
+      }
+
+      if (req.method === "GET" && (m = path.match(/^\/rec\/([a-z0-9]{8,16})$/))) {
+        const items = [];
+        for (const pre of ["media/", "held/media/"]) for (const o of (await env.BUCKET.list({ prefix: pre + m[1] + "-", include: ["customMetadata"] })).objects)
+          items.push({ id: o.key.slice(pre.length).replace(/\.[a-z0-9]+$/, ""), held: pre !== "media/", angle: (o.customMetadata || {}).angle || "", dur: +(o.customMetadata || {}).dur || 0 });
+        return json({ items });
+      }
+      if (path === "/trigger" && (req.method === "GET" || req.method === "PUT" || req.method === "DELETE")) {
+        if (!who.super) return fail("Super Admin only", 403);
+        if (req.method === "DELETE") { await env.BUCKET.delete(TRIG); await trigLog(env, { at: Date.now(), ok: true, msg: "Link turned off in Admin" }); return json({ ok: true }); }
+        if (req.method === "PUT") {
+          const b = await req.json().catch(() => ({}));
+          if (!/^[0-9a-f]{64}$/.test(b.th || "") || !Array.isArray(b.keys) || b.keys.length < 10 || b.keys.length > 5000 || !b.keys.every(k => /^[0-9a-f]{64}$/.test(k)))
+            return fail("Bad link");
+          await env.BUCKET.put(TRIG, JSON.stringify({ th: b.th, keys: b.keys, i: 0, last: 0, rids: [], recent: [], at: Date.now(), by: String(b.by || "").slice(0, 40) }), { httpMetadata: { contentType: "application/json" } });
+          await trigLog(env, { at: Date.now(), ok: true, msg: "New link made in Admin" });
+          return json({ ok: true, left: b.keys.length });
+        }
+        const c = await trigConf(env), lo = await env.BUCKET.get(TRIG_LOG);
+        return json({ on: !!c, left: c ? c.keys.length - c.i : 0, made: c ? c.at : 0, last: c ? c.last : 0, log: lo ? await lo.json().catch(() => []) : [] });
       }
 
       if (req.method === "DELETE" && (m = path.match(/^\/item\/([a-z0-9-]+)$/))) {
@@ -310,4 +342,83 @@ async function verifyAdmin(auth) {
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
   const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, dec(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
   return ok ? body : null;
+}
+
+// ================= REPLAY RECORD =================
+// A Record press (home card, or the Super Admin's private link) writes Firestore rec/{uid} = { rid, at, by, super, ... }.
+// Every camera phone that is streaming then cuts (replay delay + 5 s before the press) .. (5 s after) out of its own rolling
+// recording and uploads it here as media/{rid}-cam{N}.webm with X-Clip: "{recDocId}.{rid}". This checks that the press is
+// real and recent (reading the rec doc with the camera's own sign-in, so the Firestore rules still decide), credits the clip
+// to whoever pressed, and groups the angles by rid. A press by anyone but the Super Admin (super:false) is held for approval.
+const MAX_CLIP_SECONDS = 260;
+async function clipUp(env, req, who, can, id, part, hdr, origin) {
+  const no = (error, s = 400) => [{ error }, s];
+  if (!(await can("live.stream"))) return no("Only a streaming camera can send a replay clip", 403);
+  if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return no("Only from 3apes.club", 403);
+  const hm = hdr.match(/^([A-Za-z0-9_]{1,60})\.([a-z0-9]{8,16})$/), im = id.match(/^([a-z0-9]{8,16})-(cam[1-4])$/);
+  if (!hm || !im || hm[2] !== im[1]) return no("Bad clip");
+  const r = await fetch(DOCS + "rec/" + hm[1], { headers: { Authorization: "Bearer " + who.token } });
+  if (!r.ok) return no("That Record press wasn't found", 403);
+  const f = (await r.json()).fields || {}, at = Date.parse((f.at || {}).timestampValue || "") || 0;
+  if (![f.rid, f.prev, f.prev2].some(x => x && x.stringValue === hm[2])) return no("That Record press has been replaced", 409); // watch link: last 3 presses
+  if (!(Date.now() - at < 15 * 60000)) return no("That Record press is too old", 403);
+  const H = (f.super || {}).booleanValue === true ? "" : "held/";
+  const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase(), len = +req.headers.get("Content-Length") || 0;
+  if (!len) return no("Empty file");
+  if (part === "thumb") {
+    if (type !== "image/jpeg" || len > MAX_THUMB) return no("Preview too big");
+    await env.BUCKET.put(`${H}thumbs/${id}.jpg`, req.body, { httpMetadata: { contentType: "image/jpeg" } });
+    return [{ ok: true, held: !!H }];
+  }
+  if (type !== "video/webm") return no("Replay clips are WebM");
+  if (len > MAX_VIDEO) return no("Clip too big");
+  const dur = +req.headers.get("X-Dur") || 0; if (dur > MAX_CLIP_SECONDS) return no("Clip too long");
+  if ((await env.BUCKET.list({ prefix: `media/${id}.` })).objects.length || (await env.BUCKET.list({ prefix: `held/media/${id}.` })).objects.length) return no("Already saved", 409);
+  if (!(await env.BUCKET.head(`${H}thumbs/${id}.jpg`))) return no("Send the preview first");
+  const clean = s => String(s || "").slice(0, 60).replace(/[^\p{L}\p{N} .'()-]/gu, "");
+  let angle = ""; try { angle = decodeURIComponent(req.headers.get("X-Angle") || ""); } catch (e) {}
+  await env.BUCKET.put(`${H}media/${id}.webm`, req.body, {
+    httpMetadata: { contentType: "video/webm", cacheControl: "public, max-age=31536000, immutable" },
+    customMetadata: { kind: "video", by: clean((f.by || {}).stringValue || "Admin"), byId: clean((f.byId || {}).stringValue || ""), at: String(Date.now()),
+      taken: String(+req.headers.get("X-Shot") || 0), shot: String(+req.headers.get("X-Shot") || 0), cam: "Replay " + clean(angle).slice(0, 30),
+      dur: String(Math.round(dur)), w: String(+req.headers.get("X-W") || 0), h: String(+req.headers.get("X-H") || 0), grp: im[1], angle: clean(angle).slice(0, 30) },
+  });
+  return [{ ok: true, file: `${id}.webm`, held: !!H, message: H ? "Sent to the Super Admin for approval" : "" }];
+}
+
+// The Super Admin's private Record link (for an Apple Watch or a Siri Shortcut): POST /go/<token>.
+// Admin > Dashboard makes it in the browser: a random token (only its SHA-256 comes here) and a hash chain of 1000 keys
+// (the last link goes in Firestore rec/watch.key, the rest come here). Each press spends the next key, so the Firestore
+// rules accept the press without this Worker holding any login. Like the red button, up to 3 recordings can run at once
+// (3 presses in any 6 s, at least 2 s apart); every try is logged (Admin shows it).
+const TRIG = "trig/conf.json", TRIG_LOG = "trig/log.json";
+async function trigConf(env) { const o = await env.BUCKET.get(TRIG); return o ? await o.json().catch(() => null) : null; }
+async function trigLog(env, e) {
+  const o = await env.BUCKET.get(TRIG_LOG); let l = o ? await o.json().catch(() => []) : [];
+  l.unshift(e); await env.BUCKET.put(TRIG_LOG, JSON.stringify(l.slice(0, 60)), { httpMetadata: { contentType: "application/json" } });
+}
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+async function goPress(env, tok, req) {
+  const now = Date.now(), from = (req.cf && req.cf.country ? req.cf.country + " · " : "") + String(req.headers.get("User-Agent") || "").slice(0, 40);
+  const c = await trigConf(env), th = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tok)));
+  let same = !!c && c.th.length === th.length; if (c) for (let i = 0; i < th.length; i++) same = same && c.th[i] === th[i];
+  if (!c || !same) { await trigLog(env, { at: now, ok: false, msg: "Wrong or old link", from }); return [{ ok: false, message: "This Record link doesn't work any more." }, 403]; }
+  const recent = (c.recent || []).filter(t => now - t < 6500);
+  if (now - (c.last || 0) < 2200 || recent.length >= 3) { const s = Math.max(1, Math.ceil(((recent.length >= 3 ? recent[0] + 6500 : c.last + 2200) - now) / 1000));
+    return [{ ok: false, message: recent.length >= 3 ? `3 recordings are running. Try again in ${s} s.` : `Recorded a moment ago. Try again in ${s} s.` }, 429]; }
+  if (c.i >= c.keys.length) { await trigLog(env, { at: now, ok: false, msg: "Link used up", from }); return [{ ok: false, message: "This Record link is used up. Make a new one in Admin." }, 410]; }
+  const key = c.keys[c.i], rid = now.toString(36) + Math.random().toString(36).slice(2, 6);
+  c.i++; c.last = now; c.recent = [...recent, now]; await env.BUCKET.put(TRIG, JSON.stringify(c), { httpMetadata: { contentType: "application/json" } });
+  const body = { writes: [{ update: { name: `projects/${PROJECT}/databases/(default)/documents/rec/watch`, fields: { key: { stringValue: key }, rid: { stringValue: rid },
+      prev: { stringValue: (c.rids || [])[0] || "" }, prev2: { stringValue: (c.rids || [])[1] || "" } } },
+    updateMask: { fieldPaths: ["key", "rid", "prev", "prev2"] }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }], currentDocument: { exists: true } }] };
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:commit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) {
+    c.i--; c.recent = recent; await env.BUCKET.put(TRIG, JSON.stringify(c), { httpMetadata: { contentType: "application/json" } }); // key not spent: keep the chain in step
+    const why = r.status === 403 ? "Live courts refused it (switched off, or pressed too soon)" : "Database error " + r.status;
+    await trigLog(env, { at: now, ok: false, msg: why, from }); return [{ ok: false, message: why + "." }, 502];
+  }
+  c.rids = [rid, ...(c.rids || [])].slice(0, 3); await env.BUCKET.put(TRIG, JSON.stringify(c), { httpMetadata: { contentType: "application/json" } });
+  await trigLog(env, { at: now, ok: true, msg: "Record pressed", rid, from });
+  return [{ ok: true, rid, left: c.keys.length - c.i, message: `Recording${recent.length ? " clip " + (recent.length + 1) + " of 3" : ""}. The clips land in the gallery in about 10 seconds.` }];
 }
