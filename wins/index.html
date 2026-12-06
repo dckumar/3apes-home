@@ -151,7 +151,7 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, setDoc, onSnapshot, increment } from "../fs.js";
 const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js); null while the lock is off and nobody is signed in
 const ADMIN = !!(window.APES_AUTH && APES_AUTH.can("wins.edit")); // role allows keeping score (Admin > Roles & access)
 

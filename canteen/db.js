@@ -7,7 +7,7 @@ export const setStatus = t => { const s = document.getElementById("sync"); if (s
 
 async function firestore() {
   const { initializeApp } = await import(SDK + "firebase-app.js");
-  const F = await import(SDK + "firebase-firestore.js");
+  const F = await import("../fs.js"); // Firestore with the Watch list (approval queue)
   const app = initializeApp(firebaseConfig);
   let fs;
   try { fs = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }

@@ -6,6 +6,12 @@
 //   GET    /f/thumbs/:id.jpg     serve a preview
 //   DELETE /item/:id             gallery.delete
 //   PUT    /fav/:id              {on:true|false} favourite a photo (gallery.fav)
+//   GET    /held                 uploads and favourites waiting for approval            (Super Admin)
+//   POST   /held/:key/approve    put a held upload in the gallery / apply a held favourite (Super Admin)
+//   POST   /held/:key/reject     throw a held upload or favourite away                  (Super Admin)
+// Watch list: a WATCHED player (access/{email}.watch not false; everyone but the Super Admin by default) never changes
+// the gallery directly. Their uploads go to held/media + held/thumbs and their favourites to held/favs, and nothing
+// shows in the gallery until the Super Admin approves it in Admin > Approvals.
 // Roles (Admin > Roles & access): every player on the list can list and look. Each change needs the caller's role in
 // Firestore club/roles = { roles: { roleId: { can: { "gallery.upload": true, ... } } } } to allow it (default deny);
 // the Super Admin (Chethan's login, checked against Google's signature) can always do everything.
@@ -42,7 +48,7 @@ export default {
     const url = new URL(req.url), path = url.pathname, origin = req.headers.get("Origin") || "";
     const cors = {
       "Access-Control-Allow-Origin": ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : ORIGINS[0],
-      "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, X-By, X-By-Id, X-Kind, X-Dur, X-W, X-H, X-Taken, X-Shot, X-Cam",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
       "Access-Control-Max-Age": "86400", "Vary": "Origin",
@@ -53,7 +59,7 @@ export default {
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
       let m;
-      if ((req.method === "GET" || req.method === "HEAD") && (m = path.match(/^\/f\/(media|thumbs)\/([a-z0-9-]+\.[a-z0-9]+)$/))) {
+      if ((req.method === "GET" || req.method === "HEAD") && (m = path.match(/^\/f\/((?:held\/)?(?:media|thumbs))\/([a-z0-9-]+\.[a-z0-9]+)$/))) {
         const key = `${m[1]}/${m[2]}`;
         if (!(await tokenOk(env, m[2].replace(/\.[a-z0-9]+$/, ""), url.searchParams.get("t") || ""))) return new Response("This link has expired. Open it from the gallery again.", { status: 403, headers: cors });
         const obj = await env.BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
@@ -112,29 +118,30 @@ export default {
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
         const byId = who.pid || "admin", byName = (await rosterNames(who.token)).get(who.pid) || who.name || "Admin";
-        if (part === "media" && (await env.BUCKET.list({ prefix: `media/${id}.` })).objects.length) return fail("That photo already exists", 409);
+        const H = who.watch && !who.super ? "held/" : ""; // watched: everything goes to held/ until approved
+        if (part === "media" && ((await env.BUCKET.list({ prefix: `media/${id}.` })).objects.length || (await env.BUCKET.list({ prefix: `held/media/${id}.` })).objects.length)) return fail("That photo already exists", 409);
         const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
         const len = +req.headers.get("Content-Length") || 0;
         if (!len) return fail("Empty file");
         if (part === "thumb") {
           if (type !== "image/jpeg" || len > MAX_THUMB) return fail("Preview too big");
-          await env.BUCKET.put(`thumbs/${id}.jpg`, req.body, { httpMetadata: { contentType: "image/jpeg" } });
-          return json({ ok: true });
+          await env.BUCKET.put(`${H}thumbs/${id}.jpg`, req.body, { httpMetadata: { contentType: "image/jpeg" } });
+          return json({ ok: true, held: !!H });
         }
         const ext = TYPES[type]; if (!ext) return fail("Only photos and videos");
         const kind = type.startsWith("video/") ? "video" : "photo";
         if (len > (kind === "video" ? MAX_VIDEO : MAX_PHOTO)) return fail(kind === "video" ? "Video too big. Keep it under a minute." : "Photo too big");
         const dur = +req.headers.get("X-Dur") || 0;
         if (kind === "video" && dur > MAX_SECONDS) return fail("Videos can be up to 60 seconds");
-        if (!(await env.BUCKET.head(`thumbs/${id}.jpg`))) return fail("Send the preview first");
+        if (!(await env.BUCKET.head(`${H}thumbs/${id}.jpg`))) return fail("Send the preview first");
         const camOf = r => { try { return decodeURIComponent(r.headers.get("X-Cam") || ""); } catch (e) { return ""; } }; // phone model from the photo
         const clean = s => String(s || "").slice(0, 60).replace(/[^\p{L}\p{N} .'-]/gu, "");
-        await env.BUCKET.put(`media/${id}.${ext}`, req.body, {
+        await env.BUCKET.put(`${H}media/${id}.${ext}`, req.body, {
           httpMetadata: { contentType: type, cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { kind, by: clean(byName), byId: clean(byId), at: String(Date.now()),
             taken: String(+req.headers.get("X-Taken") || 0), shot: String(+req.headers.get("X-Shot") || 0), cam: clean(camOf(req)).slice(0, 40), dur: String(Math.round(dur)), w: String(+req.headers.get("X-W") || 0), h: String(+req.headers.get("X-H") || 0) },
         });
-        return json({ ok: true, file: `${id}.${ext}` });
+        return json({ ok: true, file: `${id}.${ext}`, held: !!H, message: H ? "Sent to the Super Admin for approval" : "" });
       }
 
       if (req.method === "PUT" && (m = path.match(/^\/fav\/([a-z0-9-]+)$/))) {
@@ -144,11 +151,57 @@ export default {
         const byId = who.pid || "admin";
         if (!/^[A-Za-z0-9_-]{1,40}$/.test(byId)) return fail("Bad player", 403);
         const on = !!((await req.json().catch(() => ({}))).on);
+        if (who.watch && !who.super) {
+          await env.BUCKET.put(`held/favs/${byId}__${id}.json`, JSON.stringify({ pid: byId, id, on, at: Date.now(), by: (await rosterNames(who.token)).get(byId) || who.name || "" }), { httpMetadata: { contentType: "application/json" } });
+          return json({ ok: true, on, held: true, message: "Sent to the Super Admin for approval" });
+        }
         const key = `favs/${byId}.json`, cur = await env.BUCKET.get(key);
         let ids = cur ? await cur.json().catch(() => []) : [];
         ids = ids.filter(x => x !== id); if (on) ids.unshift(id);
         await env.BUCKET.put(key, JSON.stringify(ids.slice(0, 5000)), { httpMetadata: { contentType: "application/json" } });
         return json({ ok: true, on });
+      }
+
+      if (req.method === "GET" && path === "/held") {
+        if (!who || !who.super) return fail("Super Admin only", 403);
+        const out = [], exp = (Math.floor(Date.now() / DAY) + 2) * DAY;
+        for (const o of (await env.BUCKET.list({ prefix: "held/media/", include: ["customMetadata"] })).objects) {
+          const file = o.key.slice(11), id = file.replace(/\.[a-z0-9]+$/, ""), md = o.customMetadata || {};
+          out.push({ kind: "upload", key: "u_" + file, id, file, size: o.size, type: md.kind, by: md.by, byId: md.byId, at: +md.at || 0, t: await token(env, id, exp) });
+        }
+        for (const o of (await env.BUCKET.list({ prefix: "held/favs/" })).objects) {
+          const d = await (await env.BUCKET.get(o.key)).json().catch(() => null); if (!d) continue;
+          out.push({ kind: "fav", key: "f_" + o.key.slice(10, -5), id: d.id, on: d.on, byId: d.pid, by: d.by, at: d.at, t: await token(env, d.id, exp) });
+        }
+        out.sort((a, b) => b.at - a.at);
+        return json({ items: out });
+      }
+      if (req.method === "POST" && (m = path.match(/^\/held\/([a-zA-Z0-9_.-]+)\/(approve|reject)$/))) {
+        if (!who || !who.super) return fail("Super Admin only", 403);
+        const [, key, act] = m;
+        if (key.startsWith("u_")) {
+          const file = key.slice(2); if (!/^[a-z0-9-]+\.[a-z0-9]+$/.test(file)) return fail("Bad key");
+          const id = file.replace(/\.[a-z0-9]+$/, ""), media = await env.BUCKET.get(`held/media/${file}`), thumb = await env.BUCKET.get(`held/thumbs/${id}.jpg`);
+          if (!media) return fail("Already handled", 404);
+          if (act === "approve") {
+            if (thumb) await env.BUCKET.put(`thumbs/${id}.jpg`, thumb.body, { httpMetadata: { contentType: "image/jpeg" } });
+            await env.BUCKET.put(`media/${file}`, media.body, { httpMetadata: media.httpMetadata, customMetadata: { ...(media.customMetadata || {}), at: String(Date.now()) } });
+          }
+          await env.BUCKET.delete([`held/media/${file}`, `held/thumbs/${id}.jpg`]);
+          return json({ ok: true, [act + "d"]: id });
+        }
+        if (key.startsWith("f_")) {
+          const k = `held/favs/${key.slice(2)}.json`, o = await env.BUCKET.get(k); if (!o) return fail("Already handled", 404);
+          const d = await o.json();
+          if (act === "approve" && /^[A-Za-z0-9_-]{1,40}$/.test(d.pid) && ID_RE.test(d.id)) {
+            const fk = `favs/${d.pid}.json`, cur = await env.BUCKET.get(fk); let ids = cur ? await cur.json().catch(() => []) : [];
+            ids = ids.filter(x => x !== d.id); if (d.on) ids.unshift(d.id);
+            await env.BUCKET.put(fk, JSON.stringify(ids.slice(0, 5000)), { httpMetadata: { contentType: "application/json" } });
+          }
+          await env.BUCKET.delete(k);
+          return json({ ok: true });
+        }
+        return fail("Bad key");
       }
 
       if (req.method === "DELETE" && (m = path.match(/^\/item\/([a-z0-9-]+)$/))) {
@@ -181,7 +234,8 @@ async function member(auth) {
     if (r.ok) {
       const f = (await r.json()).fields || {};
       if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "",
-        role: (f.role || {}).stringValue || (f.admin && f.admin.booleanValue ? "admin" : "player"), super: false, token: tok };
+        role: (f.role || {}).stringValue || (f.admin && f.admin.booleanValue ? "admin" : "player"), super: false, token: tok,
+        watch: !(f.watch && f.watch.booleanValue === false) };
     }
   }
   // The Super Admin (may have no list entry): everything, after checking Google's signature.

@@ -79,7 +79,7 @@ window.APES_ME = { get: function () { var m = document.cookie.match(/(?:^|; )ape
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, setDoc, updateDoc, deleteField, onSnapshot } from "../fs.js";
 // Signed in as an approved club player (see gate.js), or null while the club lock is off and this phone isn't signed in.
 const G = await window.APES_GATE;
 // A signed-in player who isn't an admin sees only their own Check in / Check out button.

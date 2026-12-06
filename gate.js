@@ -285,6 +285,23 @@
         at: { integerValue: String(Date.now()) }, by: str(me.name || ""), byId: str(me.pid) } }) })
       .then(function (r) { if (r.ok || r.status === 409) ls.set(key, day + me.pid); }).catch(function () {});
   }
+  // Watch list: every page a watched user opens goes to trail/ (only the Super Admin reads it).
+  function trail(me, t) {
+    var str = function (v) { return { stringValue: String(v || "") }; };
+    rawFetch(DOCS + "trail", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: { uid: str(me.uid), pid: str(me.pid), name: str(me.name), page: str((location.pathname + location.hash).slice(0, 40)),
+        at: { integerValue: String(Date.now()) }, ua: str(navigator.userAgent.slice(0, 200)) } }) }).catch(function () {});
+  }
+  // A short message at the top of the page (used by fs.js: "Sent to the Super Admin for approval").
+  function notice(text) {
+    whenBody(function () {
+      var n = document.getElementById("apesNotice");
+      if (!n) { n = document.createElement("div"); n.id = "apesNotice"; n.setAttribute("role", "status");
+        n.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));z-index:2147482001;max-width:calc(100% - 32px);background:#1C2420;color:#fff;padding:12px 16px;border-radius:14px;font:500 15px/1.35 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);text-align:center";
+        document.body.appendChild(n); }
+      n.textContent = text; n.hidden = false; clearTimeout(n._h); n._h = setTimeout(function () { n.hidden = true; }, 3500);
+    });
+  }
   // Lock off and this phone isn't signed in (or isn't on the list): carry on as before, quietly.
   function openDoor() { if (settled) return; settled = true; closeScreen(); resolve(null); }
   function check(user) {
@@ -311,7 +328,9 @@
           var cf = ((rf.can || {}).mapValue || {}).fields || {};
           Object.keys(cf).forEach(function (k) { if (cf[k].booleanValue) can[k] = true; });
           var me = { uid: user.uid, email: email, pid: pid, name: name, role: adminUid ? "super" : role, roleName: adminUid ? "Super Admin" : ((rf.name || {}).stringValue || role),
-            super: adminUid, can: can, admin: adminUid || !!can["players.manage"] };
+            super: adminUid, can: can, admin: adminUid || !!can["players.manage"],
+            // Watch list: on for everyone but the Super Admin unless he set watch:false (fs.js then queues every change).
+            watch: !adminUid && !(f.watch && f.watch.booleanValue === false) };
           if (VIEWAS && !adminUid) { ls.set("apes.viewas", null); location.reload(); return; }
           if (VIEWAS && adminUid) {
             if (VIEWAS === "paused") { ME = null; ls.set("apes.gate", null); blockedScreen(email, "off"); return; }
@@ -321,6 +340,7 @@
           }
           if (ME) { ME = me; setView(me); viewBanner(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
           if (!me.viewAs) visit(me, t);
+          if (me.watch) trail(me, t);
         });
       });
     }).catch(function (e) {
@@ -332,7 +352,7 @@
 
   window.APES_GATE = ready;
   window.APES_AUTH = { ready: ready, token: token, user: function () { return auth && auth.currentUser; }, me: function () { return ME; }, signOut: signOut, account: accountSheet,
-    can: function (a) { return canDo(ME, a); } };
+    can: function (a) { return canDo(ME, a); }, notice: notice };
   window.APES_ACTIONS = ACTIONS.map(function (a) { return { id: a[0], app: a[1], label: a[2] }; });
   window.APES_ME = {
     get: function () { return ME ? ME.pid : (!locked && OLD_ME && OLD_ME.get) ? OLD_ME.get() : ""; },

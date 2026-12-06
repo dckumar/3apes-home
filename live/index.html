@@ -282,7 +282,7 @@ window.APES_ME = {
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, collection, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "../fs.js";
 const ME = await window.APES_GATE; // signed in as an approved club player (see gate.js)
 
 const db = getFirestore(initializeApp({
