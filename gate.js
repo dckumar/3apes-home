@@ -154,7 +154,11 @@
     });
   }
   function blockedScreen(email, why) {
+    if (ls.get("apes.solo") === "1") why = "closed";
     whenBody(function () {
+      if (why === "closed") { screen('<h2 id="gT">Closed for now</h2><p class="g-c">The club apps are closed to everyone for now. Check back later.</p>' +
+        '<button type="button" class="g-go" id="gAgain">Check again</button><button type="button" class="g-gg" id="gOther">Use a different account</button>');
+        $g("#gAgain").onclick = function () { location.reload(); }; $g("#gOther").onclick = function () { signOut(); }; return; }
       screen('<h2 id="gT">' + (why === "off" ? "Access paused" : "Not on the club list") + '</h2><p class="g-c"><b>' + esc(email || "This account") + "</b> " +
         (why === "off" ? "has been paused by the admin." : "isn't on the club list yet. Ask the admin to add it under Admin, Players.") + "</p>" +
         '<button type="button" class="g-go" id="gAgain">Check again</button><button type="button" class="g-gg" id="gOther">Use a different account</button>');
@@ -246,9 +250,10 @@
 
   // Is the club lock on? Anyone may read club/lock. Offline, the last answer this phone saw is used.
   var lockCheck = rawFetch(DOCS + "club/lock", { cache: "no-store" }).then(function (r) {
-    if (r.status === 404) return false;
+    if (r.status === 404) { ls.set("apes.solo", "0"); return false; }
     if (!r.ok) throw new Error("status " + r.status);
-    return r.json().then(function (d) { return !!(((d.fields || {}).on || {}).booleanValue); });
+    return r.json().then(function (d) { var f = d.fields || {}, on = !!((f.on || {}).booleanValue);
+      ls.set("apes.solo", on && (f.only || {}).stringValue === "super" ? "1" : "0"); return on; });
   }).then(function (on) { ls.set("apes.lock", on ? "1" : "0"); return on; })
     .catch(function () { return ls.get("apes.lock") === "1"; });
 
