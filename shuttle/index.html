@@ -507,6 +507,10 @@ window.APES_ME = {
   // No Pay button for now: UPI apps decline pay links from a website to a personal UPI ID.
   // Players pay the buyer in their own UPI app, then tap Paid.
   const payBtn = () => null;
+  // Only an admin records or undoes payments (players were marking themselves paid). The Firestore rules enforce it too.
+  let amAdmin = false;
+  APES_GATE.then(g => { amAdmin = !!(g && g.admin); render(); }).catch(() => {});
+  const paidBtn = attrs => amAdmin ? el("button", attrs) : null;
   const when = t => { try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
 
   // Everything money-related for one box, before credit moves between boxes.
@@ -743,7 +747,7 @@ window.APES_ME = {
       $("dOweHint").textContent = "";
       ow.append(el("li", {}, [el("span", { class: "empty", text: ps.length ? "Set the box cost and buyer in Setup." : "Go to Setup to add players and the box." })]));
     } else {
-      $("dOweHint").textContent = (validUpi(upiOf(c.buyer)) ? `Pay ${buyerName} in your UPI app (UPI ID ${upiOf(c.buyer)}), then tap Paid once the money has gone. ` : "Pay in your UPI app, then tap Paid once the money has gone. ") + `Everyone pays ${buyerName}. ${buyerName}'s own share (${money((c.rows.find(r => r.isBuyer) || { q: 0 }).q * c.per / 4)}) is left out.`;
+      $("dOweHint").textContent = (validUpi(upiOf(c.buyer)) ? `Pay ${buyerName} in your UPI app (UPI ID ${upiOf(c.buyer)}), then ${amAdmin ? "tap Paid once the money has gone" : "tell the admin, who marks it Paid"}. ` : (amAdmin ? "Pay in your UPI app, then tap Paid once the money has gone. " : "Pay in your UPI app, then tell the admin, who marks it Paid. ")) + `Everyone pays ${buyerName}. ${buyerName}'s own share (${money((c.rows.find(r => r.isBuyer) || { q: 0 }).q * c.per / 4)}) is left out.`;
       const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0)).sort((a, b) => b.due - a.due);
       if (!rows.length) ow.append(el("li", {}, [el("span", { class: "empty", text: "Nobody owes anything yet. Log a shuttle to start." })]));
       rows.forEach(r => ow.append(el("li", {}, [
@@ -752,7 +756,7 @@ window.APES_ME = {
           r.due > 0.004 ? el("b", { text: money(r.due) }) : null,
           pill(r),
           r.due > 0.004 ? payBtn(c.buyer, r.name, r.due, c.b) : null,
-          r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null
+          r.due > 0.004 ? paidBtn({ class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null
         ])
       ])));
     }
@@ -764,7 +768,7 @@ window.APES_ME = {
         any = true;
         ea.append(el("li", {}, [
           el("span", { class: "who" }, [r.name, el("small", { text: `Box ${b} · pays ${nameOf(e.buyer)}` })]),
-          el("span", { class: "end" }, [el("b", { text: money(r.due) }), payBtn(e.buyer, r.name, r.due, b), el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name} for box ${b}`, onclick: () => openPay(r.id, b) })])
+          el("span", { class: "end" }, [el("b", { text: money(r.due) }), payBtn(e.buyer, r.name, r.due, b), paidBtn({ class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name} for box ${b}`, onclick: () => openPay(r.id, b) })])
         ]));
       });
     }
@@ -895,13 +899,13 @@ window.APES_ME = {
       $("pHint").textContent = "";
       pr.append(el("p", { class: "empty", text: "Set the box cost and buyer in Setup first." }));
     } else {
-      $("pHint").textContent = `Box ${c.b}. Payments go to ${buyerName}. Tap Paid, then pick the full amount due or type what they actually paid.`;
+      $("pHint").textContent = `Box ${c.b}. Payments go to ${buyerName}. ` + (amAdmin ? "Tap Paid, then pick the full amount due or type what they actually paid." : "Only the admin marks payments as paid.");
       const rows = c.rows.filter(r => !r.isBuyer && (r.owes > 0 || r.paid > 0));
       if (!rows.length) pr.append(el("p", { class: "empty", text: "Nobody owes anything yet." }));
       rows.forEach(r => {
         pr.append(el("div", { class: "payrow" }, [
           el("div", { class: "who" }, [el("strong", { text: r.name }), el("span", { class: "nums", text: `Owes ${money(r.owes)} · paid ${money(r.got)} · due ${money(Math.max(0, r.due))}` })]),
-          el("div", { class: "acts" }, [pill(r), r.due > 0.004 ? el("button", { class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null])
+          el("div", { class: "acts" }, [pill(r), r.due > 0.004 ? paidBtn({ class: "small", type: "button", text: "Paid", "aria-label": `Record a payment from ${r.name}`, onclick: () => openPay(r.id, c.b) }) : null])
         ]));
       });
     }
@@ -923,7 +927,7 @@ window.APES_ME = {
       ph.append(el("li", {}, [
         el("span", { class: "who" }, [el("span", {}, [`${nameOf(p.player)} paid ${money(amt)}`, d > 0 ? el("span", { class: "was", text: ` of ${money(d)} due` }) : null]),
           el("small", { text: `Box ${p.box || 1}` + (bi.buyer ? ` · to ${nameOf(bi.buyer)}` : "") + ` · ${when(p.at)}` + (p.by ? ` · recorded by ${p.by}` : "") }), tag ? el("span", {}, tag) : null]),
-        el("span", { class: "end" }, [el("button", { class: "ghost small", type: "button", text: "Undo", "aria-label": "Remove this payment", onclick: () => undoPay(p.id) })])
+        el("span", { class: "end" }, [paidBtn({ class: "ghost small", type: "button", text: "Undo", "aria-label": "Remove this payment", onclick: () => undoPay(p.id) })])
       ])); });
     if (all.length > showPays) ph.append(el("li", {}, el("button", { type: "button", class: "ghost", text: "Show more", onclick: () => { showPays += 30; render(); } })));
   }
@@ -1036,6 +1040,7 @@ window.APES_ME = {
   }
   // A payment keeps who paid, how much, which box (so which buyer), when, what was due then and who recorded it.
   function recordPay(player, amount, b, dueThen) {
+    if (!amAdmin) return;
     const whoId = whoGet();
     const p = { id: uid(), player, amount: r2(amount), at: Date.now(), box: b, due: r2(dueThen || 0), by: whoId ? nameOf(whoId) : "", byId: whoId || "" };
     payDocs = payDocs.concat(p); saveLocal(); render();
@@ -1049,6 +1054,7 @@ window.APES_ME = {
   /* ---------- "Paid" pop-up ---------- */
   let pst = null; // {player, b, due}
   function openPay(player, b) {
+    if (!amAdmin) return;
     const r = calc(b).rows.find(x => x.id === player); if (!r || r.due <= 0.004) return;
     const buyer = boxInfo(b).buyer;
     pst = { player, b, due: r.due, buyer };
@@ -1082,6 +1088,7 @@ window.APES_ME = {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && pst) closePay(); });
   $("psForm").addEventListener("submit", e => { e.preventDefault(); const a = payAmt(); if (!pst || !(a > 0)) return; const { player, b, due } = pst; closePay(); recordPay(player, a, b, due); });
   function undoPay(id) {
+    if (!amAdmin) return;
     const x = payDocs.find(p => p.id === id);
     if (x) audit("payment.undo", `Undid payment of ${money(x.amount)} from ${nameOf(x.player)} for box ${x.box}`, { id, player: x.player, amount: x.amount, box: x.box });
     payDocs = payDocs.filter(p => p.id !== id); saveLocal(); render();

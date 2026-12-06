@@ -51,8 +51,9 @@ service cloud.firestore {
       allow write: if id == "current" && (isAdmin() || (player() && resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['cur', 'players', 'boxCost']))); }
     match /games/{id} { allow read, delete: if player();
       allow create, update: if player() && request.resource.data.p is list && request.resource.data.p.size() == 4; }
-    match /payments/{id} { allow read, delete: if player();
-      allow create, update: if player() && request.resource.data.amount is number && request.resource.data.amount > 0; }
+    // Only an admin records, changes or undoes a payment (players were marking themselves paid).
+    match /payments/{id} { allow read: if player(); allow delete: if isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.amount is number && request.resource.data.amount > 0; }
 
     // Shared player list for every 3apes.club app
     // club/lock is readable by everyone so the sign-in screen knows whether to show.
