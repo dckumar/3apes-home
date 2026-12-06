@@ -407,7 +407,7 @@ window.APES_ME = {
     </section>
     <section aria-labelledby="h-audit">
       <h2 id="h-audit">History</h2>
-      <p class="hint">Every change made in the app, newest first. Nothing here can be edited or deleted.</p>
+      <p class="hint" id="auditHint">Every change made in the app, newest first. Nothing here can be edited or deleted.</p>
       <label for="auditWho">Who is using this phone?</label>
       <form class="addp" id="whoForm">
         <select id="auditWho" aria-label="Who is using this phone?"></select>
@@ -647,7 +647,10 @@ window.APES_ME = {
     $("whoHint").textContent = whoDirty ? "Tap Save to keep this choice." : n ? (signed ? `You're signed in as ${n}, so changes from this phone are recorded as ${n}.` : `Changes from this phone are recorded as ${n}.`) : "Pick your name and tap Save, so your changes show who made them.";
     if (!whoDirty && document.activeElement !== w) w.replaceChildren(el("option", { value: "", text: "Not set" }),
       ...players().map(p => Object.assign(el("option", { value: p.id, text: p.name }), { selected: p.id === me })));
-    const ul = $("auditList"); ul.replaceChildren();
+    // History is for the Super Admin only (zero trust); everyone else just sees who this phone records as.
+    const sup = !!(window.APES_AUTH && (APES_AUTH.me() || {}).super);
+    $("h-audit").textContent = sup ? "History" : "This phone"; $("auditHint").hidden = !sup;
+    const ul = $("auditList"); ul.replaceChildren(); ul.hidden = !sup; if (!sup) return;
     if (!auditCol) { ul.append(el("li", {}, el("span", { class: "empty", text: "History is kept in the shared database, which this copy isn't connected to." }))); return; }
     if (auditErr) { ul.append(el("li", {}, el("span", { class: "empty", text: auditErr }))); return; }
     if (!auditDocs.length) { ul.append(el("li", {}, el("span", { class: "empty", text: "No changes recorded yet." }))); return; }
@@ -1186,7 +1189,7 @@ window.APES_ME = {
     settingsRef = db.doc(SETTINGS); gamesCol = db.collection("games"); paysCol = db.collection("payments");
     auditCol = db.collection("audit");
     if (auditCol.recent) auditCol.recent("at", 200, s => { auditDocs = s.docs.map(d => ({ id: d.id, ...d.data() })); auditErr = ""; renderAudit(); },
-      e => { auditErr = e && e.code === "permission-denied" ? "History is for the admin only." : "Couldn't load history."; renderAudit(); });
+      e => { auditErr = e && e.code === "permission-denied" ? "History is for the Super Admin only." : "Couldn't load history."; renderAudit(); });
     rosterRef = db.doc("club/roster");
     rosterRef.onSnapshot(snap => {
       rosterLive = snap.exists; roster = snap.exists && isObj((snap.data() || {}).players) ? snap.data().players : {};

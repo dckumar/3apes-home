@@ -637,13 +637,15 @@ function renderSetup() {
 </section>
     <section class="sec"><h2>Waiters</h2><p class="note" style="margin:4px 0 10px">KOTs go to the waiter you pick on the Orders tab. Waiters are added and changed in <a href="https://3apes.club/admin/">Admin</a>.</p>
       ${waiters().length ? `<div class="card">${waiters().map(w => `<div class="row"><span class="av">${esc(w.name.charAt(0).toUpperCase())}</span><span class="grow"><span style="font-weight:500">${esc(w.name)}</span><small>+${esc(waPhone(w.phone))}${validUpi(w.upi) ? ` · UPI ${esc(w.upi.trim())}` : ""}</small></span></div>`).join("")}</div>` : `<div class="empty">No waiters yet.</div>`}</section>
-    <section class="sec"><h2>History</h2><p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>
+    <section class="sec"><h2>${isSup() ? "History" : "This phone"}</h2>${isSup() ? `<p class="note" style="margin:4px 0 10px">Every change made in the club's apps, newest first. Nothing here can be edited or deleted.</p>` : ""}
       <label class="f">Who is using this phone?<select id="who"><option value="">Not set</option>${people().map(p => `<option value="${esc(p.id)}"${p.id === S.me ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-      ${historyHtml()}</section>
+      ${isSup() ? historyHtml() : ""}</section>
     <section class="sec"><p class="note">Tip: on iPhone, tap Share then Add to Home Screen to open Canteen like an app.</p><p class="note">Dish photos from Wikimedia Commons, CC BY-SA / CC BY. <a href="https://github.com/dckumar/3apes-canteen/blob/main/img/dishes/CREDITS.md" target="_blank" rel="noopener">Photo credits</a></p></section>`;
   $("#action").innerHTML = "";
 }
 
+// History is for the Super Admin only (zero trust).
+const isSup = () => !!(window.APES_AUTH && (APES_AUTH.me() || {}).super);
 function historyHtml() {
   if (S.auditErr) return `<p class="note">${esc(S.auditErr)}</p>`;
   if (!S.audit) return `<p class="note">Loading…</p>`;
@@ -816,7 +818,7 @@ db.doc("tiffin/settings").onSnapshot(s => {
 }, e => setStatus("Could not load settings."));
 db.collection("dishpics").onSnapshot(s => { S.pics = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); }, e => console.warn("dish photos", e));
 db.collection("audit").recent("at", 200, s => { S.audit = s.docs.map(d => ({ id: d.id, ...d.data() })); S.auditErr = ""; if (S.tab === "setup") render(); },
-  e => { S.auditErr = e && e.code === "permission-denied" ? "History is for the admin only." : "Couldn't load history."; if (S.tab === "setup") render(); });
+  e => { S.auditErr = e && e.code === "permission-denied" ? "History is for the Super Admin only." : "Couldn't load history."; if (S.tab === "setup") render(); });
 db.doc("club/roster").onSnapshot(s => {
   S.roster = s.exists ? s.data() : {};
   ready();
