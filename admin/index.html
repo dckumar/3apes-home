@@ -55,6 +55,16 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .tag.on{background:#E9F0EA;color:var(--green)}.tag.sup{background:#1F4D3A;color:#F7F4EC}
 .rtab{width:100%;border-collapse:collapse;font-size:14px}.rtab th,.rtab td{padding:8px 6px;border-top:1px solid #F0ECE1;text-align:left;vertical-align:top}.rtab th{font-size:12px;color:var(--muted);font-weight:600}.rtab td.c,.rtab th.c{text-align:center;width:46px;padding:8px 2px}.rtab th.c{font-size:11px}.rtab td:first-child{min-width:150px}.rtab .y{color:var(--green);font-weight:700}.rtab .n{color:#B9B2A3}
 .dhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.dbtn{display:flex;gap:8px}.dimg svg{width:100%;height:auto;display:block;border-radius:16px;margin-top:8px}
+.au-wrap{position:fixed;inset:0;background:rgba(20,28,24,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:12px}
+.au{background:#FBF9F3;border-radius:22px;max-width:560px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.au h2{margin:0 0 4px}.au-list{overflow:auto;margin:8px -4px;padding:0 4px;flex:1}
+.au-i{border:1px solid #EDE6D6;border-left:6px solid #C9C2B2;border-radius:14px;padding:10px 12px;margin:8px 0;background:#fff}
+.au-i.high{border-left-color:#B4432F}.au-i.medium{border-left-color:#C98A1E}.au-i.low{border-left-color:#5E8F6E}
+.au-i .lv{float:right;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:#F0ECE1}
+.au-i.high .lv{background:#FBE9E5;color:#B4432F}.au-i.medium .lv{background:#FBF0DC;color:#8A5A0C}.au-i.low .lv{background:#E9F0EA;color:#2F5E40}
+.au-i b{display:block;padding-right:70px}.au-i small{color:var(--muted)}.au-i p{margin:6px 0 0;font-size:14px}.au-i p.tip{color:var(--green);font-weight:600}
+.au-bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-top:8px}.au-bar button{flex:1 1 auto}
+@media (min-width:700px){.au-wrap{align-items:center}}
 .rscroll{overflow-x:auto;margin:0 -4px}.rtab tr.app td{font-weight:700;font-size:13px;color:var(--green);padding-top:14px;background:#FAF7EF}.rtab th.rh{min-width:50px;width:auto;vertical-align:bottom;font-size:11px;vertical-align:top!important}.rscroll .rtab td:first-child{min-width:118px}.rtab th.rh span{display:block;overflow-wrap:anywhere}.rtab input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);margin:0}.rdel{border:0;background:none;color:var(--red);font-size:13px;min-height:28px;padding:0 4px;cursor:pointer}.rdel:disabled{color:#CFC8B8;cursor:default}.rbar{margin-top:12px}.note.warn{color:var(--brown)}
 .rrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0ECE1}.rrow .who{flex:1;min-width:0}.rrow .who b{display:block}.rrow .who small{color:var(--muted);overflow-wrap:anywhere}.rrow select{min-height:40px;border-radius:12px;border:1px solid #D9D2C1;padding:0 10px;font:inherit;background:#fff}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
@@ -237,6 +247,62 @@ const roleIdOf = a => a.role || (a.admin ? "admin" : "player");
 const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : roleIdOf(a);
 const roleName = r => r === "super" ? "Super Admin" : r === "paused" ? "Paused" : r === "none" ? "No access" : ((S.roles.roles || {})[r] || {}).name || (r === "admin" ? "Admin" : r === "player" ? "Player" : r + " (deleted)");
 const rolesDirty = () => !!S.rolesDraft && JSON.stringify(S.rolesDraft) !== JSON.stringify(S.roles.roles || {});
+// ---------- role audit ----------
+// Every ticked action checked against what an untrusted holder could do with it (from the 6 Dec 2026 audits, which
+// proved each of these in the Firestore emulator). Runs on the unsaved grid: on "Audit" and before every "Save roles".
+const RISK = {
+  "shuttle.quarters": ["high", "Can change anyone's ¼ counts, including wiping their own share (this is how a player cut ₹262.50 on 6 Dec).", "Keep it for yourself."],
+  "shuttle.box": ["high", "Can change the box price and who bought it, so money owed goes to someone else.", "Keep it for yourself."],
+  "shuttle.pay": ["high", "Can mark anyone paid, themselves included, without any money changing hands, and undo real payments.", "Keep it for yourself."],
+  "canteen.paid": ["high", "Can mark food orders paid without being paid, their own included.", "Keep it for yourself."],
+  "canteen.menu": ["high", "Can change a waiter's UPI ID to their own and take the tips, and edit the menu and photos.", "Keep it for yourself."],
+  "players.manage": ["high", "Opens Admin, adds new people to the club list (who then see every app) and pauses players.", "Keep it for yourself."],
+  "live.stream": ["high", "Can take over or delete any court camera, show anything to every viewer and the TV, and cut viewers off.", "Keep it for yourself, or give it only to a role used on the court phone."],
+  "gallery.delete": ["high", "Can delete anyone's photos and videos for good.", "Keep it for yourself."],
+  "shuttle.log": ["medium", "Can add fake games or delete real ones, which shifts everyone's shuttle costs.", "Give it only to someone you'd trust with money."],
+  "here.checkin": ["medium", "Can check anyone in or out and rewrite past days, which skews your attendance stats.", "Fine for a helper at the court; untick for ordinary players."],
+  "wins.edit": ["medium", "Can change anyone's win count and open or close months.", "Give it only to the scorer."],
+  "canteen.kot": ["medium", "Can send KOTs to the cook and close or reopen the canteen day.", "Fine for a canteen helper."],
+  "gallery.upload": ["medium", "Can post any photo or video (up to 95 MB) for everyone to see; uses gallery storage.", "Fine for trusted photographers; untick for ordinary players."],
+  "tv.manage": ["medium", "Can change the TV password, locking the clubhouse TV out or letting another screen in.", "Keep it for yourself."],
+  "canteen.order": ["low", "Can place or change food orders for anyone. Orders still need marking paid.", "Fine for a canteen helper."],
+  "gallery.fav": ["low", "Can only change their own favourites.", "Safe, but it still makes them staff (see below)."],
+};
+const LV = { high: 3, medium: 2, low: 1 };
+function auditRoles(R) {
+  const out = [], holders = id => Object.entries(S.access).filter(([e, a]) => a && !a.off && roleIdOf(a) === id && !(amSuper && e === ME.email)).length;
+  for (const id of Object.keys(R || {})) { const role = R[id] || {}, can = role.can || {}, on = ACTS.filter(a => can[a.id]), n = holders(id), name = role.name || id;
+    for (const a of on) { const k = RISK[a.id]; if (k) out.push({ role: id, name, n, act: a.id, label: a.label, lv: k[0], why: k[1], tip: k[2] }); }
+    if (on.length) out.push({ role: id, name, n, act: "", label: "Any tick makes them staff", lv: id === "player" || n > 3 ? "high" : "medium",
+      why: "Everyone with this role can read the whole History log (who changed what, and older lines with emails) and add History lines under their own name.",
+      tip: id === "player" ? "Leave Player with no ticks so players are view only." : "Only give ticks to roles held by people you trust." }); }
+  return out.sort((x, y) => LV[y.lv] - LV[x.lv] || y.n - x.n || x.name.localeCompare(y.name));
+}
+// Fix for me: untick every High and Medium action (all of them for Player), leaving the change unsaved for review.
+function fixRoles() { if (!S.rolesDraft) S.rolesDraft = JSON.parse(JSON.stringify(S.roles.roles || {})); let n = 0;
+  for (const id of Object.keys(S.rolesDraft)) { const role = S.rolesDraft[id]; role.can = { ...(role.can || {}) };
+    for (const a of Object.keys(role.can)) if (role.can[a] && (id === "player" || (RISK[a] && RISK[a][0] !== "low"))) { delete role.can[a]; n++; } }
+  return n; }
+function showAudit(f, saving) {
+  closeAudit(); const hi = f.filter(x => x.lv === "high").length, md = f.filter(x => x.lv === "medium").length;
+  const who = x => x.n ? `${x.n} ${x.n === 1 ? "person has" : "people have"} this role` : "nobody has this role yet";
+  const el = document.createElement("div"); el.id = "auWrap"; el.className = "au-wrap";
+  el.innerHTML = `<div class="au" role="dialog" aria-modal="true" aria-labelledby="auT"><h2 id="auT">${hi + md ? "Check before you save" : "No risky ticks"}</h2>
+    <p class="note">${hi + md ? `${hi} high and ${md} medium ${hi + md === 1 ? "risk" : "risks"} in ${saving ? "the roles you're about to save" : "these roles"}. Assume anyone holding a tick will use it against you.` : "Every ticked box is low risk. You're the only one who can do anything sensitive."}</p>
+    <div class="au-list">${f.map(x => `<div class="au-i ${x.lv}"><span class="lv">${x.lv === "high" ? "High" : x.lv === "medium" ? "Medium" : "Low"}</span><b>${esc(x.name)} · ${esc(x.label)}</b><small>${esc(who(x))}</small><p>${esc(x.why)}</p><p class="tip">${esc(x.tip)}</p></div>`).join("") || ""}</div>
+    <div class="au-bar">${hi + md ? `<button type="button" class="go" id="auFix">Fix for me</button>` : ""}<button type="button" id="auBack">Go back</button>${saving ? `<button type="button" class="x" id="auSave">Save anyway</button>` : ""}</div></div>`;
+  el.addEventListener("click", e => { if (e.target === el) closeAudit(); });
+  document.body.appendChild(el); const b = el.querySelector("#auFix") || el.querySelector("#auBack"); b && b.focus();
+}
+function closeAudit() { const el = document.getElementById("auWrap"); if (el) el.remove(); }
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAudit(); });
+async function saveRoles() { if (!amSuper || !S.rolesDraft) return; const before = S.roles.roles || {}, after = S.rolesDraft;
+  const diff = []; for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) for (const a of ACTS) {
+    const x = !!((before[id] || {}).can || {})[a.id], y = !!((after[id] || {}).can || {})[a.id];
+    if (x !== y && after[id]) diff.push(`${after[id].name}: ${y ? "+" : "−"} ${a.label}`); }
+  try { await setDoc(doc(db, "club/roles"), { roles: after, at: Date.now(), by: ME.name || "Super Admin" });
+    audit("roles.edit", `${ME.name || "Super Admin"} changed roles: ${diff.join("; ") || "names"}`, { before, after }); S.rolesDraft = null; toast("Roles saved"); render(); }
+  catch (e) { failed(e); } }
 // ---------- shareable diagram ----------
 // "Who can do what": nested bubbles drawn as SVG from the SAVED roles (club/roles) and the club list, so it redraws on
 // every save and every role change. Copy image puts a PNG on the clipboard (Share sheet / download as fallbacks).
@@ -326,7 +392,7 @@ const rolesView = () => {
   const missing = !S.roles.roles;
   return diagramCard() + `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
     ${missing ? `<p class="note warn">${edit ? "Setting up the roles…" : "No roles set up yet, so only the Super Admin can change anything."}</p>` : grid}
-    ${edit && !missing ? `<div class="split rbar"><button type="button" id="rolesUndo"${rolesDirty() ? "" : " disabled"}>Undo changes</button><button type="button" class="go" id="rolesSave"${rolesDirty() ? "" : " disabled"}>Save roles</button></div>
+    ${edit && !missing ? `<div class="split rbar"><button type="button" id="rolesAudit">Audit</button><button type="button" id="rolesUndo"${rolesDirty() ? "" : " disabled"}>Undo changes</button><button type="button" class="go" id="rolesSave"${rolesDirty() ? "" : " disabled"}>Save roles</button></div>
     <div class="row"><input class="grow" id="newRole" placeholder="New role, e.g. Canteen helper" maxlength="24" aria-label="New role's name"><button type="button" id="addRole">Add role</button></div>` : ""}</section>
   <section class="card"><h2>Who has which role</h2><p class="note">${edit ? "Pick a role for each person; it applies at once, in every app." : "Only the Super Admin gives out roles. You can pause a player or let them back in."}</p>
     ${people.map(p => { const fixed = p.r === "super" || (!edit && p.r !== "player" && p.r !== "paused") || (!edit && p.r === "paused" && roleIdOf(p) !== "player");
@@ -587,12 +653,11 @@ document.addEventListener("click", async e => {
     if (t.id === "dgCopy") { await copyDiagram(); return; }
     if (t.id === "dgShare") { await shareDiagram(); return; }
     if (t.id === "rolesUndo") { S.rolesDraft = null; render(); return; }
-    if (t.id === "rolesSave" && amSuper && S.rolesDraft) { const before = S.roles.roles || {}, after = S.rolesDraft;
-      const diff = []; for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) for (const a of ACTS) {
-        const x = !!((before[id] || {}).can || {})[a.id], y = !!((after[id] || {}).can || {})[a.id];
-        if (x !== y && after[id]) diff.push(`${after[id].name}: ${y ? "+" : "−"} ${a.label}`); }
-      await setDoc(doc(db, "club/roles"), { roles: after, at: Date.now(), by: ME.name || "Super Admin" });
-      audit("roles.edit", `${ME.name || "Super Admin"} changed roles: ${diff.join("; ") || "names"}`, { before, after }); S.rolesDraft = null; toast("Roles saved"); render(); return; }
+    if (t.id === "rolesSave" && amSuper && S.rolesDraft) { const f = auditRoles(S.rolesDraft); if (f.some(x => x.lv !== "low")) { showAudit(f, true); return; } await saveRoles(); return; }
+    if (t.id === "rolesAudit") { showAudit(auditRoles(S.rolesDraft || S.roles.roles || {}), false); return; }
+    if (t.id === "auBack") { closeAudit(); return; }
+    if (t.id === "auSave" && amSuper) { closeAudit(); await saveRoles(); return; }
+    if (t.id === "auFix" && amSuper) { const n = fixRoles(); closeAudit(); render(); toast(n ? `Unticked ${n} risky ${n === 1 ? "box" : "boxes"}. Check the grid, then Save roles.` : "Nothing to untick."); return; }
     if (t.id === "addRole" && amSuper) { const name = $("#newRole").value.trim().slice(0, 24); if (!name) { toast("Type a name for the role."); return; }
       let id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "role"; if (id === "super" || id === "paused" || id === "none") id += "-role";
       if (!S.rolesDraft) S.rolesDraft = JSON.parse(JSON.stringify(S.roles.roles || {}));
