@@ -192,7 +192,7 @@ const tvFingerprint = async pw => Array.from(new Uint8Array(await crypto.subtle.
 const tvCard = () => { if (!APES_AUTH.can("tv.manage")) return ""; const set = !!(S.tv && S.tv.key);
   return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>TV screen</h2><span class="tag ${set ? "on" : "none"}">${set ? "Password set" : "Not set"}</span></div>
     <p class="note">Open <b>3apes.club/tv</b> in the TV's Chrome and type the password. It shows every live camera full screen, view only, with no player sign-in.${set ? ` Last set ${S.tv.at ? esc(dateText(S.tv.at)) : "earlier"}${S.tv.by ? ` by ${esc(S.tv.by)}` : ""}. Setting a new password signs every TV out until it's typed again.` : " Nobody can open it until you set a password."}</p>
-    <input type="text" id="tvPw" placeholder="${set ? "New TV password" : "Choose a TV password"}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
+    <input type="text" id="tvPw" placeholder="${set ? "New TV password (10+ characters)" : "Choose a TV password (10+ characters)"}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
     <button type="button" class="go" id="tvSave">${set ? "Change TV password" : "Set TV password"}</button>
     ${set ? `<button type="button" class="x" id="tvOff">Turn the TV page off</button>` : ""}</section>`; };
 // Replay delay: club/live.delay in seconds (30 to 240, 30 s steps; missing = 60). Everyone watching 3apes.club/live sees
@@ -536,22 +536,22 @@ document.addEventListener("click", async e => {
       emailsOf(d.rmPlayer).forEach(e => b.delete(doc(db, "access", e)));
       await b.commit(); audit("player.remove", `Admin removed player ${p.name}`, { player: d.rmPlayer }); toast(`Removed ${p.name}`); return; }
     if (t.id === "tvSave") { const pw = $("#tvPw").value.trim();
-      if (pw.length < 4) { toast("Use at least 4 characters."); return; }
-      await setDoc(doc(db, "tvkey/main"), { key: await tvFingerprint(pw), at: Date.now(), by: ME.email });
+      if (pw.length < 10 || /^(.)\1+$/.test(pw) || /^\d+$/.test(pw)) { toast("Use at least 10 characters, not just numbers."); return; }
+      await setDoc(doc(db, "tvkey/main"), { key: await tvFingerprint(pw), at: Date.now(), by: ME.name || "Super Admin" });
       $("#tvPw").value = ""; audit("tv.password", "Admin set the TV password", {}); toast("TV password saved"); return; }
     if (t.id === "tvOff") { if (!confirm("Turn the TV page off? Every TV is signed out and nobody can open it until you set a new password.")) return;
       await deleteDoc(doc(db, "tvkey/main")); audit("tv.off", "Admin turned the TV page off", {}); toast("TV page is off"); return; }
     if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
     if (t.id === "delaySave") { if (!isSuper()) return; const d = pickedDelay();
-      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, delay: d, at: Date.now(), by: ME.email }, { merge: true });
+      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, delay: d, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       S.delayPick = null; audit("live.delay", `Super Admin set the Live courts replay delay to ${mmss(d)}`, { delay: d }); toast(`Replay delay is now ${mmss(d)}`); return; }
     if (t.id === "liveBtn") { if (!isSuper()) return; const on = S.live.on === false;
       if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
-      await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.email }, { merge: true });
+      await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
     if (t.id === "soloBtn") { if (!isSuper()) return; const solo = !(S.lock.on && S.lock.only === "super");
       if (!confirm(solo ? "Close every club app to everyone but you?" : "Reopen the club apps to players on the list?")) return;
-      await setDoc(doc(db, "club/lock"), { on: true, only: solo ? "super" : "", at: Date.now(), by: ME.email }, { merge: true });
+      await setDoc(doc(db, "club/lock"), { on: true, only: solo ? "super" : "", at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       audit(solo ? "lock.solo" : "lock.reopen", solo ? "Super Admin closed the club apps to everyone else" : "Super Admin reopened the club apps to players", {}); toast(solo ? "Closed to everyone but you" : "Reopened to club players"); return; }
     if (t.id === "lockBtn") { const on = !S.lock.on;
       if (on) {
@@ -560,7 +560,7 @@ document.addEventListener("click", async e => {
         const missing = players().filter(p => { const a = accessOf(p.id); return !a || a.off; });
         if (!confirm(`Turn the sign-in lock on?${missing.length ? ` ${missing.length} player${missing.length > 1 ? "s" : ""} (${missing.slice(0, 5).map(p => p.name).join(", ")}${missing.length > 5 ? "…" : ""}) can't get in until you add their email.` : ""} Everyone else signs in once with Google or an emailed link.`)) return;
       } else if (!confirm("Turn the sign-in lock off? Anyone with the link can use the club apps again.")) return;
-      await setDoc(doc(db, "club/lock"), { on, at: Date.now(), by: ME.email });
+      await setDoc(doc(db, "club/lock"), { on, at: Date.now(), by: ME.name || "Super Admin" });
       audit(on ? "lock.on" : "lock.off", `Admin turned the sign-in lock ${on ? "on" : "off"}`, {}); toast(on ? "Lock is on" : "Lock is off"); return; }
     if (t.id === "addPlayer") { const n = $("#newPlayer").value.trim(), email = $("#newEmail").value.trim().toLowerCase(); if (!n) return;
       if (players().some(p => p.name.toLowerCase() === n.toLowerCase())) { toast(`${n} is already on the list.`); return; }
@@ -627,7 +627,7 @@ document.addEventListener("change", async e => {
     // Paused keeps the role they had, so letting them back in restores it.
     const upd = r === "paused" ? { off: true } : { role: r, admin: r === "admin", off: false };
     try { await setDoc(doc(db, "access", email), upd, { merge: true });
-      audit("access.role", `${ME.name || "Admin"} changed ${name}'s role: ${roleName(was)} → ${roleName(r)}`, { email, from: was, to: r }); toast(`${name}: ${roleName(r)}`); }
+      audit("access.role", `${ME.name || "Admin"} changed ${name}'s role: ${roleName(was)} → ${roleName(r)}`, { player: a.pid, from: was, to: r }); toast(`${name}: ${roleName(r)}`); }
     catch (err) { failed(err); render(); }
     return;
   }

@@ -13,9 +13,10 @@
 // except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
 // list (Firestore access/{email}). With the lock off, a roster player id in X-By-Id is enough, as before. The Worker asks Firestore for that player's own access entry with
 // their token, so Firestore checks the token and the Firestore rules decide; no secrets are needed.
-// Files under /f/ are served by their random ids, which only signed-in players can list.
+// Files under /f/ need ?t=<expiry>.<signature>: /list hands every item a token signed with the SIGN_KEY secret that
+// stops working within 1-2 days, so a copied link dies and a removed player can't keep using old ones. No secret = no files.
 // Favourites live in favs/{playerId}.json (a list of item ids), one file per player.
-// Binding: BUCKET (R2).
+// Bindings: BUCKET (R2), SIGN_KEY (secret text).
 
 const PROJECT = "apes-club";
 const ADMIN_UIDS = ["tW5ulAmhJSXZt63CGYc5S1B2z8n2"];
@@ -54,12 +55,13 @@ export default {
       let m;
       if ((req.method === "GET" || req.method === "HEAD") && (m = path.match(/^\/f\/(media|thumbs)\/([a-z0-9-]+\.[a-z0-9]+)$/))) {
         const key = `${m[1]}/${m[2]}`;
+        if (!(await tokenOk(env, m[2].replace(/\.[a-z0-9]+$/, ""), url.searchParams.get("t") || ""))) return new Response("This link has expired. Open it from the gallery again.", { status: 403, headers: cors });
         const obj = await env.BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
         if (!obj) return new Response("Not found", { status: 404, headers: cors });
         const h = new Headers(cors);
         obj.writeHttpMetadata(h);
         h.set("ETag", obj.httpEtag); h.set("Accept-Ranges", "bytes");
-        h.set("Cache-Control", "public, max-age=31536000, immutable");
+        h.set("Cache-Control", "private, max-age=86400");
         if (url.searchParams.has("dl")) h.set("Content-Disposition", `attachment; filename="3apes-${m[2]}"`);
         if (!("body" in obj)) return new Response(null, { status: 304, headers: h });
         let status = 200;
@@ -98,7 +100,8 @@ export default {
           }));
           cursor = f.truncated ? f.cursor : undefined;
         } while (cursor);
-        for (const it of items) it.favs = favs[it.id] || [];
+        const exp = (Math.floor(Date.now() / DAY) + 2) * DAY; // the same token all day, so phones can cache
+        for (const it of items) { it.favs = favs[it.id] || []; it.t = await token(env, it.id, exp); }
         items.sort((a, b) => b.at - a.at);
         return json({ items, bytes: bytes + tb });
       }
@@ -185,7 +188,7 @@ async function member(auth) {
   if (who && ADMIN_UIDS.includes(body.user_id || body.sub) && (await verifyAdmin(auth))) who.super = true;
   if (!who && (await verifyAdmin(auth))) who = { pid: "", name: "Admin", role: "super", super: true, token: tok };
   if (memberCache.size > 500) memberCache.clear();
-  memberCache.set(tok, { until: Date.now() + 5 * 60 * 1000, who });
+  memberCache.set(tok, { until: Date.now() + 60 * 1000, who }); // a pause or removal bites within a minute
   return who;
 }
 
@@ -201,6 +204,22 @@ async function rolesFor(tok) {
   }
   rolesCache = { at: Date.now(), roles };
   return roles;
+}
+
+// Signed file links: t = "<expiry ms>.<HMAC-SHA256(id.expiry) with SIGN_KEY, base64url, 32 chars>".
+const DAY = 864e5;
+let hmacKey = null;
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function hmac(env, text) {
+  if (!env.SIGN_KEY) return "";
+  if (!hmacKey) hmacKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SIGN_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64u(await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(text))).slice(0, 32);
+}
+async function token(env, id, exp) { const s = await hmac(env, id + "." + exp); return s ? exp + "." + s : ""; }
+async function tokenOk(env, id, t) {
+  const [exp, sig] = String(t).split("."); if (!env.SIGN_KEY || !exp || !sig || !(+exp > Date.now()) || +exp > Date.now() + 3 * DAY) return false;
+  const want = await hmac(env, id + "." + exp); if (want.length !== sig.length) return false;
+  let d = 0; for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ sig.charCodeAt(i); return d === 0;
 }
 
 async function lockOn() {
