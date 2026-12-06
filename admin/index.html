@@ -266,8 +266,8 @@ function diagramSVG() {
   const ST = { sup: { fill: "#1F4D3A", ink: "#F7F4EC", soft: "#CFE0D5", line: "#1F4D3A" }, adm: { fill: "#F6ECD8", ink: "#5A3E16", soft: "#7A5A2A", line: "#E2CFA8" },
     ply: { fill: "#FFFFFF", ink: "#1F4D3A", soft: "#5D6B63", line: "#B9D3C2" }, cus: { fill: "#E9F0EA", ink: "#1F4D3A", soft: "#47614F", line: "#B9D3C2" } };
   const inner = W - 4 * P - 4;
-  const player = box(`Player · view only`, `${who("player").length} ${who("player").length === 1 ? "person" : "people"}`,
-    [{ t: canLines((R.player || {}).can || {})[0], fs: 14 }, ...(who("player").length ? [{ t: who("player").join(" · "), fs: 15, b: 1 }] : [])], inner - 2 * P - 4, ST.ply);
+  const pCan = (R.player || {}).can || {}, player = box(`${(R.player || {}).name || "Player"}${ACTS.some(x => pCan[x.id]) ? "" : " · view only"}`, `${who("player").length} ${who("player").length === 1 ? "person" : "people"}`,
+    [...canLines(pCan).map(t => ({ t, fs: 14 })), ...(who("player").length ? [{ t: who("player").join(" · "), fs: 15, b: 1 }] : [])], inner - 2 * P - 4, ST.ply);
   const admN = who("admin").length;
   const admin = box(`${(R.admin || {}).name || "Admin"}`, `${admN} ${admN === 1 ? "person" : "people"}${admN ? ": " + who("admin").join(", ") : ""}`,
     canLines((R.admin || {}).can || {}).map(t => ({ t, fs: 14 })), inner, ST.adm, [player]);
