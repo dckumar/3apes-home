@@ -155,6 +155,7 @@ let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidd
 const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
 
 const S = { roles: {}, rolesDraft: null, tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, lock: {}, live: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+if (location.hash === "#roles") S.tab = "roles"; // back from View as
 const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: ME.name || "Admin", byId: ME.pid || "admin",
   device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
 
@@ -254,6 +255,16 @@ const roleIdOf = a => a.role || (a.admin ? "admin" : "player");
 const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : roleIdOf(a);
 const roleName = r => r === "super" ? "Super Admin" : r === "paused" ? "Paused" : r === "none" ? "No access" : ((S.roles.roles || {})[r] || {}).name || (r === "admin" ? "Admin" : r === "player" ? "Player" : r + " (deleted)");
 const rolesDirty = () => !!S.rolesDraft && JSON.stringify(S.rolesDraft) !== JSON.stringify(S.roles.roles || {});
+// ---------- View as (Super Admin only) ----------
+// Opens the club apps as a chosen role on this phone: they show only what that role can see and do, with a
+// "Viewing as" bar and Exit. gate.js drops every save while it's on, so testing changes nothing.
+const viewAsCard = () => { if (!amSuper) return ""; const R = S.roles.roles || {};
+  const ids = Object.keys(R).sort((a, b) => (a === "player" ? -1 : b === "player" ? 1 : 0) || (R[a].name || a).localeCompare(R[b].name || b));
+  return `<section class="card"><h2>View as</h2><p class="note">See the club apps exactly as a role sees them, to test your ticks. A bar at the bottom shows which role you're viewing as, with Exit. Nothing you tap is saved while viewing.</p>
+    <div class="row" style="border:0;padding:6px 0 0"><select id="viewAsRole" class="grow" aria-label="Role to view as" style="min-height:48px;border-radius:12px;border:1px solid #D9D2C1;padding:0 12px;font:inherit;background:#fff">
+      ${ids.map(id => `<option value="${esc(id)}">${esc(R[id].name || id)} (${ACTS.filter(a => (R[id].can || {})[a.id]).length} ticks)</option>`).join("")}<option value="paused">Paused</option></select>
+    <button type="button" class="go" id="viewAsGo">Open as this role</button></div></section>`; };
+
 // ---------- role audit ----------
 // Every ticked action checked against what an untrusted holder could do with it (from the 6 Dec 2026 audits, which
 // proved each of these in the Firestore emulator). Runs on the unsaved grid: on "Audit" and before every "Save roles".
@@ -394,7 +405,7 @@ const rolesView = () => {
     <tbody>${apps.map(app => `<tr class="app"><td colspan="${roles.length + 1}">${esc(app)}</td></tr>` + ACTS.filter(a => a.app === app).map(a => `<tr><td>${esc(a.label)}</td>${roles.map(r => {
       const on = !!r.can[a.id]; return `<td class="c">${edit ? `<input type="checkbox" data-can="${esc(r.id)}|${esc(a.id)}"${on ? " checked" : ""} aria-label="${esc(r.name)}: ${esc(a.label)}">` : on ? `<span class="y" aria-label="yes">✓</span>` : `<span class="n" aria-label="no">–</span>`}</td>`; }).join("")}</tr>`).join("")).join("")}</tbody></table></div>`;
   const missing = !S.roles.roles;
-  return diagramCard() + `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
+  return viewAsCard() + diagramCard() + `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
     ${missing ? `<p class="note warn">${edit ? "Setting up the roles…" : "No roles set up yet, so only the Super Admin can change anything."}</p>` : grid}
     ${edit && !missing ? `<div class="split rbar"><button type="button" id="rolesAudit">Audit</button><button type="button" id="rolesUndo"${rolesDirty() ? "" : " disabled"}>Undo changes</button><button type="button" class="go" id="rolesSave"${rolesDirty() ? "" : " disabled"}>Save roles</button></div>
     <div class="row"><input class="grow" id="newRole" placeholder="New role, e.g. Canteen helper" maxlength="24" aria-label="New role's name"><button type="button" id="addRole">Add role</button></div>` : ""}</section>
@@ -620,6 +631,8 @@ document.addEventListener("click", async e => {
       if (!on && !confirm("Turn Live courts off? Any phone streaming now stops, nobody can start a stream, and the Live courts card disappears from the home page.")) return;
       await setDoc(doc(db, "club/live"), { on, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       audit(on ? "live.on" : "live.off", `Super Admin turned Live courts ${on ? "on" : "off"}`, {}); toast(on ? "Live courts is on" : "Live courts is off"); return; }
+    if (t.id === "viewAsGo") { if (!amSuper) return; const r = $("#viewAsRole").value; if (!r) return;
+      try { localStorage.setItem("apes.viewas", r); localStorage.removeItem("apes.gate"); } catch (e) {} location.href = "/"; return; }
     if (t.id === "pauseAll") { if (!isSuper()) return; const live = othersOnList().filter(([, a]) => !a.off);
       if (!live.length || !confirm(`Pause all ${live.length} players? They can still sign in but will only see "Paused, please contact the Super Admin". You can allow them back one by one.`)) return;
       const b = writeBatch(db), at = Date.now(); live.forEach(([e]) => b.set(doc(db, "access", e), { off: true, at }, { merge: true }));
