@@ -54,6 +54,7 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
 .tag.on{background:#E9F0EA;color:var(--green)}.tag.sup{background:#1F4D3A;color:#F7F4EC}
 .rtab{width:100%;border-collapse:collapse;font-size:14px}.rtab th,.rtab td{padding:8px 6px;border-top:1px solid #F0ECE1;text-align:left;vertical-align:top}.rtab th{font-size:12px;color:var(--muted);font-weight:600}.rtab td.c,.rtab th.c{text-align:center;width:46px;padding:8px 2px}.rtab th.c{font-size:11px}.rtab td:first-child{min-width:150px}.rtab .y{color:var(--green);font-weight:700}.rtab .n{color:#B9B2A3}
+.rscroll{overflow-x:auto;margin:0 -4px}.rtab tr.app td{font-weight:700;font-size:13px;color:var(--green);padding-top:14px;background:#FAF7EF}.rtab th.rh{min-width:50px;width:auto;vertical-align:bottom;font-size:11px;vertical-align:top!important}.rscroll .rtab td:first-child{min-width:118px}.rtab th.rh span{display:block;overflow-wrap:anywhere}.rtab input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);margin:0}.rdel{border:0;background:none;color:var(--red);font-size:13px;min-height:28px;padding:0 4px;cursor:pointer}.rdel:disabled{color:#CFC8B8;cursor:default}.rbar{margin-top:12px}.note.warn{color:var(--brown)}
 .rrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0ECE1}.rrow .who{flex:1;min-width:0}.rrow .who b{display:block}.rrow .who small{color:var(--muted);overflow-wrap:anywhere}.rrow select{min-height:40px;border-radius:12px;border:1px solid #D9D2C1;padding:0 10px;font:inherit;background:#fff}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -142,7 +143,7 @@ const waPhone = ph => { let d = String(ph || "").replace(/\D/g, ""); if (d.lengt
 let tt; const toast = t => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 2600); };
 const failed = e => { console.error(e); toast(e && e.code === "permission-denied" ? "The database refused it. Are you signed in as admin?" : "Couldn't save. Check your connection."); };
 
-const S = { tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, lock: {}, live: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
+const S = { roles: {}, rolesDraft: null, tab: "dash", stats: null, statsErr: "", statsBusy: false, roster: {}, lock: {}, live: {}, access: {}, tiffin: {}, pics: {}, shuttle: {}, menu: null, unsubs: [] };
 const audit = (action, text, data) => setDoc(doc(db, "audit", uid()), { app: "admin", action, text, at: Date.now(), by: ME.name || "Admin", byId: ME.pid || "admin",
   device: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computer", data: data || {} }).catch(console.error);
 
@@ -154,6 +155,10 @@ if (!ME.admin) { $("#login").hidden = false; $("#notAdmin").textContent = `You'r
 else {
   $("#panel").hidden = false;
   const watch = (path, key) => S.unsubs.push(onSnapshot(doc(db, path), s => { S[key] = s.exists() ? s.data() : {}; render(); }, failed));
+  S.unsubs.push(onSnapshot(doc(db, "club/roles"), s => { S.roles = s.exists() ? s.data() : {};
+    if (!s.exists() && isSuper() && !S.seeded) { S.seeded = true; // first visit: today's set-up (Admin = everything, Player = look only)
+      setDoc(doc(db, "club/roles"), { roles: DEFAULT_ROLES, at: Date.now(), by: ME.name || "Super Admin" }).then(() => audit("roles.seed", "Roles set up: Admin can do everything, Player can only look", { roles: DEFAULT_ROLES })).catch(failed); }
+    render(); }, failed));
   watch("club/roster", "roster"); watch("club/lock", "lock"); watch("club/live", "live"); watch("tiffin/settings", "tiffin"); watch("splitter/current", "shuttle");
   S.unsubs.push(onSnapshot(doc(db, "tvkey/main"), s => { S.tv = s.exists() ? s.data() : null; render(); }, () => {}));
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
@@ -183,7 +188,7 @@ const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== fal
 // TV page (3apes.club/tv): a view-only wall of the live cameras for the clubhouse TV, opened with one password set here.
 // Only a SHA-256 fingerprint is stored (tvkey/main, admins only). Changing the password signs every TV out.
 const tvFingerprint = async pw => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("3apes-tv:" + pw)))).map(b => b.toString(16).padStart(2, "0")).join("");
-const tvCard = () => { const set = !!(S.tv && S.tv.key);
+const tvCard = () => { if (!APES_AUTH.can("tv.manage")) return ""; const set = !!(S.tv && S.tv.key);
   return `<section class="card"><div class="row" style="border:0;padding:0;justify-content:space-between"><h2>TV screen</h2><span class="tag ${set ? "on" : "none"}">${set ? "Password set" : "Not set"}</span></div>
     <p class="note">Open <b>3apes.club/tv</b> in the TV's Chrome and type the password. It shows every live camera full screen, view only, with no player sign-in.${set ? ` Last set ${S.tv.at ? esc(dateText(S.tv.at)) : "earlier"}${S.tv.by ? ` by ${esc(S.tv.by)}` : ""}. Setting a new password signs every TV out until it's typed again.` : " Nobody can open it until you set a password."}</p>
     <input type="text" id="tvPw" placeholder="${set ? "New TV password" : "Choose a TV password"}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
@@ -219,36 +224,36 @@ document.addEventListener("keydown", e => {
 });
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
 // ---------- roles ----------
-// access/{email}.role = "admin" | "player"; off = paused. The Super Admin (Chethan's login) is fixed. Only the Super Admin
-// can make or unmake an admin; the Firestore rules enforce the same.
+// club/roles = { roles: { roleId: { name, can: { action: true } } } } decides what each role can do in every app; the Firestore
+// rules, the gallery Worker and gate.js all read it. access/{email}.role names the role; off = paused (nothing).
+// The Super Admin (Chethan's login) can always do everything and is the only one who edits roles or gives them out.
 const amSuper = isSuper();
-const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : (a.role === "admin" || a.admin) ? "admin" : "player";
-const ROLE_NAME = { super: "Super Admin", admin: "Admin", player: "Player", paused: "Paused", none: "No access" };
-const CAN = [
-  ["See every app: Shuttle, Canteen, Who's playing, Wins, Gallery, Live courts", 1, 1, 1, 0],
-  ["Log shuttles, change quarters, pick the box buyer", 1, 1, 0, 0],
-  ["Record payments (Shuttle and Canteen)", 1, 1, 0, 0],
-  ["Order food, send KOTs, close or reopen the canteen day", 1, 1, 0, 0],
-  ["Check players in and out on Who's playing", 1, 1, 0, 0],
-  ["Add wins, open and close months", 1, 1, 0, 0],
-  ["Upload photos and videos, favourite, delete", 1, 1, 0, 0],
-  ["Stream a court on Live courts", 1, 1, 0, 0],
-  ["Watch Live courts", 1, 1, 1, 0],
-  ["Add players and emails, pause players", 1, 1, 0, 0],
-  ["Make someone an Admin, lock the club to \"Only me\"", 1, 0, 0, 0],
-];
+const ACTS = window.APES_ACTIONS || [];
+const DEFAULT_ROLES = { admin: { name: "Admin", can: Object.fromEntries(ACTS.map(a => [a.id, true])) }, player: { name: "Player", can: {} } };
+const roleList = () => { const R = (S.rolesDraft || S.roles.roles || {}); return Object.keys(R).map(id => ({ id, name: R[id].name || id, can: R[id].can || {} }))
+  .sort((a, b) => (a.id === "admin" ? -2 : a.id === "player" ? -1 : 0) - (b.id === "admin" ? -2 : b.id === "player" ? -1 : 0) || a.name.localeCompare(b.name)); };
+const roleIdOf = a => a.role || (a.admin ? "admin" : "player");
+const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : roleIdOf(a);
+const roleName = r => r === "super" ? "Super Admin" : r === "paused" ? "Paused" : r === "none" ? "No access" : ((S.roles.roles || {})[r] || {}).name || (r === "admin" ? "Admin" : r === "player" ? "Player" : r + " (deleted)");
+const rolesDirty = () => !!S.rolesDraft && JSON.stringify(S.rolesDraft) !== JSON.stringify(S.roles.roles || {});
 const rolesView = () => {
-  const yes = v => v ? `<span class="y" aria-label="yes">✓</span>` : `<span class="n" aria-label="no">–</span>`;
+  const edit = amSuper, roles = roleList(), apps = [...new Set(ACTS.map(a => a.app))];
   const people = Object.keys(S.access).map(email => ({ email, ...S.access[email], name: ((S.roster.players || {})[S.access[email].pid] || {}).name || S.access[email].name || email }))
-    .map(a => ({ ...a, r: roleOf(a) })).sort((x, y) => ["super", "admin", "player", "paused"].indexOf(x.r) - ["super", "admin", "player", "paused"].indexOf(y.r) || byName(x, y));
-  const count = r => people.filter(p => p.r === r).length;
-  return `<section class="card"><h2>Who can do what</h2><p class="note">Players can look at everything but change nothing. Every change is made by an admin.</p>
-    <table class="rtab"><thead><tr><th>Action</th><th class="c">Super Admin</th><th class="c">Admin</th><th class="c">Player</th><th class="c">Paused</th></tr></thead>
-    <tbody>${CAN.map(c => `<tr><td>${esc(c[0])}</td>${c.slice(1).map(v => `<td class="c">${yes(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>
-  <section class="card"><h2>Roles</h2><p class="note">${count("super") + count("admin")} with admin rights · ${count("player")} players · ${count("paused")} paused. ${amSuper ? "Change a role and it applies at once, in every app." : "Only the Super Admin can make or unmake an admin."}</p>
-    ${people.map(p => { const fixed = p.r === "super" || (!amSuper && p.r === "admin");
-      return `<div class="rrow"><div class="who"><b>${esc(p.name)}</b><small>${esc(p.email)}</small></div>${fixed ? `<span class="tag ${p.r === "super" ? "sup" : "adm"}">${ROLE_NAME[p.r]}</span>`
-        : `<select data-role="${esc(p.email)}" aria-label="Role for ${esc(p.name)}">${["admin", "player", "paused"].map(r => `<option value="${r}"${r === p.r ? " selected" : ""}${r === "admin" && !amSuper ? " disabled" : ""}>${ROLE_NAME[r]}</option>`).join("")}</select>`}</div>`; }).join("") || `<p class="note">No sign-in emails yet. Add them on the Players tab.</p>`}
+    .map(a => ({ ...a, r: roleOf(a) })).sort((x, y) => (x.r === "super" ? -1 : 0) - (y.r === "super" ? -1 : 0) || (x.r === "paused") - (y.r === "paused") || byName(x, y));
+  const used = id => people.filter(p => p.r === id).length;
+  const grid = `<div class="rscroll"><table class="rtab"><thead><tr><th>Action</th>${roles.map(r => `<th class="c rh"><span>${esc(r.name)}</span>${edit && r.id !== "admin" && r.id !== "player" ? `<button type="button" class="rdel" data-rm-role="${esc(r.id)}" aria-label="Delete role ${esc(r.name)}"${used(r.id) ? ` disabled title="${used(r.id)} people have this role"` : ""}>✕</button>` : ""}</th>`).join("")}</tr></thead>
+    <tbody>${apps.map(app => `<tr class="app"><td colspan="${roles.length + 1}">${esc(app)}</td></tr>` + ACTS.filter(a => a.app === app).map(a => `<tr><td>${esc(a.label)}</td>${roles.map(r => {
+      const on = !!r.can[a.id]; return `<td class="c">${edit ? `<input type="checkbox" data-can="${esc(r.id)}|${esc(a.id)}"${on ? " checked" : ""} aria-label="${esc(r.name)}: ${esc(a.label)}">` : on ? `<span class="y" aria-label="yes">✓</span>` : `<span class="n" aria-label="no">–</span>`}</td>`; }).join("")}</tr>`).join("")).join("")}</tbody></table></div>`;
+  const missing = !S.roles.roles;
+  return `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
+    ${missing ? `<p class="note warn">${edit ? "Setting up the roles…" : "No roles set up yet, so only the Super Admin can change anything."}</p>` : grid}
+    ${edit && !missing ? `<div class="split rbar"><button type="button" id="rolesUndo"${rolesDirty() ? "" : " disabled"}>Undo changes</button><button type="button" class="go" id="rolesSave"${rolesDirty() ? "" : " disabled"}>Save roles</button></div>
+    <div class="row"><input class="grow" id="newRole" placeholder="New role, e.g. Canteen helper" maxlength="24" aria-label="New role's name"><button type="button" id="addRole">Add role</button></div>` : ""}</section>
+  <section class="card"><h2>Who has which role</h2><p class="note">${edit ? "Pick a role for each person; it applies at once, in every app." : "Only the Super Admin gives out roles. You can pause a player or let them back in."}</p>
+    ${people.map(p => { const fixed = p.r === "super" || (!edit && p.r !== "player" && p.r !== "paused") || (!edit && p.r === "paused" && roleIdOf(p) !== "player");
+      const opts = edit ? [...roles.map(r => r.id), "paused"] : ["player", "paused"];
+      return `<div class="rrow"><div class="who"><b>${esc(p.name)}</b><small>${esc(p.email)}</small></div>${fixed ? `<span class="tag ${p.r === "super" ? "sup" : "adm"}">${esc(roleName(p.r))}</span>`
+        : `<select data-role="${esc(p.email)}" aria-label="Role for ${esc(p.name)}">${opts.map(r => `<option value="${esc(r)}"${r === p.r ? " selected" : ""}>${esc(roleName(r))}</option>`).join("")}${opts.includes(p.r) ? "" : `<option selected disabled>${esc(roleName(p.r))}</option>`}</select>`}</div>`; }).join("") || `<p class="note">No sign-in emails yet. Add them on the Players tab.</p>`}
   </section>`;
 };
 const accessOf = pid => { const e = Object.keys(S.access).find(k => S.access[k] && S.access[k].pid === pid); return e ? { email: e, ...S.access[e] } : null; };
@@ -261,12 +266,15 @@ const menuNow = () => Object.entries(S.tiffin.usual || {}).map(([id, m]) => ({ i
 function render() {
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
   const v = $("#view"), a = document.activeElement;
-  if (a && v.contains(a) && a.tagName === "INPUT") return; // don't wipe what's being typed
+  if (a && v.contains(a) && a.tagName === "INPUT" && a.type !== "checkbox") return; // don't wipe what's being typed
+  const can = x => APES_AUTH.can(x), hide = { waiters: !can("canteen.menu"), menu: !can("canteen.menu"), shuttle: !can("shuttle.box") };
+  document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
+  if (hide[S.tab]) S.tab = "dash";
   if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + dashView(); wheelShow(true); if (!S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
       return `<div class="row${a && a.off ? " paused" : ""}" data-pid="${esc(p.id)}"><input class="grow" data-f="name" value="${esc(p.name)}" maxlength="30" aria-label="Name"><input class="grow" data-f="email" type="email" inputmode="email" autocapitalize="off" value="${esc(a ? a.email : "")}" placeholder="Email to sign in" aria-label="Sign-in email for ${esc(p.name)}"${mine ? " readonly title=\"You're signed in with this email\"" : ""}><input class="grow" data-f="upi" value="${esc(p.upi || "")}" placeholder="UPI ID (optional)" autocapitalize="off" aria-label="UPI ID for ${esc(p.name)}">
-        <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && a.admin ? `<span class="tag adm">Admin</span>` : ""}</span>
+        <span class="acc">${!a ? `<span class="tag none">No access</span>` : a.off ? `<span class="tag off">Paused</span>` : `<span class="tag on">Can sign in</span>`}${a && roleIdOf(a) !== "player" ? `<span class="tag adm">${esc(roleName(roleIdOf(a)))}</span>` : ""}</span>
         <button type="button" class="sm" data-save-player="${esc(p.id)}">Save</button>${a && !mine ? `<button type="button" class="sm" data-pause="${esc(p.id)}">${a.off ? "Allow" : "Pause"}</button>` : ""}<button type="button" class="sm x" data-rm-player="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${mine ? " disabled" : ""}>Remove</button></div>`; }).join("") || `<p class="note">No players yet.</p>`}</div>
     <div class="row"><input class="grow" id="newPlayer" placeholder="New player's name" maxlength="30" aria-label="New player's name"><input class="grow" id="newEmail" type="email" inputmode="email" autocapitalize="off" placeholder="Their email (to sign in)" aria-label="New player's email"><button type="button" class="go" id="addPlayer">Add player</button></div></section>`;
   if (S.tab === "roles") v.innerHTML = rolesView();
@@ -497,6 +505,22 @@ document.addEventListener("click", async e => {
       const id = uid(); await setDoc(doc(db, "tiffin/settings"), { waiters: { [id]: { name: n, phone: ph, upi, removed: false } } }, { merge: true });
       audit("waiter.add", `Admin added waiter ${n} (+${ph}${upi ? `, UPI ${upi}` : ""})`, { waiter: id }); $("#newWaiter").value = ""; $("#newWaiterPhone").value = ""; $("#newWaiterUpi").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
     if (d.up || d.down) { const i = Number(d.up || d.down), j = d.up ? i - 1 : i + 1; [S.menu[i], S.menu[j]] = [S.menu[j], S.menu[i]]; t.blur(); render(); return; }
+    if (t.id === "rolesUndo") { S.rolesDraft = null; render(); return; }
+    if (t.id === "rolesSave" && amSuper && S.rolesDraft) { const before = S.roles.roles || {}, after = S.rolesDraft;
+      const diff = []; for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) for (const a of ACTS) {
+        const x = !!((before[id] || {}).can || {})[a.id], y = !!((after[id] || {}).can || {})[a.id];
+        if (x !== y && after[id]) diff.push(`${after[id].name}: ${y ? "+" : "−"} ${a.label}`); }
+      await setDoc(doc(db, "club/roles"), { roles: after, at: Date.now(), by: ME.name || "Super Admin" });
+      audit("roles.edit", `${ME.name || "Super Admin"} changed roles: ${diff.join("; ") || "names"}`, { before, after }); S.rolesDraft = null; toast("Roles saved"); render(); return; }
+    if (t.id === "addRole" && amSuper) { const name = $("#newRole").value.trim().slice(0, 24); if (!name) { toast("Type a name for the role."); return; }
+      let id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "role"; if (id === "super" || id === "paused" || id === "none") id += "-role";
+      if (!S.rolesDraft) S.rolesDraft = JSON.parse(JSON.stringify(S.roles.roles || {}));
+      if (Object.values(S.rolesDraft).some(r => (r.name || "").toLowerCase() === name.toLowerCase())) { toast("There's already a role with that name."); return; }
+      let n = 2, base = id; while (S.rolesDraft[id]) id = base + "-" + n++;
+      S.rolesDraft[id] = { name, can: {} }; $("#newRole").value = ""; t.blur(); render(); toast(`Tick what ${name} can do, then Save roles.`); return; }
+    if (d.rmRole && amSuper) { if (Object.values(S.access).some(a => a && roleIdOf(a) === d.rmRole)) { toast("Give those people another role first."); return; }
+      if (!S.rolesDraft) S.rolesDraft = JSON.parse(JSON.stringify(S.roles.roles || {}));
+      delete S.rolesDraft[d.rmRole]; render(); toast("Role removed. Save roles to keep it that way."); return; }
     if (d.rmDish) { S.menu.splice(Number(d.rmDish), 1); t.blur(); render(); return; }
     if (t.id === "addDish") { S.menu.push({ id: uid(), name: "" }); render(); const ins = document.querySelectorAll("[data-mi]"); ins[ins.length - 1].focus(); return; }
     if (t.id === "saveMenu") { const list = S.menu.filter(m => String(m.name).trim()); if (!list.length) { toast("Add at least one dish."); return; }
@@ -510,12 +534,19 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("input", e => { const i = e.target.dataset && e.target.dataset.mi; if (i !== undefined && S.menu) S.menu[Number(i)].name = e.target.value; });
 document.addEventListener("change", async e => {
+  if (e.target.dataset && e.target.dataset.can) { if (!amSuper) return;
+    const [rid, act] = e.target.dataset.can.split("|"); if (!S.rolesDraft) S.rolesDraft = JSON.parse(JSON.stringify(S.roles.roles || {}));
+    const role = S.rolesDraft[rid]; role.can = { ...(role.can || {}) }; if (e.target.checked) role.can[act] = true; else delete role.can[act];
+    render(); return; }
   if (e.target.dataset && e.target.dataset.role) {
     const email = e.target.dataset.role, a = S.access[email], r = e.target.value; if (!a) return;
     const name = ((S.roster.players || {})[a.pid] || {}).name || a.name || email, was = roleOf({ email, ...a });
-    if (r === "admin" && !confirm(`Make ${name} an Admin? Admins can change everything in every app except roles and the lockdown.`)) { render(); return; }
-    try { await setDoc(doc(db, "access", email), { role: r === "admin" ? "admin" : "player", admin: r === "admin", off: r === "paused" }, { merge: true });
-      audit("access.role", `${ME.name || "Admin"} changed ${name}'s role: ${ROLE_NAME[was]} → ${ROLE_NAME[r]}`, { email, from: was, to: r }); toast(`${name} is now ${ROLE_NAME[r] === "Admin" ? "an Admin" : ROLE_NAME[r] === "Paused" ? "paused" : "a Player"}`); }
+    if (r !== "paused" && r !== "player" && !amSuper) { render(); return; }
+    if (r === "admin" && !confirm(`Make ${name} an Admin? They'll be able to do everything ticked for Admin.`)) { render(); return; }
+    // Paused keeps the role they had, so letting them back in restores it.
+    const upd = r === "paused" ? { off: true } : { role: r, admin: r === "admin", off: false };
+    try { await setDoc(doc(db, "access", email), upd, { merge: true });
+      audit("access.role", `${ME.name || "Admin"} changed ${name}'s role: ${roleName(was)} → ${roleName(r)}`, { email, from: was, to: r }); toast(`${name}: ${roleName(r)}`); }
     catch (err) { failed(err); render(); }
     return;
   }

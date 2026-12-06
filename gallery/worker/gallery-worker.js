@@ -1,12 +1,14 @@
 // 3apes.club gallery service: a Cloudflare Worker in front of the club's R2 bucket.
 //   GET    /list                 every photo and video, newest first, plus total bytes   (signed-in club player)
-//   PUT    /up/:id/thumb         small JPEG preview                                      (admin only, since 2026-12-06)
-//   PUT    /up/:id/media         the photo or video itself, credited to the admin (admin only)
+//   PUT    /up/:id/thumb         small JPEG preview                                      (role action gallery.upload)
+//   PUT    /up/:id/media         the photo or video itself, credited to the uploader (gallery.upload)
 //   GET    /f/media/:file        serve a file (supports Range for video; ?dl=1 downloads)
 //   GET    /f/thumbs/:id.jpg     serve a preview
-//   DELETE /item/:id             admin only
-//   PUT    /fav/:id              {on:true|false} favourite a photo (admin only)
-// View only: players can list and look; every change is the admin's (Super Admin uid, or role "admin" on the club list).
+//   DELETE /item/:id             gallery.delete
+//   PUT    /fav/:id              {on:true|false} favourite a photo (gallery.fav)
+// Roles (Admin > Roles & access): every player on the list can list and look. Each change needs the caller's role in
+// Firestore club/roles = { roles: { roleId: { can: { "gallery.upload": true, ... } } } } to allow it (default deny);
+// the Super Admin (Chethan's login, checked against Google's signature) can always do everything.
 // While the club lock is on (Firestore club/lock = { on: true }, a switch in Admin), every call
 // except /f/ needs "Authorization: Bearer <Firebase ID token>" of a player on the club
 // list (Firestore access/{email}). With the lock off, a roster player id in X-By-Id is enough, as before. The Worker asks Firestore for that player's own access entry with
@@ -31,6 +33,7 @@ const ID_RE = /^[a-z0-9]{6,20}-[a-z0-9]{4,10}$/;
 let rosterCache = { at: 0, names: null };
 let lockCache = { at: 0, on: false };
 const memberCache = new Map(); // token -> { until, who }
+let rolesCache = { at: 0, roles: null }; // club/roles, re-read every minute
 let jwksCache = { at: 0, keys: null };
 
 export default {
@@ -69,7 +72,7 @@ export default {
 
       const who = await member(req.headers.get("Authorization") || "");
       if (!who) return fail("Sign in on 3apes.club with an email on the club list", 401);
-      if (req.method !== "GET" && !who.admin) return fail("View only. Only the admin can add or change photos.", 403);
+      const can = async a => who.super || !!(await rolesFor(who.token))[who.role]?.[a];
 
       if (req.method === "GET" && path === "/list") {
         const items = []; let bytes = 0, cursor;
@@ -102,6 +105,7 @@ export default {
 
       if (req.method === "PUT" && (m = path.match(/^\/up\/([a-z0-9-]+)\/(thumb|media)$/))) {
         const [, id, part] = m;
+        if (!(await can("gallery.upload"))) return fail("Your role can't add photos. Ask the admin.", 403);
         if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Uploads only from 3apes.club", 403);
         const byId = who.pid || "admin", byName = (await rosterNames(who.token)).get(who.pid) || who.name || "Admin";
@@ -131,6 +135,7 @@ export default {
       }
 
       if (req.method === "PUT" && (m = path.match(/^\/fav\/([a-z0-9-]+)$/))) {
+        if (!(await can("gallery.fav"))) return fail("Your role can't favourite photos. Ask the admin.", 403);
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         if (!ORIGINS.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(origin)) return fail("Only from 3apes.club", 403);
         const byId = who.pid || "admin";
@@ -144,7 +149,7 @@ export default {
       }
 
       if (req.method === "DELETE" && (m = path.match(/^\/item\/([a-z0-9-]+)$/))) {
-        if (!who.admin) return fail("Only the admin can delete", 403);
+        if (!(await can("gallery.delete"))) return fail("Your role can't delete photos. Ask the admin.", 403);
         const id = m[1]; if (!ID_RE.test(id)) return fail("Bad id");
         const found = await env.BUCKET.list({ prefix: `media/${id}.` });
         await env.BUCKET.delete([...found.objects.map(o => o.key), `thumbs/${id}.jpg`]);
@@ -172,15 +177,30 @@ async function member(auth) {
     if (!r.ok && r.status !== 403 && r.status !== 404 && r.status !== 401) throw new Error("Couldn't check the club list (" + r.status + ")");
     if (r.ok) {
       const f = (await r.json()).fields || {};
-      if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "", admin: ((f.role || {}).stringValue === "admin") || !!(f.admin && f.admin.booleanValue), token: tok };
+      if (!(f.off && f.off.booleanValue) && body.email_verified) who = { pid: (f.pid || {}).stringValue || "", name: (f.name || {}).stringValue || "",
+        role: (f.role || {}).stringValue || (f.admin && f.admin.booleanValue ? "admin" : "player"), super: false, token: tok };
     }
   }
-  // The original admin password login may have no list entry: allow it to delete, after checking Google's signature.
-  if (who && !who.admin && ADMIN_UIDS.includes(body.user_id || body.sub) && (await verifyAdmin(auth))) who.admin = true;
-  if (!who && (await verifyAdmin(auth))) who = { pid: "", name: "Admin", admin: true, token: tok };
+  // The Super Admin (may have no list entry): everything, after checking Google's signature.
+  if (who && ADMIN_UIDS.includes(body.user_id || body.sub) && (await verifyAdmin(auth))) who.super = true;
+  if (!who && (await verifyAdmin(auth))) who = { pid: "", name: "Admin", role: "super", super: true, token: tok };
   if (memberCache.size > 500) memberCache.clear();
   memberCache.set(tok, { until: Date.now() + 5 * 60 * 1000, who });
   return who;
+}
+
+// club/roles as { roleId: { action: true } }. Read with the caller's token (players may read it). Missing = nobody but Super.
+async function rolesFor(tok) {
+  if (rolesCache.roles && Date.now() - rolesCache.at < 60 * 1000) return rolesCache.roles;
+  const r = await fetch(DOCS + "club/roles", { headers: { Authorization: "Bearer " + tok } });
+  if (!r.ok) { if (r.status === 404 || r.status === 403) return {}; throw new Error("Couldn't check roles (" + r.status + ")"); }
+  const f = ((((await r.json()).fields || {}).roles || {}).mapValue || {}).fields || {}, roles = {};
+  for (const id of Object.keys(f)) {
+    const c = ((((f[id].mapValue || {}).fields || {}).can || {}).mapValue || {}).fields || {};
+    roles[id] = Object.fromEntries(Object.keys(c).filter(a => c[a].booleanValue === true).map(a => [a, true]));
+  }
+  rolesCache = { at: Date.now(), roles };
+  return roles;
 }
 
 async function lockOn() {
