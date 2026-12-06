@@ -54,6 +54,7 @@ label.snap .badge{position:absolute;right:-4px;bottom:-4px;background:var(--gree
 .tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
 .tag.on{background:#E9F0EA;color:var(--green)}.tag.sup{background:#1F4D3A;color:#F7F4EC}
 .rtab{width:100%;border-collapse:collapse;font-size:14px}.rtab th,.rtab td{padding:8px 6px;border-top:1px solid #F0ECE1;text-align:left;vertical-align:top}.rtab th{font-size:12px;color:var(--muted);font-weight:600}.rtab td.c,.rtab th.c{text-align:center;width:46px;padding:8px 2px}.rtab th.c{font-size:11px}.rtab td:first-child{min-width:150px}.rtab .y{color:var(--green);font-weight:700}.rtab .n{color:#B9B2A3}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.dbtn{display:flex;gap:8px}.dimg svg{width:100%;height:auto;display:block;border-radius:16px;margin-top:8px}
 .rscroll{overflow-x:auto;margin:0 -4px}.rtab tr.app td{font-weight:700;font-size:13px;color:var(--green);padding-top:14px;background:#FAF7EF}.rtab th.rh{min-width:50px;width:auto;vertical-align:bottom;font-size:11px;vertical-align:top!important}.rscroll .rtab td:first-child{min-width:118px}.rtab th.rh span{display:block;overflow-wrap:anywhere}.rtab input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);margin:0}.rdel{border:0;background:none;color:var(--red);font-size:13px;min-height:28px;padding:0 4px;cursor:pointer}.rdel:disabled{color:#CFC8B8;cursor:default}.rbar{margin-top:12px}.note.warn{color:var(--brown)}
 .rrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0ECE1}.rrow .who{flex:1;min-width:0}.rrow .who b{display:block}.rrow .who small{color:var(--muted);overflow-wrap:anywhere}.rrow select{min-height:40px;border-radius:12px;border:1px solid #D9D2C1;padding:0 10px;font:inherit;background:#fff}.tag.off{background:#FBE9E5;color:var(--red)}.tag.none{background:#F0ECE1;color:var(--muted)}.tag.adm{background:#F6ECD8;color:var(--brown)}
 .row.paused input{opacity:.6}
@@ -236,6 +237,84 @@ const roleIdOf = a => a.role || (a.admin ? "admin" : "player");
 const roleOf = a => !a ? "none" : a.email === ME.email && amSuper ? "super" : a.off ? "paused" : roleIdOf(a);
 const roleName = r => r === "super" ? "Super Admin" : r === "paused" ? "Paused" : r === "none" ? "No access" : ((S.roles.roles || {})[r] || {}).name || (r === "admin" ? "Admin" : r === "player" ? "Player" : r + " (deleted)");
 const rolesDirty = () => !!S.rolesDraft && JSON.stringify(S.rolesDraft) !== JSON.stringify(S.roles.roles || {});
+// ---------- shareable diagram ----------
+// "Who can do what": nested bubbles drawn as SVG from the SAVED roles (club/roles) and the club list, so it redraws on
+// every save and every role change. Copy image puts a PNG on the clipboard (Share sheet / download as fallbacks).
+const SHORT = { "shuttle.log": "log games", "shuttle.quarters": "¼ counts", "shuttle.box": "box & buyer", "shuttle.pay": "payments",
+  "canteen.order": "orders", "canteen.kot": "KOTs & day", "canteen.paid": "mark paid", "canteen.menu": "menu & waiters",
+  "here.checkin": "check-ins", "wins.edit": "wins", "gallery.upload": "upload", "gallery.fav": "favourites", "gallery.delete": "delete",
+  "live.stream": "stream courts", "tv.manage": "TV password", "players.manage": "add & pause players" };
+const canLines = can => { const on = ACTS.filter(a => can[a.id]); if (!on.length) return ["View only: can look at every app, can't change anything"];
+  if (on.length === ACTS.length) return ["Can change everything in every app"];
+  const apps = [...new Set(on.map(a => a.app))];
+  return apps.map(app => { const all = ACTS.filter(a => a.app === app), mine = all.filter(a => can[a.id]);
+    return `${app}: ${mine.length === all.length ? "everything" : mine.map(a => SHORT[a.id] || a.label).join(", ")}`; }); };
+const SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif", SERIF = "Georgia, 'Times New Roman', serif";
+const wrapText = (t, w, fs) => { const max = Math.max(8, Math.floor(w / (fs * 0.55))), out = []; let line = "";
+  for (const word of String(t).split(/\s+/)) { if ((line + " " + word).trim().length > max && line) { out.push(line); line = word; } else line = (line + " " + word).trim(); }
+  if (line) out.push(line); return out; };
+function diagramSVG() {
+  const R = S.roles.roles || {}, W = 760, P = 22;
+  const people = Object.keys(S.access).map(email => { const a = S.access[email]; return { email, ...a, name: ((S.roster.players || {})[a.pid] || {}).name || a.name || email }; })
+    .map(a => ({ ...a, r: (roleOf(a) === "super" || (!a.role && a.admin && a.email === ME.email) || (!a.role && a.admin && !amSuper)) ? "super" : roleOf(a) })).sort(byName);
+  const who = r => people.filter(p => p.r === r).map(p => p.name);
+  const supers = who("super"), paused = who("paused");
+  const box = (title, sub, lines, w, st, kids) => ({ title, sub, lines, w, st, kids: kids || [] });
+  // text block height inside a bubble of width w
+  const textH = b => 40 + (b.sub ? 21 : 0) + b.lines.reduce((h, l) => h + wrapText(l.t, b.w - 2 * P, l.fs || 15).length * ((l.fs || 15) + 6), 0) + 16;
+  const height = b => textH(b) + b.kids.reduce((h, k) => h + height(k) + 14, 0) + P;
+  const ST = { sup: { fill: "#1F4D3A", ink: "#F7F4EC", soft: "#CFE0D5", line: "#1F4D3A" }, adm: { fill: "#F6ECD8", ink: "#5A3E16", soft: "#7A5A2A", line: "#E2CFA8" },
+    ply: { fill: "#FFFFFF", ink: "#1F4D3A", soft: "#5D6B63", line: "#B9D3C2" }, cus: { fill: "#E9F0EA", ink: "#1F4D3A", soft: "#47614F", line: "#B9D3C2" } };
+  const inner = W - 4 * P - 4;
+  const player = box(`Player · view only`, `${who("player").length} ${who("player").length === 1 ? "person" : "people"}`,
+    [{ t: canLines((R.player || {}).can || {})[0], fs: 14 }, ...(who("player").length ? [{ t: who("player").join(" · "), fs: 15, b: 1 }] : [])], inner - 2 * P - 4, ST.ply);
+  const admN = who("admin").length;
+  const admin = box(`${(R.admin || {}).name || "Admin"}`, `${admN} ${admN === 1 ? "person" : "people"}${admN ? ": " + who("admin").join(", ") : ""}`,
+    canLines((R.admin || {}).can || {}).map(t => ({ t, fs: 14 })), inner, ST.adm, [player]);
+  const customs = Object.keys(R).filter(id => id !== "admin" && id !== "player").sort((a, b) => (R[a].name || a).localeCompare(R[b].name || b)).map(id => {
+    const n = who(id); return box(R[id].name || id, `${n.length} ${n.length === 1 ? "person" : "people"}${n.length ? ": " + n.join(", ") : ""}`, canLines(R[id].can || {}).map(t => ({ t, fs: 14 })), inner, ST.cus); });
+  const sup = box(`Super Admin · ${supers.join(", ") || "Chethan"}`, "", [{ t: "Everything in every app, plus roles, the lockdown and reopening the club", fs: 14 }], W - 2 * P, ST.sup, [admin, ...customs]);
+  const top = 92, supH = height(sup), H = top + supH + (paused.length ? 64 : 24) + 26;
+  let out = "";
+  const draw = (b, x, y) => { const h = height(b), c = b.st;
+    out += `<rect x="${x}" y="${y}" width="${b.w}" height="${h}" rx="26" fill="${c.fill}" stroke="${c.line}" stroke-width="1.5"/>`;
+    let ty = y + 34; out += `<text x="${x + P}" y="${ty}" font-family="${SERIF}" font-size="21" fill="${c.ink}">${esc(b.title)}</text>`;
+    if (b.sub) { ty += 21; out += `<text x="${x + P}" y="${ty}" font-family="${SANS}" font-size="13.5" font-weight="600" fill="${c.soft}">${esc(b.sub)}</text>`; }
+    ty += 6;
+    for (const l of b.lines) for (const ln of wrapText(l.t, b.w - 2 * P, l.fs || 15)) { ty += (l.fs || 15) + 6;
+      out += `<text x="${x + P}" y="${ty}" font-family="${SANS}" font-size="${l.fs || 15}"${l.b ? ' font-weight="600"' : ""} fill="${l.b ? c.ink : c.soft}">${esc(ln)}</text>`; }
+    let ky = y + textH(b) + 4; for (const k of b.kids) { draw(k, x + (b.w - k.w) / 2, ky); ky += height(k) + 14; } };
+  draw(sup, P, top);
+  let fy = top + supH + 22;
+  if (paused.length) { const t = `Paused (no access): ${paused.join(", ")}`, w = Math.min(W - 2 * P, t.length * 7.4 + 30);
+    out += `<rect x="${P}" y="${fy}" width="${w}" height="30" rx="15" fill="#FBE9E5"/><text x="${P + 15}" y="${fy + 20}" font-family="${SANS}" font-size="13.5" font-weight="600" fill="#B4432F">${esc(t)}</text>`; fy += 44; }
+  const when = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${fy + 22}" width="${W}" height="${fy + 22}">
+    <rect width="100%" height="100%" rx="0" fill="#F7F4EC"/>
+    <text x="${P}" y="44" font-family="${SERIF}" font-size="28" fill="#1F2A24">3 Apes Club · Who can do what</text>
+    <text x="${P}" y="70" font-family="${SANS}" font-size="14" fill="#6E6A60">${esc(when)} · each bubble can do everything in the bubbles inside it</text>
+    ${out}<text x="${W - P}" y="${fy + 8}" text-anchor="end" font-family="${SANS}" font-size="12" fill="#A39E92">3apes.club</text></svg>`;
+}
+async function diagramPNG() {
+  const svg = diagramSVG(), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+  const c = document.createElement("canvas"), k = 2; c.width = img.width * k; c.height = img.height * k;
+  const g = c.getContext("2d"); g.scale(k, k); g.drawImage(img, 0, 0); URL.revokeObjectURL(url);
+  return new Promise(ok => c.toBlob(ok, "image/png"));
+}
+async function copyDiagram() {
+  try { if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error("no clipboard");
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": diagramPNG() })]); toast("Copied. Paste it into WhatsApp or anywhere."); }
+  catch (e) { await shareDiagram(); }
+}
+async function shareDiagram() {
+  const blob = await diagramPNG(), file = new File([blob], "3apes-who-can-do-what.png", { type: "image/png" });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "3 Apes Club · Who can do what" }); return; } }
+  catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast("Saved the picture");
+}
+const diagramCard = () => S.roles.roles ? `<section class="card dgm"><div class="dhead"><h2>Who can do what</h2><span class="dbtn"><button type="button" class="sm" id="dgShare">Share</button><button type="button" class="sm go" id="dgCopy">Copy image</button></span></div>
+  <p class="note">Updates by itself when you save roles or change someone's role.</p><div class="dimg">${diagramSVG()}</div></section>` : "";
 const rolesView = () => {
   const edit = amSuper, roles = roleList(), apps = [...new Set(ACTS.map(a => a.app))];
   const people = Object.keys(S.access).map(email => ({ email, ...S.access[email], name: ((S.roster.players || {})[S.access[email].pid] || {}).name || S.access[email].name || email }))
@@ -245,7 +324,7 @@ const rolesView = () => {
     <tbody>${apps.map(app => `<tr class="app"><td colspan="${roles.length + 1}">${esc(app)}</td></tr>` + ACTS.filter(a => a.app === app).map(a => `<tr><td>${esc(a.label)}</td>${roles.map(r => {
       const on = !!r.can[a.id]; return `<td class="c">${edit ? `<input type="checkbox" data-can="${esc(r.id)}|${esc(a.id)}"${on ? " checked" : ""} aria-label="${esc(r.name)}: ${esc(a.label)}">` : on ? `<span class="y" aria-label="yes">✓</span>` : `<span class="n" aria-label="no">–</span>`}</td>`; }).join("")}</tr>`).join("")).join("")}</tbody></table></div>`;
   const missing = !S.roles.roles;
-  return `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
+  return diagramCard() + `<section class="card"><h2>What each role can do</h2><p class="note">Everyone on the club list can look at every app. Tick what each role may change. ${edit ? "Changes apply in every app once you save." : "Only the Super Admin can change this."} The Super Admin can always do everything; Paused can do nothing, not even look.</p>
     ${missing ? `<p class="note warn">${edit ? "Setting up the roles…" : "No roles set up yet, so only the Super Admin can change anything."}</p>` : grid}
     ${edit && !missing ? `<div class="split rbar"><button type="button" id="rolesUndo"${rolesDirty() ? "" : " disabled"}>Undo changes</button><button type="button" class="go" id="rolesSave"${rolesDirty() ? "" : " disabled"}>Save roles</button></div>
     <div class="row"><input class="grow" id="newRole" placeholder="New role, e.g. Canteen helper" maxlength="24" aria-label="New role's name"><button type="button" id="addRole">Add role</button></div>` : ""}</section>
@@ -438,7 +517,7 @@ document.addEventListener("click", async e => {
       const b = writeBatch(db);
       b.set(doc(db, "club/roster"), { players: { [pid]: { name, upi } } }, { merge: true });
       emailsOf(pid).filter(e => e !== email).forEach(e => b.delete(doc(db, "access", e)));
-      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, role: old && (old.role === "admin" || old.admin) ? "admin" : "player", admin: !!(old && old.admin), off: !!(old && old.off), at: Date.now() });
+      if (email && (!old || old.email !== email || (old.name || "") !== name)) b.set(doc(db, "access", email), { pid, name, role: old ? roleIdOf(old) : "player", admin: !!(old && roleIdOf(old) === "admin"), off: !!(old && old.off), at: Date.now() });
       await b.commit();
       const parts = [];
       if (was.name !== name) parts.push(`name → ${name}`);
@@ -505,6 +584,8 @@ document.addEventListener("click", async e => {
       const id = uid(); await setDoc(doc(db, "tiffin/settings"), { waiters: { [id]: { name: n, phone: ph, upi, removed: false } } }, { merge: true });
       audit("waiter.add", `Admin added waiter ${n} (+${ph}${upi ? `, UPI ${upi}` : ""})`, { waiter: id }); $("#newWaiter").value = ""; $("#newWaiterPhone").value = ""; $("#newWaiterUpi").value = ""; t.blur(); toast(`Added ${n}`); render(); return; }
     if (d.up || d.down) { const i = Number(d.up || d.down), j = d.up ? i - 1 : i + 1; [S.menu[i], S.menu[j]] = [S.menu[j], S.menu[i]]; t.blur(); render(); return; }
+    if (t.id === "dgCopy") { await copyDiagram(); return; }
+    if (t.id === "dgShare") { await shareDiagram(); return; }
     if (t.id === "rolesUndo") { S.rolesDraft = null; render(); return; }
     if (t.id === "rolesSave" && amSuper && S.rolesDraft) { const before = S.roles.roles || {}, after = S.rolesDraft;
       const diff = []; for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) for (const a of ACTS) {
