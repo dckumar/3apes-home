@@ -6,7 +6,10 @@ name: The Day That Was
 
 on:
   schedule:
-    - cron: '0 5 * * *'   # 05:00 UTC = 10:30 IST
+    # GitHub often drops runs set for the top of the hour, so use odd minutes, with a back-up 40 minutes later
+    # (the job skips a day that is already made).
+    - cron: '7 5 * * *'    # 05:07 UTC = 10:37 IST
+    - cron: '47 5 * * *'   # 05:47 UTC = 11:17 IST, back-up
   workflow_dispatch:
     inputs:
       day:
