@@ -4,8 +4,9 @@
 // 1. Angle sweep: for every Replay Record press of the day that has 2+ camera angles, makes {rid}-sweep.mp4 = Camera 1's clip,
 //    then the final moment frozen on every live camera in turn (about 2 s each, slight zoom, crossfades), synced by each
 //    clip's start time. It joins the press in the gallery as the "Angle sweep" chip.
-// 2. The Day That Was: one video of up to 60 s per day, a title card and a few seconds from each press (the seconds just
-//    before the Record tap), crossfaded. Saved as day{YYYYMMDD}-recap.mp4 and never purged.
+// 2. The Day That Was: one video of up to 60 s per day: a title card, then in time order a few seconds from each Record
+//    press (just before the tap), each photo added to the gallery (about 2 s, slow zoom) and a 4 s snippet of each uploaded
+//    video, crossfaded. If it all doesn't fit, photos, then videos, then clips are thinned evenly across the day. Saved as day{YYYYMMDD}-recap.mp4 and never purged.
 // 3. Purge: Replay Record clips (and their sweeps), gallery or held for approval, older than club/live.purgeDays (Admin
 //    wheel, default 30) are deleted. Ordinary uploads and The Day That Was are never touched.
 //
@@ -68,7 +69,10 @@ function dirStore(root) {
 }
 
 // ---------- video pieces ----------
-const FIT = `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${FPS},format=yuv420p`;
+// Fit any shape into the 16:9 frame; portrait phone shots get a blurred copy of themselves behind them instead of black bars.
+const fill = (w, h) => `split[a][b];[a]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},boxblur=24:2,eq=brightness=-0.1[bg];` +
+  `[b]scale=${w}:${h}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`;
+const FIT = `${fill(W, H)},setsar=1,fps=${FPS},format=yuv420p`;
 const ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"];
 // A part of a clip, normalised to 1280x720 30 fps H.264 + AAC (silence if the clip has no sound).
 function part(src, from, len, out) {
@@ -81,7 +85,7 @@ function part(src, from, len, out) {
 function still(png, len, out) {
   const n = Math.round(len * FPS);
   ff(["-loop", "1", "-t", len.toFixed(2), "-i", png, "-f", "lavfi", "-t", len.toFixed(2), "-i", "anullsrc=r=48000:cl=stereo",
-    "-vf", `scale=${W * 2}:${H * 2}:force_original_aspect_ratio=decrease,pad=${W * 2}:${H * 2}:(ow-iw)/2:(oh-ih)/2,zoompan=z='1+0.08*on/${n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${FPS},setsar=1,format=yuv420p`,
+    "-vf", `${fill(W * 2, H * 2)},zoompan=z='1+0.08*on/${n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${FPS},setsar=1,format=yuv420p`,
     "-map", "0:v", "-map", "1:a", "-t", len.toFixed(2), ...ENC, out]);
   return out;
 }
@@ -160,27 +164,57 @@ for (const g of today) {
   } catch (e) { console.error("  sweep failed", g.rid, e.message); }
 }
 
-// 2. The Day That Was
+// 2. The Day That Was: Record clips, plus the photos and videos players added to the gallery, in time order.
+const ups = [];
+for (const o of await store.list("media/")) {
+  const m = o.key.match(/^media\/([A-Za-z0-9_-]{1,80})\.(jpe?g|png|webp|mp4|webm|mov)$/i); if (!m) continue;
+  if (/^[a-z0-9]{8,16}-(cam[1-4]|sweep)$/.test(m[1]) || /^day\d{8}-recap$/.test(m[1])) continue;   // Record clips / our own videos
+  const md = await store.meta(o.key), at = +md.at || o.at;
+  if (!(at >= d0 && at < d1)) continue;
+  const photo = (md.kind || "") === "photo" || /^(jpe?g|png|webp)$/i.test(m[2]);
+  ups.push({ type: photo ? "photo" : "video", key: o.key, id: m[1], shot: +md.shot || +md.taken || at, at, dur: +md.dur || 0, md });
+}
+const items = [...today.map(g => ({ type: "clip", g, shot: g.shot })), ...ups].sort((a, b) => a.shot - b.shot);
 const dayId = "day" + DAY.replace(/-/g, "") + "-recap";
 const exists = (await store.list(`media/${dayId}.`)).length > 0;
-if (today.length && (!exists || FORCE)) {
-  const room = MAX - TITLE - 0.5, n0 = today.length;
-  let per = Math.min(8, Math.max(4, (room + XF * n0) / n0)), pick = today;
-  if (n0 * (per - XF) > room) { const k = Math.floor((room) / (4 - XF)); pick = Array.from({ length: k }, (_, i) => today[Math.floor(i * n0 / k)]); per = 4; }
-  const pieces = [title("The Day That Was", new Date(Date.parse(DAY + "T12:00:00+05:30")).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }), TITLE, path.join(tmp, "title.mp4"))];
-  for (const g of pick) {
-    const c = g.cams[0]; await fetchClip(c);
-    const tap = Math.max(0, c.real - 5);                    // the Record tap is 5 s before the clip's end
-    const from = Math.max(0, tap - per), len = Math.min(per, c.real - from);
-    if (len < 1) continue;
-    pieces.push(part(c.file, from, len, path.join(tmp, `${g.rid}-hl.mp4`)));
+log(`${ups.filter(u => u.type === "photo").length} photos and ${ups.filter(u => u.type === "video").length} videos added on ${DAY}`);
+if (items.length && (!exists || FORCE)) {
+  const room = MAX - TITLE - 0.5, LEN = { clip: 6, video: 4, photo: 2.2 };
+  let pick = items.slice(), clipLen = LEN.clip;
+  const total = () => pick.reduce((t, it) => t + (it.type === "clip" ? clipLen : LEN[it.type]) - XF, 0);
+  if (total() > room) clipLen = 4;
+  // Still too long: thin out photos, then videos, then clips, evenly across the day.
+  for (const kind of ["photo", "video", "clip"]) {
+    if (total() <= room) break;
+    const of = pick.filter(it => it.type === kind), each = (kind === "clip" ? clipLen : LEN[kind]) - XF;
+    const keepN = Math.max(0, of.length - Math.ceil((total() - room) / each));
+    const keep = new Set(Array.from({ length: keepN }, (_, i) => of[Math.floor((i + 0.5) * of.length / keepN)]));
+    pick = pick.filter(it => it.type !== kind || keep.has(it));
   }
-  const out = path.join(tmp, dayId + ".mp4"), len = join(pieces, out);
-  const th = thumb(out, TITLE + 1, path.join(tmp, dayId + ".jpg"));
-  await upload(dayId, out, th, { kind: "video", by: "3apes.club", byId: "", at: String(Date.now()), taken: String(today[0].shot), shot: String(today[0].shot),
-    cam: "The Day That Was", dur: String(Math.round(len)), w: String(W), h: String(H), keep: "1", day: DAY });
-  log(`The Day That Was ${DAY}: ${pick.length} of ${n0} presses, ${len.toFixed(1)} s`);
-} else log(today.length ? `The Day That Was ${DAY} already made` : `No clips on ${DAY}, no The Day That Was`);
+  const pieces = [title("The Day That Was", new Date(Date.parse(DAY + "T12:00:00+05:30")).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }), TITLE, path.join(tmp, "title.mp4"))];
+  for (const it of pick) {
+    try {
+      if (it.type === "clip") {
+        const g = it.g, c = g.cams[0]; await fetchClip(c);
+        const tap = Math.max(0, c.real - 5);                    // the Record tap is 5 s before the clip's end
+        const from = Math.max(0, tap - clipLen), len = Math.min(clipLen, c.real - from);
+        if (len >= 1) pieces.push(part(c.file, from, len, path.join(tmp, `${g.rid}-hl.mp4`)));
+      } else {
+        const f = path.join(tmp, "up-" + it.id + path.extname(it.key)); await store.get(it.key, f);
+        if (it.type === "photo") pieces.push(still(f, LEN.photo, path.join(tmp, `${it.id}-ph.mp4`)));
+        else { const d = probe(f) || it.dur, len = Math.min(LEN.video, d); if (len >= 1) pieces.push(part(f, Math.max(0, d / 2 - len / 2), len, path.join(tmp, `${it.id}-up.mp4`))); }
+      }
+    } catch (e) { console.error("  skipped", it.id || it.g.rid, e.message); }
+  }
+  if (pieces.length > 1) {
+    const out = path.join(tmp, dayId + ".mp4"), len = join(pieces, out);
+    const th = thumb(out, TITLE + 1, path.join(tmp, dayId + ".jpg"));
+    await upload(dayId, out, th, { kind: "video", by: "3apes.club", byId: "", at: String(Date.now()), taken: String(items[0].shot), shot: String(items[0].shot),
+      cam: "The Day That Was", dur: String(Math.round(len)), w: String(W), h: String(H), keep: "1", day: DAY });
+    const n = k => pick.filter(it => it.type === k).length + " of " + items.filter(it => it.type === k).length;
+    log(`The Day That Was ${DAY}: ${len.toFixed(1)} s · clips ${n("clip")} · photos ${n("photo")} · videos ${n("video")}`);
+  } else log(`Nothing usable on ${DAY}`);
+} else log(items.length ? `The Day That Was ${DAY} already made` : `Nothing added on ${DAY}, no The Day That Was`);
 
 // 3. Purge old Replay Record clips
 const cut = Date.now() - purgeDays * 864e5, gone = [];
