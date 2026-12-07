@@ -113,7 +113,9 @@ const live = await fetch("https://firestore.googleapis.com/v1/projects/apes-club
 const pd = +(((live.fields || {}).purgeDays || {}).integerValue || 0);
 const purgeDays = process.env.PURGE_DAYS ? +process.env.PURGE_DAYS : [7, 14, 30, 60, 90, 180, 365].includes(pd) ? pd : 30;
 const DAY = process.env.DAY || istDay(Date.now());
-const d0 = Date.parse(DAY + "T00:00:00+05:30"), d1 = d0 + 864e5;
+// Scheduled run (no DAY given): every press in the 24 hours before now, so evening play is in the next morning's video.
+// DAY=YYYY-MM-DD (manual run): that calendar day in India.
+const d1 = process.env.DAY ? Date.parse(DAY + "T00:00:00+05:30") + 864e5 : Date.now(), d0 = d1 - 864e5;
 log(`Day ${DAY} · keep clips ${purgeDays} days${DRY ? " · DRY RUN" : ""}`);
 
 // Every Replay Record clip (gallery and held), grouped by press.
@@ -165,7 +167,7 @@ if (today.length && (!exists || FORCE)) {
   const room = MAX - TITLE - 0.5, n0 = today.length;
   let per = Math.min(8, Math.max(4, (room + XF * n0) / n0)), pick = today;
   if (n0 * (per - XF) > room) { const k = Math.floor((room) / (4 - XF)); pick = Array.from({ length: k }, (_, i) => today[Math.floor(i * n0 / k)]); per = 4; }
-  const pieces = [title("The Day That Was", new Date(d0 + 3600e3 * 6).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }), TITLE, path.join(tmp, "title.mp4"))];
+  const pieces = [title("The Day That Was", new Date(Date.parse(DAY + "T12:00:00+05:30")).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }), TITLE, path.join(tmp, "title.mp4"))];
   for (const g of pick) {
     const c = g.cams[0]; await fetchClip(c);
     const tap = Math.max(0, c.real - 5);                    // the Record tap is 5 s before the clip's end
