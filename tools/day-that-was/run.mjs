@@ -118,6 +118,7 @@ log(`Day ${DAY} · keep clips ${purgeDays} days${DRY ? " · DRY RUN" : ""}`);
 
 // Every Replay Record clip (gallery and held), grouped by press.
 const all = [...await store.list("media/"), ...await store.list("held/media/")];
+log(`listed ${all.length} media objects; sample: ${all.slice(0, 3).map(o => o.key).join(", ")}`); { const any = await store.list(""); log(`bucket total ${any.length}; first: ${any.slice(0, 3).map(o => o.key).join(", ")}`); }
 const groups = new Map();
 for (const o of all) {
   const m = o.key.match(/^((?:held\/)?)media\/(([a-z0-9]{8,16})-(cam[1-4]|sweep))\.(webm|mp4)$/); if (!m) continue;
