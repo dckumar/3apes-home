@@ -90,7 +90,7 @@ button.eject:active{transform:translateY(3px);box-shadow:none}button.eject:disab
 .ic-pause{width:12px;height:14px;border-left:4px solid currentColor;border-right:4px solid currentColor;box-sizing:border-box}
 .ic-eject{width:16px;height:14px;position:relative}.ic-eject:before{content:"";position:absolute;left:1px;top:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:8px solid currentColor}.ic-eject:after{content:"";position:absolute;left:1px;right:1px;bottom:0;height:3px;background:currentColor}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#2E9E5B;margin-right:8px;box-shadow:0 0 0 3px #DDEFE3}
-.onl{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.onl small{color:var(--muted,#6b7a72)}
+.onl{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.dot.gone{background:#9AA59E;box-shadow:0 0 0 3px #E8ECE9}.onlh{margin:16px 0 8px;font-size:15px}.onl small{color:var(--muted,#6b7a72)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{border:1px solid var(--line);border-radius:14px;padding:12px;background:#FCFBF7}
 .stat b{display:block;font:500 30px/1.1 Fraunces,Georgia,serif;color:var(--green)}
@@ -206,8 +206,7 @@ else {
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
   S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
   if (ME.super) { // Online now: people whose page sent a heartbeat in the last 2 minutes
-    S.unsubs.push(onSnapshot(collection(db, "presence"), s => { S.online = s.docs.map(d => ({ id: d.id, ...d.data() })); paintOnline(); }, () => {}));
-    setInterval(paintOnline, 15000);
+    watchSessions(); setInterval(paintOnline, 15000);
   }
   if (ME.super) { // Watch list: requests waiting for approval, and the trail of pages watched players opened
     S.unsubs.push(onSnapshot(query(collection(db, "pending"), orderBy("at", "desc"), limit(200)), s => { S.pending = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
@@ -727,13 +726,33 @@ function playerRow(r) {
     ${r.court.size ? `<div class="mini"><div><b>${r.days30}</b><small>${r.days30 === 1 ? "day" : "days"} at court, last 30</small></div><div><b>${r.daysYear}</b><small>${r.daysYear === 1 ? "day" : "days"} this club year</small></div>
       <div><b>${r.streak || "–"}</b><small>week streak · best ${r.best}</small></div></div>` : ""}</div>`;
 }
-// Online now: Super Admin only. A heartbeat is "at" within the last 2 minutes. Repainted in place (no full render).
+// Online now + sign-in log: Super Admin only. sessions/{uid}_{start} = { pid, name, page, start, last } (gate.js heartbeat every 60 s).
+// Online = last heartbeat within 2 min. "Signed in" = start; "left" = last, once 2 min pass with no heartbeat.
+const PERIODS = { "10": ["Last 10 min", 10 * 60000], "60": ["Last hour", 3600000], today: ["Today", 0], "7d": ["7 days", 7 * 86400000] };
+const periodSince = k => k === "today" ? Math.floor((Date.now() + 19800000) / 86400000) * 86400000 - 19800000 : Date.now() - PERIODS[k][1];
+const clock = (t, withDate) => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true, ...(withDate ? { day: "numeric", month: "short" } : {}) }).replace(/ (am|pm)/i, m => m.toUpperCase());
+const span = ms => { const m = Math.round(ms / 60000); return m < 1 ? "under a minute" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60 ? m % 60 + " min" : ""); };
+function watchSessions() {
+  if (S.sessUnsub) S.sessUnsub();
+  S.logPeriod = S.logPeriod || "60";
+  const since = Math.min(periodSince(S.logPeriod), Date.now() - 600000);
+  S.sessUnsub = onSnapshot(query(collection(db, "sessions"), where("last", ">=", since), orderBy("last", "desc"), limit(400)), s => { S.sessions = s.docs.map(d => ({ id: d.id, ...d.data() })); paintOnline(); }, () => {});
+  S.unsubs.push(() => S.sessUnsub && S.sessUnsub());
+}
 function onlineHtml() {
-  const now = Date.now(), list = (S.online || []).filter(o => o.at >= now - 120000).sort((a, b) => b.at - a.at);
-  const rows = list.map(o => { const me = o.id === ME.uid, s = Math.max(0, Math.round((now - o.at) / 1000));
+  const now = Date.now(), all = S.sessions || [], since = periodSince(S.logPeriod || "60"), wide = (S.logPeriod === "7d");
+  const live = new Map(); all.filter(o => o.last >= now - 120000).forEach(o => { const k = o.pid || o.id; if (!live.has(k) || live.get(k).last < o.last) live.set(k, o); });
+  const rows = [...live.values()].sort((a, b) => b.last - a.last).map(o => { const me = o.id.startsWith(ME.uid + "_"), s = Math.max(0, Math.round((now - o.last) / 1000));
     return `<div class="onl"><div><span class="dot"></span><b>${esc(me ? "You" : (o.name || "A player"))}</b><br><small>on ${esc(o.page || "the site")}</small></div><small>${s < 20 ? "just now" : s + " s ago"}</small></div>`; }).join("");
-  return `<div class="headrow"><h2>Online now</h2><span class="tag on">${list.length}</span></div>` + (rows || `<p class="note">Nobody is on the site right now.</p>`) +
-    `<p class="note">Anyone with a 3apes.club page open and signed in in the last 2 minutes. Only you see this.</p>`;
+  const ev = []; all.forEach(o => { const who = o.id.startsWith(ME.uid + "_") ? "You" : (o.name || "A player");
+    if (o.start >= since) ev.push({ t: o.start, k: "in", who, page: o.page });
+    if (now - o.last >= 120000 && o.last >= since) ev.push({ t: o.last, k: "out", who, dur: o.last - o.start }); });
+  ev.sort((a, b) => b.t - a.t);
+  const log = ev.map(e => `<div class="onl"><div><span class="dot ${e.k === "in" ? "" : "gone"}"></span><b>${esc(e.who)}</b> ${e.k === "in" ? "signed in" : "left"}<br><small>${e.k === "in" ? "on " + esc(e.page || "the site") : "after " + span(e.dur)}</small></div><small>${clock(e.t, wide)}</small></div>`).join("");
+  const chips = Object.keys(PERIODS).map(k => `<button type="button" class="chip" aria-pressed="${(S.logPeriod || "60") === k}" data-period="${k}">${PERIODS[k][0]}</button>`).join("");
+  return `<div class="headrow"><h2>Online now</h2><span class="tag on">${live.size}</span></div>` + (rows || `<p class="note">Nobody is on the site right now.</p>`) +
+    `<h3 class="onlh">Signed in and left</h3><div class="chips">${chips}</div>` + (log || `<p class="note">Nobody came or went in this period.</p>`) +
+    `<p class="note">From the page heartbeats: "signed in" is when someone's page first checked in; "left" is their last check-in, shown once 2 minutes pass with none. Only you see this.</p>`;
 }
 function paintOnline() { const el = document.getElementById("onlineCard"); if (el) el.innerHTML = onlineHtml(); }
 function dashView() {
@@ -784,6 +803,7 @@ function loadPic(id) { if (picWatch[id]) return; picWatch[id] = onSnapshot(doc(d
 document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
   try {
+    if (d.period) { S.logPeriod = d.period; watchSessions(); paintOnline(); return; }
     if (t.id === "refreshStats") { S.stats = null; render(); return; }
     if (t.id === "seenSort") { const k = Object.keys(SORTS); seenPref.sort = k[(k.indexOf(seenPref.sort) + 1) % k.length]; t.textContent = `↕ ${SORTS[seenPref.sort]}`; saveSeenPref(); redrawSeen(); return; }
     if (d.seenF) { const k = d.seenF, on = !seenPref.f.includes(k); seenPref.f = on ? [...seenPref.f, k] : seenPref.f.filter(x => x !== k); t.setAttribute("aria-pressed", on); saveSeenPref(); redrawSeen(); return; }

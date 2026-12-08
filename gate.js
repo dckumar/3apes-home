@@ -286,8 +286,10 @@
         at: { integerValue: String(Date.now()) }, by: str(me.name || ""), byId: str(me.pid) } }) })
       .then(function (r) { if (r.ok || r.status === 409) ls.set(key, day + me.pid); }).catch(function () {});
   }
-  // Online now: while a signed-in page is open and visible, write ONE small doc presence/{uid} = {pid, name, page, at} every
-  // 60 s (overwritten, never added to, so it can't flood the Approvals queue). Only the Super Admin can read it.
+  // Online now + sign-in log: while a signed-in page is open and visible, write ONE small doc sessions/{uid}_{startMs} =
+  // {pid, name, page, start, last} every 60 s (the same doc is rewritten, so it never floods the Approvals queue). A visit
+  // that carries on within 2.5 min (page changes, other tabs) keeps the same doc. Only the Super Admin can read it:
+  // "signed in" = start, "left" = last + 2 min with no heartbeat.
   var beatTimer = 0;
   function heartbeat(me) {
     if (beatTimer || me.viewAs || !me.uid) return;
@@ -295,9 +297,12 @@
     var seg = location.pathname.split("/")[1] || "", label = seg === "" ? "Home" : (PAGES[seg] || (seg === "admin" ? "Admin" : seg === "tv" ? "TV" : seg)).slice(0, 20);
     var beat = function () {
       if (document.visibilityState === "hidden" || !auth || !auth.currentUser) return;
+      var now = Date.now(), cur = null; try { cur = JSON.parse(ls.get("apes.sess") || "null"); } catch (e) {}
+      if (!cur || cur.uid !== me.uid || now - cur.last > 150000) cur = { uid: me.uid, start: now, last: now };
+      var start = cur.start; cur.last = now; ls.set("apes.sess", JSON.stringify(cur));
       auth.currentUser.getIdToken().then(function (t) {
-        return rawFetch(DOCS + "presence/" + encodeURIComponent(me.uid), { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-          body: JSON.stringify({ fields: { pid: str(me.pid), name: str(me.name || (me.super ? "Super Admin" : "")), page: str(label), at: { integerValue: String(Date.now()) } } }) });
+        return rawFetch(DOCS + "sessions/" + encodeURIComponent(me.uid + "_" + start), { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { pid: str(me.pid), name: str(me.name || (me.super ? "Super Admin" : "")), page: str(label), start: { integerValue: String(start) }, last: { integerValue: String(now) } } }) });
       }).catch(function () {});
     };
     beat(); beatTimer = setInterval(beat, 60000);
