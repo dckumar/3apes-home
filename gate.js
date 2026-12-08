@@ -286,6 +286,23 @@
         at: { integerValue: String(Date.now()) }, by: str(me.name || ""), byId: str(me.pid) } }) })
       .then(function (r) { if (r.ok || r.status === 409) ls.set(key, day + me.pid); }).catch(function () {});
   }
+  // Online now: while a signed-in page is open and visible, write ONE small doc presence/{uid} = {pid, name, page, at} every
+  // 60 s (overwritten, never added to, so it can't flood the Approvals queue). Only the Super Admin can read it.
+  var beatTimer = 0;
+  function heartbeat(me) {
+    if (beatTimer || me.viewAs || !me.uid) return;
+    var str = function (v) { return { stringValue: String(v || "") }; };
+    var seg = location.pathname.split("/")[1] || "", label = seg === "" ? "Home" : (PAGES[seg] || (seg === "admin" ? "Admin" : seg === "tv" ? "TV" : seg)).slice(0, 20);
+    var beat = function () {
+      if (document.visibilityState === "hidden" || !auth || !auth.currentUser) return;
+      auth.currentUser.getIdToken().then(function (t) {
+        return rawFetch(DOCS + "presence/" + encodeURIComponent(me.uid), { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { pid: str(me.pid), name: str(me.name || (me.super ? "Super Admin" : "")), page: str(label), at: { integerValue: String(Date.now()) } } }) });
+      }).catch(function () {});
+    };
+    beat(); beatTimer = setInterval(beat, 60000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") beat(); });
+  }
   // Watch list: every page a watched user opens goes to trail/ (only the Super Admin reads it).
   function trail(me, t) {
     var str = function (v) { return { stringValue: String(v || "") }; };
@@ -341,6 +358,7 @@
           }
           if (ME) { ME = me; setView(me); viewBanner(me); ls.set("apes.gate", JSON.stringify(me)); } else done(me);
           if (!me.viewAs) visit(me, t);
+          heartbeat(me);
           if (me.watch) trail(me, t);
         });
       });
