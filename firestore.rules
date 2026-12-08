@@ -166,15 +166,18 @@ service cloud.firestore {
         && request.resource.data.get('ua', '') is string && request.resource.data.get('ua', '').size() <= 200
         && request.resource.data.at is number && math.abs(request.resource.data.at - request.time.toMillis()) < 600000; }
 
-    // Online now (Admin > Dashboard): presence/{uid} = { pid, name, page, at }, rewritten by each signed-in page every 60 s.
-    // One doc per person, only their own, so it never grows or lands in the Approvals queue. Only the Super Admin reads it.
-    match /presence/{uid} { allow read: if isSuper(); allow delete: if isSuper();
-      allow create, update: if player() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['pid', 'name', 'page', 'at'])
-        && request.resource.data.pid is string && request.resource.data.name is string && request.resource.data.page is string
-        && request.resource.data.name.size() <= 60 && request.resource.data.page.size() <= 20
-        && (isSuper() || request.resource.data.pid == myPid())
-        && request.resource.data.at is number && math.abs(request.resource.data.at - request.time.toMillis()) < 600000; }
+    // Online now + sign-in log (Admin > Dashboard): sessions/{uid}_{startMs} = { pid, name, page, start, last }. A signed-in page
+    // creates one at the start of a visit and rewrites `last` (and `page`) every 60 s; `start`, `pid` and the id never change.
+    // One doc per visit, only under the writer's own uid and player id, so it never lands in the Approvals queue.
+    // Only the Super Admin reads or deletes it.
+    function sessOk(d) { return d.keys().hasOnly(['pid', 'name', 'page', 'start', 'last']) && d.pid is string && d.name is string && d.page is string
+        && d.name.size() <= 60 && d.page.size() <= 20 && (isSuper() || d.pid == myPid()) && d.start is number && d.last is number
+        && d.last >= d.start && math.abs(d.last - request.time.toMillis()) < 600000; }
+    match /sessions/{id} { allow read, delete: if isSuper();
+      allow create: if player() && id.matches(request.auth.uid + '_[0-9]{12,14}') && sessOk(request.resource.data)
+        && string(request.resource.data.start) == id[request.auth.uid.size() + 1:] && math.abs(request.resource.data.start - request.time.toMillis()) < 600000;
+      allow update: if player() && id.matches(request.auth.uid + '_[0-9]{12,14}') && sessOk(request.resource.data)
+        && request.resource.data.start == resource.data.start && request.resource.data.pid == resource.data.pid; }
 
     // Who's playing (3apes.club/here): one doc per day, here/{YYYY-MM-DD} = { p: { playerId: { at, name } } }. Needs here.checkin.
     match /here/{date} { allow read: if player(); allow delete: if false;
