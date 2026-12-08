@@ -1,0 +1,36 @@
+name: Publish Firestore rules
+
+# Publishes firestore.rules to Firebase project apes-club whenever it changes on main (or when run by hand on main).
+# Keyless: GitHub's OIDC token is exchanged (Workload Identity Federation, pool "github", provider "github-actions",
+# limited to repo dckumar/3apes-home on refs/heads/main) for the service account rules-deploy, which holds ONLY
+# Firebase Rules Admin + Service Usage Consumer. No key or secret is stored anywhere.
+
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'firebase.json', '.github/workflows/deploy-rules.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/892436103875/locations/global/workloadIdentityPools/github/providers/github-actions
+          service_account: rules-deploy@apes-club.iam.gserviceaccount.com
+          create_credentials_file: true
+      - name: Publish rules
+        run: npx --yes firebase-tools@14 deploy --only firestore:rules --project apes-club --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
