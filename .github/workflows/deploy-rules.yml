@@ -29,8 +29,15 @@ jobs:
         with:
           workload_identity_provider: projects/892436103875/locations/global/workloadIdentityPools/github/providers/github-actions
           service_account: rules-deploy@apes-club.iam.gserviceaccount.com
-          create_credentials_file: true
-      - name: Publish rules
-        run: npx --yes firebase-tools@14 deploy --only firestore:rules --project apes-club --non-interactive
+          token_format: access_token
+      - name: Publish rules (Firebase Rules API)
         env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          API=https://firebaserules.googleapis.com/v1/projects/apes-club
+          jq -n --rawfile c firestore.rules '{source:{files:[{name:"firestore.rules",content:$c}]}}' > body.json
+          NAME=$(curl -sS --fail-with-body -X POST "$API/rulesets" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @body.json | jq -r .name)
+          echo "Created ruleset $NAME"
+          jq -n --arg n "$NAME" '{release:{name:"projects/apes-club/releases/cloud.firestore",rulesetName:$n}}' > rel.json
+          curl -sS --fail-with-body -X PATCH "$API/releases/cloud.firestore" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @rel.json | jq '{name,rulesetName,updateTime}'
