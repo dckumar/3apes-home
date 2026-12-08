@@ -238,6 +238,7 @@ const liveCard = () => { if (!isSuper()) return ""; const on = S.live.on !== fal
     ${on ? delayBox() : ""}
     ${on ? trigBox() : ""}
     ${on ? purgeBox() : ""}
+    ${on ? dtwBox() : ""}
     <button type="button" class="${on ? "x" : "go"}" id="liveBtn">${on ? "Turn Live courts off" : "Turn Live courts on"}</button></section>`; };
 // Private Record link (Apple Watch / "Hey Siri, Record"): POST https://apes-gallery.../go/<token> fires a Record press,
 // the same as the red button on the home page, as the Super Admin (clips go straight to the gallery). Made here, in this
@@ -301,7 +302,7 @@ const PURGE = [7, 14, 30, 60, 90, 180, 365];
 const savedPurge = () => PURGE.includes(S.live.purgeDays) ? S.live.purgeDays : 30;
 const pickedPurge = () => S.purgePick != null ? S.purgePick : savedPurge();
 const dayTxt = d => d === 365 ? "1 year" : d + " days";
-const purgeBox = () => !isSuper() ? "" : `<div class="dl"><h3>Keep Record clips for</h3><p class="note">Every morning at 10:30 the day's clips are merged into <b>The Day That Was</b> (up to 1 minute), which is kept for good. The clips themselves are deleted after this long, to save storage.</p></div>
+const purgeBox = () => !isSuper() ? "" : `<div class="dl"><h3>Keep Record clips for</h3><p class="note">Each day's clips go into <b>The Day That Was</b> (below), which is kept for good. The clips themselves are deleted after this long, to save storage.</p></div>
     <div class="wheel" id="purgeWheel" tabindex="0" role="listbox" aria-label="Keep Record clips for"><div class="band"></div><span class="unit">days</span>
       <div class="list" id="purgeList"><div class="pad"></div>${PURGE.map(d => `<button type="button" class="it" role="option" data-purge="${d}">${d === 365 ? "1 yr" : d}</button>`).join("")}<div class="pad"></div></div></div>
     <button type="button" class="go" id="purgeSave"></button>`;
@@ -322,6 +323,36 @@ document.addEventListener("scroll", e => {
 document.addEventListener("keydown", e => {
   if (!e.target || e.target.id !== "purgeWheel" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
   e.preventDefault(); purgeTo(PURGE.indexOf(pickedPurge()) + (e.key === "ArrowDown" ? 1 : -1));
+});
+// The Day That Was: club/live.dtwAt = "HH:MM" (India time, missing = "10:30") is when the daily video is made, and
+// club/live.dtwNow = ms asks for one right now (the 24 hours before the press). Both are read by the job's starter.
+const DTW = Array.from({ length: 38 }, (_, i) => { const m = 300 + i * 30; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); });
+const savedDtw = () => DTW.includes(S.live.dtwAt) ? S.live.dtwAt : "10:30";
+const pickedDtw = () => S.dtwPick != null ? S.dtwPick : savedDtw();
+const t12 = hm => { const [h, m] = hm.split(":").map(Number); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const dtwBox = () => !isSuper() ? "" : `<div class="dl"><h3>The Day That Was</h3><p class="note">Each day at this time, the Record clips, photos and videos from the 24 hours before are made into one video of up to 1 minute in the gallery.</p></div>
+    <div class="wheel" id="dtwWheel" tabindex="0" role="listbox" aria-label="Make The Day That Was at"><div class="band"></div><span class="unit">daily</span>
+      <div class="list" id="dtwList"><div class="pad"></div>${DTW.map(t => `<button type="button" class="it" role="option" data-dtw="${t}">${t12(t)}</button>`).join("")}<div class="pad"></div></div></div>
+    <button type="button" class="go" id="dtwSave"></button>
+    <button type="button" class="go" id="dtwNow" style="margin-top:8px">Make it now</button>
+    ${S.live.dtwNow ? `<p class="note" style="margin-top:6px">Last asked for ${whenText(S.live.dtwNow)}. It lands in the gallery a few minutes after it starts.</p>` : ""}`;
+function dtwShow(snap) {
+  const list = $("#dtwList"); if (!list) return;
+  const i = DTW.indexOf(pickedDtw());
+  if (snap) list.scrollTop = i * 40;
+  list.querySelectorAll(".it").forEach((el, k) => { el.className = "it" + (k === i ? " s" : Math.abs(k - i) === 1 ? " n1" : ""); el.setAttribute("aria-selected", String(k === i)); });
+  const b = $("#dtwSave"), same = pickedDtw() === savedDtw();
+  b.disabled = same; b.textContent = same ? `Made daily at ${t12(savedDtw())}` : `Save · make it at ${t12(pickedDtw())}`;
+}
+const dtwTo = i => { i = Math.max(0, Math.min(DTW.length - 1, i)); S.dtwPick = DTW[i]; const l = $("#dtwList"); if (l) l.scrollTo({ top: i * 40, behavior: "smooth" }); dtwShow(false); };
+document.addEventListener("scroll", e => {
+  if (!e.target || e.target.id !== "dtwList") return;
+  const i = Math.max(0, Math.min(DTW.length - 1, Math.round(e.target.scrollTop / 40)));
+  if (DTW[i] !== pickedDtw()) { S.dtwPick = DTW[i]; dtwShow(false); }
+}, true);
+document.addEventListener("keydown", e => {
+  if (!e.target || e.target.id !== "dtwWheel" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault(); dtwTo(DTW.indexOf(pickedDtw()) + (e.key === "ArrowDown" ? 1 : -1));
 });
 // A player's sign-in email (one per player). Emails are document ids, so they never appear in the public code or roster.
 // ---------- roles ----------
@@ -555,7 +586,7 @@ function render() {
   const can = x => APES_AUTH.can(x), hide = { waiters: !can("canteen.menu"), menu: !can("canteen.menu"), shuttle: !can("shuttle.box") };
   document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[S.tab]) S.tab = "dash";
-  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + (amSuper ? dashView() : `<section class="card"><h2>Players</h2><p class="note">Stats, last seen and sign-ins are for the Super Admin only.</p></section>`); wheelShow(true); purgeShow(true);
+  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + (amSuper ? dashView() : `<section class="card"><h2>Players</h2><p class="note">Stats, last seen and sign-ins are for the Super Admin only.</p></section>`); wheelShow(true); purgeShow(true); dtwShow(true);
     if (amSuper && !S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
@@ -768,6 +799,13 @@ document.addEventListener("click", async e => {
       await setDoc(doc(db, "rec/watch"), { key: "", super: true }, { merge: true }); await fetch(GAL + "/trigger", { method: "DELETE" }).catch(() => {});
       S.trigNew = ""; S.trig = null; audit("live.link", "Super Admin turned the Record link off", {}); toast("Record link is off"); render(); return; }
     if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
+    if (t.dataset.dtw) { dtwTo(DTW.indexOf(t.dataset.dtw)); return; }
+    if (t.id === "dtwSave") { if (!isSuper()) return; const v = pickedDtw();
+      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, dtwAt: v, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
+      S.dtwPick = null; audit("live.dtw", `Super Admin set The Day That Was to be made daily at ${t12(v)}`, { at: v }); toast(`The Day That Was will be made daily at ${t12(v)}`); return; }
+    if (t.id === "dtwNow") { if (!isSuper()) return; t.disabled = true;
+      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, dtwNow: Date.now(), at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
+      audit("live.dtw", "Super Admin asked for The Day That Was now", {}); toast("The Day That Was is on its way"); return; }
     if (t.dataset.purge) { purgeTo(PURGE.indexOf(+t.dataset.purge)); return; }
     if (t.id === "purgeSave") { if (!isSuper()) return; const d = pickedPurge();
       await setDoc(doc(db, "club/live"), { on: S.live.on !== false, purgeDays: d, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });

@@ -50,6 +50,11 @@ let rolesCache = { at: 0, roles: null }; // club/roles, re-read every minute
 let jwksCache = { at: 0, keys: null };
 
 export default {
+  // Every 5 minutes (wrangler.toml [triggers]): start "The Day That Was" GitHub job when Admin's time (club/live.dtwAt,
+  // India time, default 10:30) has passed today and it hasn't run yet, or when Admin pressed "Make it now"
+  // (club/live.dtwNow newer than the last one handled). Needs the GH_DISPATCH secret: a fine-grained GitHub token for
+  // dckumar/3apes-home with only Actions: read and write. State is kept in R2 dtw/state.json. No secret = nothing happens.
+  async scheduled(event, env, ctx) { if (env.GH_DISPATCH) ctx.waitUntil(dtwTick(env)); },
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, origin = req.headers.get("Origin") || "";
     const cors = {
@@ -421,4 +426,28 @@ async function goPress(env, tok, req) {
   c.rids = [rid, ...(c.rids || [])].slice(0, 3); await env.BUCKET.put(TRIG, JSON.stringify(c), { httpMetadata: { contentType: "application/json" } });
   await trigLog(env, { at: now, ok: true, msg: "Record pressed", rid, from });
   return [{ ok: true, rid, left: c.keys.length - c.i, message: `Recording${recent.length ? " clip " + (recent.length + 1) + " of 3" : ""}. The clips land in the gallery in about 10 seconds.` }];
+}
+
+
+// ---------- The Day That Was starter (cron) ----------
+const DTW_STATE = "dtw/state.json";
+async function dtwTick(env) {
+  const r = await fetch(DOCS + "club/live").then(x => x.ok ? x.json() : null).catch(() => null);
+  const f = (r && r.fields) || {}, at = ((f.dtwAt || {}).stringValue || "10:30").match(/^(\d\d):(\d\d)$/) || [0, "10", "30"];
+  const nowReq = +((f.dtwNow || {}).integerValue || (f.dtwNow || {}).doubleValue || 0);
+  const o = await env.BUCKET.get(DTW_STATE), st = o ? await o.json() : { day: "", now: 0 };
+  const ist = new Date(Date.now() + 330 * 60000), today = ist.toISOString().slice(0, 10);
+  const due = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= +at[1] * 60 + +at[2];
+  let inputs = null, why = "";
+  if (nowReq > (st.now || 0) && Date.now() - nowReq < 6 * 3600e3) { inputs = { force: "true" }; why = "now"; st.now = nowReq; }
+  else if (due && st.day !== today) { inputs = {}; why = "daily"; }
+  if (!inputs) { if (nowReq > (st.now || 0)) { st.now = nowReq; await env.BUCKET.put(DTW_STATE, JSON.stringify(st)); } return; }
+  const res = await fetch("https://api.github.com/repos/dckumar/3apes-home/actions/workflows/day-that-was.yml/dispatches", {
+    method: "POST", body: JSON.stringify({ ref: "main", inputs }),
+    headers: { Authorization: "Bearer " + env.GH_DISPATCH, Accept: "application/vnd.github+json", "User-Agent": "3apes-gallery", "Content-Type": "application/json" },
+  });
+  st.last = { at: Date.now(), why, status: res.status };
+  if (res.status === 204) { if (why === "daily" || due) st.day = today; }
+  else console.log("dispatch failed", res.status, (await res.text()).slice(0, 200));
+  await env.BUCKET.put(DTW_STATE, JSON.stringify(st));
 }
