@@ -5,6 +5,10 @@ name: The Day That Was
 # Uses the same secrets as the Worker deploy: CLOUDFLARE_API_TOKEN (needs Workers R2 Storage Edit) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
+  # GitHub's own schedule kept skipping days, so a daily Claude scheduled task also pushes a timestamp to the
+  # dtw-tick branch at 10:37 IST, which starts this job. Whichever comes first makes the video; the other skips.
+  push:
+    branches: [dtw-tick]
   schedule:
     # GitHub often drops runs set for the top of the hour, so use odd minutes, with a back-up 40 minutes later
     # (the job skips a day that is already made).
