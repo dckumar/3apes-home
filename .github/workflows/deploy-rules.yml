@@ -1,0 +1,40 @@
+name: Publish Firestore rules
+
+# Publishes firestore.rules to Firebase project apes-club whenever it changes on main (or when run by hand).
+# Needs one repository secret (Settings > Secrets and variables > Actions):
+#   FIREBASE_SERVICE_ACCOUNT - JSON key of a service account with ONLY the roles
+#                              "Firebase Rules Admin" and "Service Usage Consumer" on project apes-club
+# Skips quietly until the secret exists.
+
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'firebase.json', '.github/workflows/deploy-rules.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Check secret
+        id: s
+        run: |
+          if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT not set yet, skipping."; echo "ok=no" >> "$GITHUB_OUTPUT"; else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == 'yes'
+      - name: Publish rules
+        if: steps.s.outputs.ok == 'yes'
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@14 deploy --only firestore:rules --project apes-club --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
