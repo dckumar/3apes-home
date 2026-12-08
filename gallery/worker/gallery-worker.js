@@ -439,7 +439,8 @@ async function dtwTick(env) {
   const ist = new Date(Date.now() + 330 * 60000), today = ist.toISOString().slice(0, 10);
   const due = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= +at[1] * 60 + +at[2];
   let inputs = null, why = "";
-  if (nowReq > (st.now || 0) && Date.now() - nowReq < 6 * 3600e3) { inputs = { force: "true" }; why = "now"; st.now = nowReq; }
+  const pick = ((f.dtwDay || {}).stringValue || "").match(/^\d{4}-\d\d-\d\d$/);
+  if (nowReq > (st.now || 0) && Date.now() - nowReq < 6 * 3600e3) { inputs = pick ? { force: "true", day: pick[0] } : { force: "true" }; why = pick ? "day " + pick[0] : "now"; st.now = nowReq; }
   else if (due && st.day !== today) { inputs = {}; why = "daily"; }
   if (!inputs) { if (nowReq > (st.now || 0)) { st.now = nowReq; await env.BUCKET.put(DTW_STATE, JSON.stringify(st)); } return; }
   const res = await fetch("https://api.github.com/repos/dckumar/3apes-home/actions/workflows/day-that-was.yml/dispatches", {
@@ -447,7 +448,7 @@ async function dtwTick(env) {
     headers: { Authorization: "Bearer " + env.GH_DISPATCH, Accept: "application/vnd.github+json", "User-Agent": "3apes-gallery", "Content-Type": "application/json" },
   });
   st.last = { at: Date.now(), why, status: res.status };
-  if (res.status === 204) { if (why === "daily" || due) st.day = today; }
+  if (res.status === 204) { if (why === "daily" || (why === "now" && due)) st.day = today; }
   else console.log("dispatch failed", res.status, (await res.text()).slice(0, 200));
   await env.BUCKET.put(DTW_STATE, JSON.stringify(st));
 }

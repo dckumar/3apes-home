@@ -334,8 +334,11 @@ const dtwBox = () => !isSuper() ? "" : `<div class="dl"><h3>The Day That Was</h3
     <div class="wheel" id="dtwWheel" tabindex="0" role="listbox" aria-label="Make The Day That Was at"><div class="band"></div><span class="unit">daily</span>
       <div class="list" id="dtwList"><div class="pad"></div>${DTW.map(t => `<button type="button" class="it" role="option" data-dtw="${t}">${t12(t)}</button>`).join("")}<div class="pad"></div></div></div>
     <button type="button" class="go" id="dtwSave"></button>
-    <button type="button" class="go" id="dtwNow" style="margin-top:8px">Make it now</button>
-    ${S.live.dtwNow ? `<p class="note" style="margin-top:6px">Last asked for ${whenText(S.live.dtwNow)}. It lands in the gallery a few minutes after it starts.</p>` : ""}`;
+    <div class="dl" style="margin-top:14px"><h3>Make one now</h3><p class="note">Pick the last 24 hours or any of the past 30 days. If that day already has one, it is made again.</p></div>
+    <div class="wheel" id="dayWheel" tabindex="0" role="listbox" aria-label="Day to make"><div class="band"></div>
+      <div class="list" id="dayList"><div class="pad"></div>${DAYS().map((d, k) => `<button type="button" class="it" role="option" data-dday="${k}">${dayName(d)}</button>`).join("")}<div class="pad"></div></div></div>
+    <button type="button" class="go" id="dtwNow" style="margin-top:8px"></button>
+    ${S.live.dtwNow ? `<p class="note" style="margin-top:6px">Last asked for ${S.live.dtwDay ? dayName(S.live.dtwDay) + ", " : ""}${whenText(S.live.dtwNow)}. It lands in the gallery a few minutes after it starts.</p>` : ""}`;
 function dtwShow(snap) {
   const list = $("#dtwList"); if (!list) return;
   const i = DTW.indexOf(pickedDtw());
@@ -344,6 +347,29 @@ function dtwShow(snap) {
   const b = $("#dtwSave"), same = pickedDtw() === savedDtw();
   b.disabled = same; b.textContent = same ? `Made daily at ${t12(savedDtw())}` : `Save · make it at ${t12(pickedDtw())}`;
 }
+// "Make one now" day wheel: "" = the 24 hours before the press, else an India calendar day (YYYY-MM-DD), up to 30 days back.
+// Written as club/live.dtwDay together with dtwNow; the Worker passes it to the job as its day input.
+const DAYS = () => { const t = Date.now() + 330 * 60000; return [""].concat(Array.from({ length: 31 }, (_, i) => new Date(t - i * 864e5).toISOString().slice(0, 10))); };
+const dayName = d => { if (!d) return "Last 24 hours"; const ist = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), y = new Date(Date.now() + 330 * 60000 - 864e5).toISOString().slice(0, 10);
+  if (d === ist) return "Today"; if (d === y) return "Yesterday"; return new Date(d + "T12:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); };
+const pickedDay = () => S.dayPick || 0;
+function dayShow(snap) {
+  const list = $("#dayList"); if (!list) return;
+  const i = pickedDay(), d = DAYS()[i];
+  if (snap) list.scrollTop = i * 40;
+  list.querySelectorAll(".it").forEach((el, k) => { el.className = "it" + (k === i ? " s" : Math.abs(k - i) === 1 ? " n1" : ""); el.setAttribute("aria-selected", String(k === i)); });
+  const b = $("#dtwNow"); if (b) b.textContent = d ? `Make it for ${dayName(d)}` : "Make it now";
+}
+const dayTo = i => { i = Math.max(0, Math.min(DAYS().length - 1, i)); S.dayPick = i; const l = $("#dayList"); if (l) l.scrollTo({ top: i * 40, behavior: "smooth" }); dayShow(false); };
+document.addEventListener("scroll", e => {
+  if (!e.target || e.target.id !== "dayList") return;
+  const i = Math.max(0, Math.min(DAYS().length - 1, Math.round(e.target.scrollTop / 40)));
+  if (i !== pickedDay()) { S.dayPick = i; dayShow(false); }
+}, true);
+document.addEventListener("keydown", e => {
+  if (!e.target || e.target.id !== "dayWheel" || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault(); dayTo(pickedDay() + (e.key === "ArrowDown" ? 1 : -1));
+});
 const dtwTo = i => { i = Math.max(0, Math.min(DTW.length - 1, i)); S.dtwPick = DTW[i]; const l = $("#dtwList"); if (l) l.scrollTo({ top: i * 40, behavior: "smooth" }); dtwShow(false); };
 document.addEventListener("scroll", e => {
   if (!e.target || e.target.id !== "dtwList") return;
@@ -586,7 +612,7 @@ function render() {
   const can = x => APES_AUTH.can(x), hide = { waiters: !can("canteen.menu"), menu: !can("canteen.menu"), shuttle: !can("shuttle.box") };
   document.querySelectorAll("[data-tab]").forEach(b => { b.hidden = !!hide[b.dataset.tab]; });
   if (hide[S.tab]) S.tab = "dash";
-  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + (amSuper ? dashView() : `<section class="card"><h2>Players</h2><p class="note">Stats, last seen and sign-ins are for the Super Admin only.</p></section>`); wheelShow(true); purgeShow(true); dtwShow(true);
+  if (S.tab === "dash") { v.innerHTML = liveCard() + tvCard() + (amSuper ? dashView() : `<section class="card"><h2>Players</h2><p class="note">Stats, last seen and sign-ins are for the Super Admin only.</p></section>`); wheelShow(true); purgeShow(true); dtwShow(true); dayShow(true);
     if (amSuper && !S.stats && !S.statsBusy && !S.statsErr) loadStats(); }
   if (S.tab === "players") v.innerHTML = lockCard() + `<section class="card"><h2>Club players</h2><p class="note">One list for every club app. While the sign-in lock is on, only players with an email here can open 3apes.club, Shuttle Split and Canteen, signing in with Google or an emailed link. Pause stops a player's access at once without losing their email. The UPI ID is used for Google Pay when that player bought the shuttle box.</p>
     <div>${players().map(p => { const a = accessOf(p.id), mine = a && a.email === ME.email;
@@ -800,12 +826,14 @@ document.addEventListener("click", async e => {
       S.trigNew = ""; S.trig = null; audit("live.link", "Super Admin turned the Record link off", {}); toast("Record link is off"); render(); return; }
     if (t.dataset.delay) { wheelTo(DELAYS.indexOf(+t.dataset.delay)); return; }
     if (t.dataset.dtw) { dtwTo(DTW.indexOf(t.dataset.dtw)); return; }
+    if (t.dataset.dday) { dayTo(+t.dataset.dday); return; }
     if (t.id === "dtwSave") { if (!isSuper()) return; const v = pickedDtw();
       await setDoc(doc(db, "club/live"), { on: S.live.on !== false, dtwAt: v, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
       S.dtwPick = null; audit("live.dtw", `Super Admin set The Day That Was to be made daily at ${t12(v)}`, { at: v }); toast(`The Day That Was will be made daily at ${t12(v)}`); return; }
     if (t.id === "dtwNow") { if (!isSuper()) return; t.disabled = true;
-      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, dtwNow: Date.now(), at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
-      audit("live.dtw", "Super Admin asked for The Day That Was now", {}); toast("The Day That Was is on its way"); return; }
+      const day = DAYS()[pickedDay()] || "";
+      await setDoc(doc(db, "club/live"), { on: S.live.on !== false, dtwNow: Date.now(), dtwDay: day, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
+      audit("live.dtw", `Super Admin asked for The Day That Was now (${dayName(day)})`, { day }); toast(`The Day That Was (${dayName(day)}) is on its way`); return; }
     if (t.dataset.purge) { purgeTo(PURGE.indexOf(+t.dataset.purge)); return; }
     if (t.id === "purgeSave") { if (!isSuper()) return; const d = pickedPurge();
       await setDoc(doc(db, "club/live"), { on: S.live.on !== false, purgeDays: d, at: Date.now(), by: ME.name || "Super Admin" }, { merge: true });
