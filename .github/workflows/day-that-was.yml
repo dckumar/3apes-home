@@ -68,4 +68,7 @@ jobs:
           DAY: ${{ inputs.day }}
           FORCE: ${{ inputs.force && '1' || '' }}
           DRY: ${{ inputs.dry && '1' || '' }}
-        run: node tools/day-that-was/run.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        # A push to dtw-tick can carry tick-day.txt (YYYY-MM-DD) to make a past day, with force, from the cloud.
+        run: |
+          if [ -z "$DAY" ] && [ -f tick-day.txt ]; then export DAY="$(tr -dc 0-9- < tick-day.txt)" FORCE=1; fi
+          node tools/day-that-was/run.mjs | tee -a "$GITHUB_STEP_SUMMARY"
