@@ -50,6 +50,16 @@ let rolesCache = { at: 0, roles: null }; // club/roles, re-read every minute
 let jwksCache = { at: 0, keys: null };
 
 export default {
+  // Daily timer (wrangler.toml [triggers]): GitHub's own schedule kept skipping days, so Cloudflare asks GitHub to run
+  // "The Day That Was" job. Needs the GH_DISPATCH secret: a fine-grained GitHub token for dckumar/3apes-home with only
+  // Actions: read and write. No secret = nothing happens.
+  async scheduled(event, env, ctx) {
+    if (!env.GH_DISPATCH) return;
+    ctx.waitUntil(fetch("https://api.github.com/repos/dckumar/3apes-home/actions/workflows/day-that-was.yml/dispatches", {
+      method: "POST", body: JSON.stringify({ ref: "main" }),
+      headers: { Authorization: "Bearer " + env.GH_DISPATCH, Accept: "application/vnd.github+json", "User-Agent": "3apes-gallery", "Content-Type": "application/json" },
+    }).then(async r => { if (r.status !== 204) console.log("dispatch failed", r.status, (await r.text()).slice(0, 200)); }));
+  },
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, origin = req.headers.get("Origin") || "";
     const cors = {

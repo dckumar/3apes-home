@@ -4,6 +4,9 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
+[triggers]
+crons = ["7 5 * * *"]   # 05:07 UTC = 10:37 IST: start The Day That Was on GitHub
+
 [observability]
 enabled = true
 
