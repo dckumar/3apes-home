@@ -730,7 +730,7 @@ function playerRow(r) {
 // Online = last heartbeat within 2 min. "Signed in" = start; "left" = last, once 2 min pass with no heartbeat.
 const PERIODS = { "10": ["Last 10 min", 10 * 60000], "60": ["Last hour", 3600000], today: ["Today", 0], "7d": ["7 days", 7 * 86400000] };
 const periodSince = k => k === "today" ? Math.floor((Date.now() + 19800000) / 86400000) * 86400000 - 19800000 : Date.now() - PERIODS[k][1];
-const clock = (t, withDate) => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true, ...(withDate ? { day: "numeric", month: "short" } : {}) }).replace(/ (am|pm)/i, m => m.toUpperCase());
+const clockAt = (t, withDate) => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true, ...(withDate ? { day: "numeric", month: "short" } : {}) }).replace(/ (am|pm)/i, m => m.toUpperCase());
 const span = ms => { const m = Math.round(ms / 60000); return m < 1 ? "under a minute" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60 ? m % 60 + " min" : ""); };
 function watchSessions() {
   if (S.sessUnsub) S.sessUnsub();
@@ -748,7 +748,7 @@ function onlineHtml() {
     if (o.start >= since) ev.push({ t: o.start, k: "in", who, page: o.page });
     if (now - o.last >= 120000 && o.last >= since) ev.push({ t: o.last, k: "out", who, dur: o.last - o.start }); });
   ev.sort((a, b) => b.t - a.t);
-  const log = ev.map(e => `<div class="onl"><div><span class="dot ${e.k === "in" ? "" : "gone"}"></span><b>${esc(e.who)}</b> ${e.k === "in" ? "signed in" : "left"}<br><small>${e.k === "in" ? "on " + esc(e.page || "the site") : "after " + span(e.dur)}</small></div><small>${clock(e.t, wide)}</small></div>`).join("");
+  const log = ev.map(e => `<div class="onl"><div><span class="dot ${e.k === "in" ? "" : "gone"}"></span><b>${esc(e.who)}</b> ${e.k === "in" ? "signed in" : "left"}<br><small>${e.k === "in" ? "on " + esc(e.page || "the site") : "after " + span(e.dur)}</small></div><small>${clockAt(e.t, wide)}</small></div>`).join("");
   const chips = Object.keys(PERIODS).map(k => `<button type="button" class="chip" aria-pressed="${(S.logPeriod || "60") === k}" data-period="${k}">${PERIODS[k][0]}</button>`).join("");
   return `<div class="headrow"><h2>Online now</h2><span class="tag on">${live.size}</span></div>` + (rows || `<p class="note">Nobody is on the site right now.</p>`) +
     `<h3 class="onlh">Signed in and left</h3><div class="chips">${chips}</div>` + (log || `<p class="note">Nobody came or went in this period.</p>`) +
