@@ -206,7 +206,7 @@ else {
   // Who may sign in: access/{email} = { pid, name, admin?, off? }. Only the admin can read this list.
   S.unsubs.push(onSnapshot(collection(db, "access"), s => { S.access = {}; s.forEach(d => { S.access[d.id] = d.data(); }); render(); }, failed));
   if (ME.super) { // Online now: people whose page sent a heartbeat in the last 2 minutes
-    watchSessions(); setInterval(paintOnline, 15000);
+    setTimeout(() => { watchSessions(); setInterval(paintOnline, 15000); }, 0); // after the whole script has run: watchSessions uses helpers defined further down
   }
   if (ME.super) { // Watch list: requests waiting for approval, and the trail of pages watched players opened
     S.unsubs.push(onSnapshot(query(collection(db, "pending"), orderBy("at", "desc"), limit(200)), s => { S.pending = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
