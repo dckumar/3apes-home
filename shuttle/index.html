@@ -57,6 +57,24 @@ nav a { text-align: center; padding: 9px 1px; border-radius: 7px; color: var(--m
 .bp td:first-child { max-width: 72px; overflow: hidden; text-overflow: ellipsis }
 .bp th { font-size: .66rem; letter-spacing: .03em }
 ul.bxl > li { display: block }
+:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s0: #b9b4a8 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s0: #5d665f } }
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s0: #5d665f }
+.qlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; color: var(--muted) }
+.qlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px }
+.qrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px }
+.qrow { display: grid; grid-template-columns: 66px 1fr; gap: 8px; align-items: center; font-size: .84rem }
+.qrow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.qbar { display: flex; align-items: center; gap: 6px; min-width: 0 }
+.qstack { display: flex; gap: 2px; height: 20px; flex: none }
+.qstack span { border-radius: 4px; color: #191919; font-size: .7rem; font-weight: 600; display: flex; align-items: center; justify-content: center; min-width: 6px; overflow: hidden }
+.qstack span.b1 { color: #fff }
+.qtot { color: var(--muted); font-size: .76rem; white-space: nowrap }
+ul.psl > li { display: block }
+.psl .row { display: flex; justify-content: space-between; gap: 8px; align-items: center }
+.psl small { display: block; color: var(--muted); margin-top: 2px }
+.pbar { height: 6px; border-radius: 3px; background: var(--chip); margin-top: 6px; overflow: hidden }
+.pbar i { display: block; height: 100%; background: var(--court); border-radius: 3px }
 .bxl .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline }
 .bxl small { display: block; color: var(--muted); margin-top: 2px }
 .bxl .ok { color: var(--court); font-weight: 700 }
@@ -387,6 +405,17 @@ window.APES_ME = {
       <p class="hint" id="bpHint"></p>
       <div class="bpwrap" id="bpWrap"></div>
       <p class="hint">#1, #2… = box number · • open box · ✓ paid for that box · blank = didn't play from it. Overpayments are already used up against other boxes from the same buyer.</p>
+    </section>
+    <section aria-labelledby="h-ps">
+      <h2 id="h-ps">Payment status, all boxes</h2>
+      <p class="hint" id="psHint"></p>
+      <ul class="list psl" id="psList"></ul>
+    </section>
+    <section aria-labelledby="h-q">
+      <h2 id="h-q">Shuttle use per player</h2>
+      <p class="hint">Quarters per box (4 quarters = 1 shuttle), buyer included.</p>
+      <div class="qlegend" id="qLegend"></div>
+      <ul class="qrows" id="qRows"></ul>
     </section>
     <section aria-labelledby="h-bx">
       <h2 id="h-bx">Has each box paid for itself?</h2>
@@ -969,6 +998,35 @@ window.APES_ME = {
         el("small", { text: bits })])); });
     bw.append(ul);
     const lost = r2(bx.filter(x => x.c.b !== cur || x.c.used >= 10).reduce((s, x) => s + Math.max(0, x.gap), 0));
+    // Payment status per player, every box added up (buyer's own boxes left out).
+    const all = {};
+    boxes.forEach(c => c.rows.forEach(r => { if (r.isBuyer || (r.owes <= 0 && r.got <= 0)) return;
+      const a = all[r.id] = all[r.id] || { id: r.id, owes: 0, got: 0, due: 0, open: [] };
+      a.owes = r2(a.owes + r.owes); a.got = r2(a.got + Math.min(r.got, r.owes)); a.due = r2(a.due + r.due);
+      if (r.due > 0.004) a.open.push(`box ${c.b} ${money(r.due)}`); }));
+    const pl = Object.values(all).sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id), undefined, { sensitivity: "base" }));
+    const nPaid = pl.filter(a => a.due <= 0.004).length;
+    $("psHint").textContent = `${nPaid} of ${pl.length} players are fully paid up. Amounts are their share of every box, less what they've paid (credit already applied).`;
+    const psl = $("psList"); psl.replaceChildren();
+    pl.forEach(a => { const st = a.due < -0.004 ? ["credit", "Credit " + money(-a.due)] : a.due <= 0.004 ? ["paid", "Paid up"] : a.got > 0 ? ["part", "Owes " + money(a.due)] : ["due", "Owes " + money(a.due)];
+      psl.append(el("li", {}, [el("div", { class: "row" }, [el("strong", { text: nameOf(a.id) }), el("span", { class: "pill " + st[0], text: st[1] })]),
+        el("small", { text: `Share ${money(a.owes)} · paid ${money(a.got)}` + (a.open.length ? ` · open: ${a.open.join(", ")}` : "") }),
+        el("div", { class: "pbar", "aria-hidden": "true" }, el("i", { style: `width:${a.owes > 0 ? Math.min(100, a.got / a.owes * 100) : 100}%` }))])); });
+
+    // Quarters per player per box. The last 4 boxes get their own colour, older boxes fold into one grey "Earlier".
+    const allB = []; for (let b = 1; b <= cur; b++) allB.push(b);
+    const shown = allB.slice(-4), older = allB.slice(0, -4), slots = (older.length ? [{ k: "s0", label: older.length > 1 ? `Boxes ${older[0]}–${older[older.length - 1]}` : `Box ${older[0]}`, bs: older }] : [])
+      .concat(shown.map((b, i) => ({ k: "s" + (i + 1), label: `Box ${b}` + (b === cur ? " (open)" : ""), bs: [b] })));
+    const qOf = {}; allB.forEach(b => calcBase(b).rows.forEach(r => { if (r.q > 0) (qOf[r.id] = qOf[r.id] || {})[b] = r.q; }));
+    const qr = Object.entries(qOf).map(([id, m]) => ({ id, segs: slots.map(s => s.bs.reduce((t, b) => t + (m[b] || 0), 0)) })).map(x => ({ ...x, tot: x.segs.reduce((a, b) => a + b, 0) }))
+      .sort((a, b) => b.tot - a.tot || nameOf(a.id).localeCompare(nameOf(b.id)));
+    const qmax = Math.max(1, ...qr.map(x => x.tot));
+    $("qLegend").replaceChildren(...slots.map(s => el("span", {}, [el("i", { style: `background:var(--${s.k})` }), s.label])));
+    const qu = $("qRows"); qu.replaceChildren();
+    qr.forEach(x => qu.append(el("li", { class: "qrow" }, [el("span", { class: "nm", text: nameOf(x.id) }),
+      el("span", { class: "qbar" }, [el("span", { class: "qstack", style: `width:calc((100% - 84px) * ${x.tot / qmax})` }, x.segs.map((v, i) => v ? el("span", { class: slots[i].k === "s1" ? "b1" : "", style: `flex:${v} 0 0;background:var(--${slots[i].k})`, title: `${nameOf(x.id)} · ${slots[i].label}: ${v} quarter${v === 1 ? "" : "s"}`, text: v >= 2 ? String(v) : "" }) : null)),
+        el("span", { class: "qtot", text: `${x.tot}q · ${fmtQ(x.tot)} sh` })])])));
+
     const cl = creditList(), cred = r2(cl.reduce((s, x) => s + x.amount, 0));
     $("bxHint").textContent = (lost > 0.004 ? `Finished boxes: ${money(lost)} was never charged to anyone, so the buyer can't get it back unless it's added to someone's quarters. ` : "Every finished box is fully charged out. ") + (cred > 0.004 ? `Credit held for players: ${money(cred)} (it pays off their next share).` : "");
   }
