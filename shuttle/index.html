@@ -49,8 +49,21 @@ h1 { font-family: var(--display); font-weight: 700; font-size: 2.1rem; letter-sp
 h2 { font-family: var(--display); font-weight: 600; font-size: 1.3rem; margin: 0; color: var(--fg) }
 .sync { font-size: .8rem; color: var(--muted) }
 .mechip { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D9D2C1; background: #fff; font: 600 14px Inter, system-ui, sans-serif; color: #1C2420; cursor: pointer }
-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--chip); border-radius: 10px; padding: 4px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5 }
-nav a { text-align: center; padding: 9px 4px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .88rem }
+nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--chip); border-radius: 10px; padding: 4px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5 }
+nav a { text-align: center; padding: 9px 1px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .76rem; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bpwrap { overflow-x: auto }
+.bp { font-size: .8rem }
+.bp th, .bp td { padding: 8px 2px; white-space: nowrap }
+.bp td:first-child { max-width: 72px; overflow: hidden; text-overflow: ellipsis }
+.bp th { font-size: .66rem; letter-spacing: .03em }
+ul.bxl > li { display: block }
+.bxl .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline }
+.bxl small { display: block; color: var(--muted); margin-top: 2px }
+.bxl .ok { color: var(--court); font-weight: 700 }
+.bxl .short { color: #b4532a; font-weight: 700 }
+.bp td.ok { color: var(--muted) }
+.bp tfoot td { font-weight: 700; border-bottom: 0 }
+.bp td.tot { font-weight: 700 }
 nav a[aria-current="page"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12) }
 .view { display: flex; flex-direction: column; gap: 16px }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0 }
@@ -259,6 +272,7 @@ window.APES_ME = {
     <a href="#dashboard" data-view="dashboard">Dashboard</a>
     <a href="#log" data-view="log">Log</a>
     <a href="#payments" data-view="payments">Payments</a>
+    <a href="#byplayer" data-view="byplayer">By player</a>
     <a href="#setup" data-view="setup">Setup</a>
   </nav>
 
@@ -366,6 +380,22 @@ window.APES_ME = {
     </section>
   </div>
 
+  <!-- BY PLAYER: what everyone still owes, every box in one table -->
+  <div class="view" id="v-byplayer" hidden>
+    <section aria-labelledby="h-bp">
+      <h2 id="h-bp">Still owed, by player</h2>
+      <p class="hint" id="bpHint"></p>
+      <div class="bpwrap" id="bpWrap"></div>
+      <p class="hint">#1, #2… = box number · • open box · ✓ paid for that box · blank = didn't play from it. Overpayments are already used up against other boxes from the same buyer.</p>
+    </section>
+    <section aria-labelledby="h-bx">
+      <h2 id="h-bx">Has each box paid for itself?</h2>
+      <p class="hint">Box price = collected + still owed + the buyer's own share + shuttles not charged to anyone. The box is covered once collected + the buyer's share reaches the price.</p>
+      <div class="bpwrap" id="bxWrap"></div>
+      <p class="hint" id="bxHint"></p>
+    </section>
+  </div>
+
   <!-- SETUP -->
   <div class="view" id="v-setup" hidden>
     <section aria-labelledby="h-setup">
@@ -456,7 +486,7 @@ window.APES_ME = {
   let selSlot = null, tubeKey = "", editId = null, editPick = [], delId = null;
   let picked = [], confirmReset = false, upiDirty = false, upiSaved = false;
   let settingsRef = null, gamesCol = null, paysCol = null, settingsExists = false, writing = Promise.resolve();
-  const VIEWS = ["dashboard", "log", "payments", "setup"];
+  const VIEWS = ["dashboard", "log", "payments", "byplayer", "setup"];
 
   const $ = id => document.getElementById(id);
   const uid = () => Math.random().toString(36).slice(2, 9) + Math.random().toString(36).slice(2, 7);
@@ -675,6 +705,7 @@ window.APES_ME = {
     renderDashboard(c, ps);
     renderLog(c, ps);
     renderPayments(c);
+    renderByPlayer();
     renderSetup(c, ps);
     renderAudit(); maybeAskWho();
   }
@@ -897,6 +928,49 @@ window.APES_ME = {
         ]));
       }
     });
+  }
+
+  // Every box in one table: one row per player, one column per box that still has money owed (plus the open box).
+  function renderByPlayer() {
+    const cur = box(), boxes = [];
+    for (let b = 1; b <= cur; b++) { const c = calc(b); if (c.per && c.buyer) boxes.push(c); }
+    const cols = boxes.filter(c => c.b === cur || c.rows.some(r => !r.isBuyer && r.due > 0.004));
+    const amt = v => r2(v).toLocaleString(undefined, { minimumFractionDigits: r2(v) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    const ids = new Set(); cols.forEach(c => c.rows.forEach(r => { if (!r.isBuyer && (r.owes > 0 || r.got > 0)) ids.add(r.id); }));
+    const rows = [...ids].map(id => {
+      const cells = cols.map(c => { const r = c.rows.find(x => x.id === id); return !r || (r.owes <= 0 && r.got <= 0) ? null : Math.max(0, r.due); });
+      return { id, name: nameOf(id), cells, total: r2(cells.reduce((s, v) => s + (v || 0), 0)) };
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    const grand = r2(rows.reduce((s, r) => s + r.total, 0));
+    const buyers = [...new Set(cols.map(c => nameOf(c.buyer)))];
+    $("bpHint").textContent = !cols.length ? "" : `${money(grand)} still to collect` + (buyers.length === 1 ? `, all paid to ${buyers[0]}` : "") + `. Box ${cur} is the open box (Dashboard › Who owes and Payments); earlier boxes are finished (Dashboard › Settle up).`;
+    const w = $("bpWrap"); w.replaceChildren();
+    if (!cols.length) { w.append(el("p", { class: "empty", text: "Set the box cost and buyer in Setup first." })); return; }
+    const head = el("tr", {}, [el("th", { text: "Player" }), ...cols.map(c => el("th", { class: "num", text: `#${c.b}` + (c.b === cur ? "•" : "") })), el("th", { class: "num", text: "Total" })]);
+    const tb = el("tbody");
+    rows.forEach(r => tb.append(el("tr", {}, [el("td", { text: r.name }),
+      ...r.cells.map(v => v === null ? el("td", { class: "num" }) : v > 0.004 ? el("td", { class: "num", text: amt(v) }) : el("td", { class: "num ok", text: "✓" })),
+      el("td", { class: "num tot", text: r.total > 0.004 ? amt(r.total) : "✓" })])));
+    const foot = el("tr", {}, [el("td", { text: "Total" }), ...cols.map((c, i) => el("td", { class: "num", text: amt(rows.reduce((s, r) => s + (r.cells[i] || 0), 0)) })), el("td", { class: "num", text: amt(grand) })]);
+    w.append(el("table", { class: "bp" }, [el("thead", {}, head), tb, el("tfoot", {}, foot)]));
+
+    // Per box: is the price covered? Money that isn't charged to anyone (leftover quarters, unused shuttles) is the buyer's loss.
+    const bx = boxes.map(c => { const others = c.rows.filter(r => !r.isBuyer), mine = c.rows.find(r => r.isBuyer);
+      const got = r2(others.reduce((s, r) => s + Math.min(r.got, r.owes), 0)), owed = r2(others.reduce((s, r) => s + Math.max(0, r.due), 0));
+      const own = r2((mine ? mine.q : 0) * c.per / 4), gap = r2(c.cost - got - owed - own);
+      return { c, got, owed, own, gap, short: r2(c.cost - got - own) }; });
+    const bw = $("bxWrap"); bw.replaceChildren();
+    const ul = el("ul", { class: "list bxl" });
+    bx.forEach(x => { const open = x.c.used < 10;
+      const bits = [`collected ${money(x.got)}`, x.owed > 0.004 ? `still owed ${money(x.owed)}` : null, `${nameOf(x.c.buyer)}'s own share ${money(x.own)}`,
+        open ? `${10 - x.c.used} shuttles not used yet` : x.gap > 0.004 ? `not charged to anyone ${money(x.gap)}` : null].filter(Boolean).join(" · ");
+      ul.append(el("li", {}, [el("div", { class: "row" }, [el("strong", { text: `Box ${x.c.b} · ${money(x.c.cost)}` + (open ? " (open)" : "") }),
+        el("span", { class: x.short <= 0.004 ? "ok" : open ? "" : "short", text: x.short <= 0.004 ? "Covered ✓" : open ? "Open" : `Short ${money(x.short)}` })]),
+        el("small", { text: bits })])); });
+    bw.append(ul);
+    const lost = r2(bx.filter(x => x.c.b !== cur || x.c.used >= 10).reduce((s, x) => s + Math.max(0, x.gap), 0));
+    const cl = creditList(), cred = r2(cl.reduce((s, x) => s + x.amount, 0));
+    $("bxHint").textContent = (lost > 0.004 ? `Finished boxes: ${money(lost)} was never charged to anyone, so the buyer can't get it back unless it's added to someone's quarters. ` : "Every finished box is fully charged out. ") + (cred > 0.004 ? `Credit held for players: ${money(cred)} (it pays off their next share).` : "");
   }
 
   let showPays = 30;
