@@ -302,12 +302,12 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); wheelTo(DELAYS.indexOf(pickedDelay()) + (e.key === "ArrowDown" ? 1 : -1));
 });
 // Keep Record clips: club/live.purgeDays (missing = 30). The daily GitHub job (tools/day-that-was) deletes Replay Record clips
-// older than this; The Day That Was highlight videos and ordinary uploads are never deleted by it.
+// older than this, except favourited ones, which it keeps 365 days; The Day That Was highlight videos and ordinary uploads are never deleted by it.
 const PURGE = [7, 14, 30, 60, 90, 180, 365];
 const savedPurge = () => PURGE.includes(S.live.purgeDays) ? S.live.purgeDays : 30;
 const pickedPurge = () => S.purgePick != null ? S.purgePick : savedPurge();
 const dayTxt = d => d === 365 ? "1 year" : d + " days";
-const purgeBox = () => !isSuper() ? "" : `<div class="dl"><h3>Keep Record clips for</h3><p class="note">Each day's clips go into <b>The Day That Was</b> (below), which is kept for good. The clips themselves are deleted after this long, to save storage.</p></div>
+const purgeBox = () => !isSuper() ? "" : `<div class="dl"><h3>Keep Record clips for</h3><p class="note">Each day's clips go into <b>The Day That Was</b> (below), which is kept for good. The clips themselves are deleted after this long, to save storage. Clips a player has marked ♥ favourite are kept for 1 year.</p></div>
     <div class="wheel" id="purgeWheel" tabindex="0" role="listbox" aria-label="Keep Record clips for"><div class="band"></div><span class="unit">days</span>
       <div class="list" id="purgeList"><div class="pad"></div>${PURGE.map(d => `<button type="button" class="it" role="option" data-purge="${d}">${d === 365 ? "1 yr" : d}</button>`).join("")}<div class="pad"></div></div></div>
     <button type="button" class="go" id="purgeSave"></button>`;

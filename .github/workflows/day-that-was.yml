@@ -1,7 +1,7 @@
 name: The Day That Was
 
 # Every day at 10:30 IST: angle sweeps for each Replay Record press, "The Day That Was" highlight (max 60 s),
-# and the purge of Replay Record clips older than the Admin wheel's days (club/live.purgeDays, default 30).
+# and the purge of Replay Record clips older than the Admin wheel's days (club/live.purgeDays, default 30; favourited clips 365).
 # Uses the same secrets as the Worker deploy: CLOUDFLARE_API_TOKEN (needs Workers R2 Storage Edit) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
