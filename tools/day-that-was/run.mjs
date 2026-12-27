@@ -8,7 +8,8 @@
 //    press (just before the tap), each photo added to the gallery (about 2 s, slow zoom) and a 4 s snippet of each uploaded
 //    video, crossfaded. If it all doesn't fit, photos, then videos, then clips are thinned evenly across the day. Saved as day{YYYYMMDD}-recap.mp4 and never purged.
 // 3. Purge: Replay Record clips (and their sweeps), gallery or held for approval, older than club/live.purgeDays (Admin
-//    wheel, default 30) are deleted. Ordinary uploads and The Day That Was are never touched.
+//    wheel, default 30) are deleted. A press any player has favourited (any angle, or still waiting for approval) is kept
+//    365 days instead, with all its angles. If favourites can't be read, nothing is deleted. Ordinary uploads and The Day That Was are never touched.
 //
 // Storage: R2 through its S3 API, with S3 keys made from the same GitHub secrets the Worker deploy uses
 // (CLOUDFLARE_API_TOKEN with Workers R2 Storage Edit, CLOUDFLARE_ACCOUNT_ID); R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY also work. No Firestore login: club/live is public. LOCAL_DIR=<folder> uses a folder
@@ -216,11 +217,23 @@ if (items.length && (!exists || FORCE)) {
   } else log(`Nothing usable on ${DAY}`);
 } else log(items.length ? `The Day That Was ${DAY} already made` : `Nothing added on ${DAY}, no The Day That Was`);
 
-// 3. Purge old Replay Record clips
-const cut = Date.now() - purgeDays * 864e5, gone = [];
-for (const g of groups.values()) {
-  if (!(g.shot < cut)) continue;
+// 3. Purge old Replay Record clips; favourited presses stay FAV_DAYS.
+const FAV_DAYS = 365;
+// Ids any player has favourited: favs/{playerId}.json = [ids], held/favs/*.json = {id, on} waiting for approval.
+async function favIds() {
+  const ids = new Set(), read = async key => { const f = path.join(tmp, "fav.json"); await store.get(key, f); return JSON.parse(fs.readFileSync(f, "utf8")); };
+  for (const o of await store.list("favs/")) for (const id of await read(o.key)) ids.add(id);
+  for (const o of await store.list("held/favs/")) { const d = await read(o.key); if (d.on) ids.add(d.id); }
+  return ids;
+}
+const favs = await favIds().catch(e => { console.error("Couldn't read favourites, so no clips are deleted today:", e.message); return null; });
+const now = Date.now(), gone = []; let kept = 0;
+for (const g of favs ? groups.values() : []) {
+  if (!(g.shot < now - purgeDays * 864e5)) continue;
+  const fav = [...g.cams, ...(g.sweep ? [g.sweep] : [])].some(c => favs.has(c.id));
+  if (fav && g.shot >= now - Math.max(FAV_DAYS, purgeDays) * 864e5) { kept++; continue; }
   for (const c of [...g.cams, ...(g.sweep ? [g.sweep] : [])]) { const pre = c.key.startsWith("held/") ? "held/" : ""; gone.push(c.key, `${pre}thumbs/${c.id}.jpg`); }
 }
-if (gone.length) { if (!DRY) await store.del(gone); log(`Purged ${gone.length / 2} clip files older than ${purgeDays} days${DRY ? " (dry)" : ""}`); } else log("Nothing to purge");
+if (kept) log(`Kept ${kept} older favourited presses (favourites stay ${FAV_DAYS} days)`);
+if (gone.length) { if (!DRY) await store.del(gone); log(`Purged ${gone.length / 2} clip files (kept ${purgeDays} days, favourites ${FAV_DAYS})${DRY ? " (dry)" : ""}`); } else log("Nothing to purge");
 fs.rmSync(tmp, { recursive: true, force: true });
